@@ -2,6 +2,7 @@ package dev.epicc.config;
 
 import dev.epicc.board.economy.EconomySettings;
 import dev.epicc.board.economy.ShopItem;
+import dev.epicc.minigame.ColorChaosSettings;
 import dev.epicc.minigame.MinigameArenaSpec;
 import dev.epicc.minigame.SpleefPlatform;
 import dev.epicc.minigame.SpleefSettings;
@@ -52,6 +53,7 @@ public final class PluginConfig {
     private MinigameArenaSpec hotPotatoArena;
 
     private SpleefSettings spleef;
+    private ColorChaosSettings colorChaos;
 
     private String elytraCourseId;
     private int elytraTimeoutSeconds;
@@ -237,6 +239,43 @@ public final class PluginConfig {
                 Math.max(1, c.getInt("minigame.spleef.creeper.auto-ignite-seconds", 10))
         );
 
+        int colorChaosFloorSize = c.getInt("minigame.color_chaos.floor-size", 0);
+        colorChaos = new ColorChaosSettings(
+                new MinigameArenaSpec(
+                        c.getString("minigame.color_chaos.arena.template", "color_chaos_arena"),
+                        c.getDouble("minigame.color_chaos.arena.spawn.x", Double.NaN),
+                        c.getDouble("minigame.color_chaos.arena.spawn.y", Double.NaN),
+                        c.getDouble("minigame.color_chaos.arena.spawn.z", Double.NaN),
+                        (float) c.getDouble("minigame.color_chaos.arena.spawn.yaw", 0),
+                        (float) c.getDouble("minigame.color_chaos.arena.spawn.pitch", 0),
+                        c.getInt("minigame.color_chaos.arena.boundary.minX", Integer.MAX_VALUE),
+                        c.getInt("minigame.color_chaos.arena.boundary.minY", Integer.MAX_VALUE),
+                        c.getInt("minigame.color_chaos.arena.boundary.minZ", Integer.MAX_VALUE),
+                        c.getInt("minigame.color_chaos.arena.boundary.maxX", Integer.MIN_VALUE),
+                        c.getInt("minigame.color_chaos.arena.boundary.maxY", Integer.MIN_VALUE),
+                        c.getInt("minigame.color_chaos.arena.boundary.maxZ", Integer.MIN_VALUE)
+                ),
+                c.getInt("minigame.color_chaos.floor-y", 64),
+                // "auto" (or anything else) reads as 0: the size follows the player count
+                colorChaosFloorSize == 24 || colorChaosFloorSize == 32 || colorChaosFloorSize == 40
+                        ? colorChaosFloorSize : 0,
+                Math.max(10, c.getInt("minigame.color_chaos.first-delay-ticks", 80)),
+                Math.max(10, c.getInt("minigame.color_chaos.min-delay-ticks", 30)),
+                Math.max(0, c.getInt("minigame.color_chaos.delay-step-ticks", 5)),
+                Math.max(1, c.getInt("minigame.color_chaos.max-rounds", 12)),
+                Math.max(10, c.getInt("minigame.color_chaos.timeout-seconds", 75)),
+                Math.max(10, c.getInt("minigame.color_chaos.drop-hold-ticks", 40)),
+                Math.max(1, c.getInt("minigame.color_chaos.paint-ticks", 10)),
+                Math.max(1, c.getInt("minigame.color_chaos.harder-every-rounds", 3)),
+                Math.clamp(c.getInt("minigame.color_chaos.floor-colors.start", 3), 2, 8),
+                Math.clamp(c.getInt("minigame.color_chaos.floor-colors.max", 6), 2, 8),
+                Math.clamp(c.getInt("minigame.color_chaos.shape-size.start", 5), 2, 8),
+                Math.clamp(c.getInt("minigame.color_chaos.shape-size.min", 2), 2, 8),
+                Math.max(1, c.getInt("minigame.color_chaos.powerups.first-round", 2)),
+                Math.max(1, c.getInt("minigame.color_chaos.powerups.every-rounds", 3)),
+                Math.max(0, c.getInt("minigame.color_chaos.powerups.max-on-floor", 2))
+        );
+
         elytraCourseId = nullToEmpty(c.getString("minigame.elytra_race.course", "default"));
         if (elytraCourseId.isBlank()) {
             elytraCourseId = "default";
@@ -368,6 +407,7 @@ public final class PluginConfig {
     public MinigameArenaSpec hotPotatoArena() { return hotPotatoArena; }
 
     public SpleefSettings spleef() { return spleef; }
+    public ColorChaosSettings colorChaos() { return colorChaos; }
 
     public String elytraCourseId() { return elytraCourseId; }
     public int elytraTimeoutSeconds() { return elytraTimeoutSeconds; }

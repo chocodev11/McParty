@@ -290,7 +290,8 @@ public interface MinigameSession {
 |------|------|
 | `MatchScope` | Player roster, `PlayerStateSnapshot` capture/restore, scheduled tasks, damage protection, spectator switch, `track(entity)` for match-spawned mobs/TNT (routed + removed on close), `freeze()`/`unfreeze()`, the END phase (`conclude`), **one-shot** completion |
 | `IntroSequence` | INTRO phase: rules box in chat, frozen title countdown (`minigame.intro-seconds`), then the game's `onGo` |
-| `MatchHud` | Per-player sidebar (minigame, time, ranking rows with the viewer highlighted), shared boss-bar timer, optional no-collision team; restored on detach/close |
+| `MatchHud` | Per-player sidebar (minigame, time, ranking rows with the viewer highlighted), shared boss bar (`timer`, or `clock` + `bar` when the bar shows something other than the match time), optional no-collision team; restored on detach/close |
+| `ArenaSpawns` | Spawn layouts for arena games (`ring`: evenly spaced, facing the center) |
 | `EliminationTracker` | Alive set, elimination order → placements + coins (last alive = 1st); tied survivors rank by the game's comparator, else randomly — never roster order |
 | `MinigameEventBus` | **The only** Bukkit listener for minigames; routes events by player (and `EntityExplodeEvent` by tracked entity) to the owning scope |
 | `MatchListener` | Per-session gameplay hooks the bus dispatches to (`MatchListener.NONE` when a game needs none) |
@@ -313,10 +314,18 @@ Rules:
   `scope.close()` closes without reporting (that is what `MinigameSession.cancel()` should call).
   All three restore every player.
 - Schedule through `scope.repeating(...)` / `scope.later(...)` so tasks die with the match.
-- Block-modifying games (Floor is Lava, Color Chaos) still need a `BlockChangeJournal`
-  (pos → old `BlockData`, batched restore, `setBlockData(..., false)`). Spleef uses a disposable
-  per-party arena clone, so its broken floor dies with the world. Its snow layers are baked once
-  into the template with `/partyadmin spleef generate [overwrite]` (`minigame.spleef.platform`).
+- Block-modifying games run on a disposable per-party arena clone, so their changes die with the
+  world and nothing is restored. Spleef's snow layers are baked once into the template with
+  `/partyadmin spleef generate [overwrite]` (`minigame.spleef.platform`). Color Chaos repaints its
+  floor every round; `/partyadmin colorchaos generate [overwrite]` only bakes the ground below it,
+  and the game is registered only once that template file exists.
+- Color Chaos floors come from `ColorChaosPattern.generate(seed, size, palette, colors, scale)`:
+  pure, deterministic and fuzz-tested. Every design is ordered, not random: a few hues spread
+  around the colour wheel repeat in a fixed order as bands, rings, spirals, waves or mirrored
+  tiles. All colours are equals — the floor is never built around or recoloured for the colour
+  that gets called. `call(...)` picks one afterwards, skipping only colours nobody could reach in
+  the call time. A match uses `seed + round`, so a floor can be replayed in a test.
+  Render a new design to PNG before keeping it: fairness tests cannot see ugly.
 - Explosion damage cancelled by `protectFromDamage()` also skips vanilla knockback (Paper
   `lastDamageCancelled`); games that want blasts to push players apply their own velocity.
 
@@ -326,7 +335,7 @@ Rules:
 |---------|------------|------|
 | `/party create\|join\|leave\|start\|list\|roll` | `mcparty.party` (default true) | Players |
 | `/party end [id]` | `mcparty.admin` | Force end |
-| `/partyadmin path\|slot\|minigame\|spleef\|reload` (alias `padmin`) | `mcparty.admin` | Board setup, minigame testing, Spleef template generation + config reload |
+| `/partyadmin path\|slot\|minigame\|spleef\|colorchaos\|reload` (alias `padmin`) | `mcparty.admin` | Board setup, minigame testing, Spleef / Color Chaos template generation + config reload |
 | `/hologram ...` (alias `holo`) | `mcparty.admin.hologram` | Create, edit, reload, and remove packet holograms |
 | Bypass boundary | `mcparty.admin.bypass` | Ops |
 
@@ -370,7 +379,7 @@ Javadocs: https://docs.infernalsuite.com/
 | `loadClone(instanceId, clone)` | Main only | register world, map instance → name |
 | `loadForInstance(instanceId, template)` | Main only (full path) | convenience sync load |
 | `listTemplates()` | Any | scan `*.slime` basenames (tab-complete) |
-| `generateTemplate(name, painter)` | Main (saves async) | empty world → paint → save `<name>.slime` → unload (`/partyadmin spleef generate`) |
+| `generateTemplate(name, painter)` | Main (saves async) | empty world → paint → save `<name>.slime` → unload (`/partyadmin spleef generate`, `/partyadmin colorchaos generate`) |
 | `unloadForInstance` / `unloadAll` | Main | teleport out + unload |
 
 Config keys under `slime:` — see `config.yml` and `PluginConfig`.
@@ -536,7 +545,7 @@ Design doc also allows load on create — if changing, keep one clear owner (`Pa
 | In-memory instance store | Done |
 | Redis / MySQL / Velocity multi-server | **Not implemented** |
 | Placement bonus dice + prep phase coin shop + items + `max-rounds` cap | Done |
-| Real minigames | 3 shipped (`hot_potato`, `spleef`, `elytra_race`); plan in `minigamesv2.md` |
+| Real minigames | 4 shipped (`hot_potato`, `spleef`, `elytra_race`, `color_chaos`); plan in `minigamesv2.md` |
 | Stars | **Not implemented** |
 | Matchmaking dynamic countdown by queue size | **Not implemented** |
 | Lobby vs game server split | **Not implemented** |
@@ -577,6 +586,7 @@ Prefer incremental features that fit the current single-process, in-memory desig
 | `Minigame` / `MinigameManager` | Minigame SPI |
 | `MatchScope` / `EliminationTracker` | Shared match lifetime + survival ranking |
 | `IntroSequence` / `MatchHud` | Shared INTRO countdown, sidebar + boss-bar HUD |
+| `ColorChaosPattern` / `ColorChaosSettings` | Color Chaos floor designs (Bukkit-free, fuzz-tested) and its parsed config |
 | `MinigameEventBus` / `MatchListener` | Single routed listener for all sessions |
 | `PluginConfig` | Typed settings |
 | `MessageService` | `messages.yml` MiniMessage lookup + placeholders |

@@ -142,7 +142,7 @@ public final class SpleefMinigame implements Minigame, MinigameSession, MatchLis
         world = boundary.world();
 
         scope.protectFromDamage();
-        spreadOnRing(arena.playArea().spawn(), settings.spawnRadius());
+        ArenaSpawns.ring(scope.onlinePlayers(), arena.playArea().spawn(), settings.spawnRadius());
         ItemStack shovel = shovel();
         for (Player player : scope.onlinePlayers()) {
             player.getInventory().setItem(0, shovel.clone());
@@ -158,17 +158,6 @@ public final class SpleefMinigame implements Minigame, MinigameSession, MatchLis
         powerupSpawnTicks = settings.powerupSpawnSeconds() * 20;
         creeperSpawnTicks = settings.creeperSpawnSeconds() * 20;
         scope.repeating(1L, 1L, this::tick);
-    }
-
-    private void spreadOnRing(Location center, double radius) {
-        List<Player> players = scope.onlinePlayers();
-        double ringRadius = players.size() == 1 ? 0.0 : radius;
-        for (int i = 0; i < players.size(); i++) {
-            double angle = 2.0 * Math.PI * i / players.size();
-            Location spawn = center.clone().add(Math.cos(angle) * ringRadius, 0.0, Math.sin(angle) * ringRadius);
-            spawn.setDirection(center.toVector().subtract(spawn.toVector()));
-            players.get(i).teleport(spawn);
-        }
     }
 
     private ItemStack shovel() {

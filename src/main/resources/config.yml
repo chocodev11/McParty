@@ -129,6 +129,54 @@ minigame:
       # Idle creepers ignite on their own after this long.
       auto-ignite-seconds: 10
 
+  color_chaos:
+    # Create the template once with /partyadmin colorchaos generate; the game stays off until
+    # the file exists. The floor is centered on the arena spawn X/Z and repainted every round.
+    arena:
+      template: color_chaos_arena
+      spawn:
+        x: 0.5
+        y: 65.0
+        z: 0.5
+        yaw: 0.0
+        pitch: 0.0
+      # Must hold the largest floor (40x40) and the ground 4 blocks below floor-y.
+      boundary:
+        minX: -30
+        minY: 50
+        minZ: -30
+        maxX: 30
+        maxY: 90
+        maxZ: 30
+    floor-y: 64
+    # auto = 24 (2-4 players), 32 (5-8), 40 (9+); or force 24, 32 or 40.
+    floor-size: auto
+    # Time to reach the called colour: first round, shortest, and how much each round takes off.
+    first-delay-ticks: 80
+    min-delay-ticks: 30
+    delay-step-ticks: 5
+    # Rounds after this are sudden death at min-delay-ticks.
+    max-rounds: 12
+    timeout-seconds: 75
+    # How long the other colours stay gone, and the pause on the fresh floor before the next call.
+    drop-hold-ticks: 40
+    paint-ticks: 10
+    # The floor gets harder every this many rounds: one more colour on it, shapes one block narrower.
+    harder-every-rounds: 3
+    # Colours on one floor, out of eight. Fewer colours means more of each to stand on.
+    floor-colors:
+      start: 3
+      max: 6
+    # Width of the floor's bands and tiles in blocks.
+    shape-size:
+      start: 5
+      min: 2
+    # Mystery boxes: Chicken Glider (slow fall) or Paint Bomb (paints the called colour).
+    powerups:
+      first-round: 2
+      every-rounds: 3
+      max-on-floor: 2
+
   elytra_race:
     # Course definitions are stored in plugins/McParty/elytra-courses.yml.
     course: default

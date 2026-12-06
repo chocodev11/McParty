@@ -85,24 +85,41 @@ public final class MatchHud {
 
     /** Boss bar and sidebar clock. Cheap to call every tick: the bar only moves every 4 ticks. */
     public void timer(int ticksLeft, int totalTicks) {
-        if (bossBar == null) {
-            bossBar = BossBar.bossBar(Component.empty(), 1f, BossBar.Color.GREEN, BossBar.Overlay.PROGRESS);
-            for (Player player : scope.onlinePlayers()) {
-                player.showBossBar(bossBar);
-            }
+        int seconds = Math.max(0, (ticksLeft + 19) / 20);
+        boolean newSecond = seconds != shownSeconds;
+        clock(ticksLeft);
+        if (newSecond || ticksLeft % 4 == 0) {
+            float progress = Math.clamp((float) ticksLeft / totalTicks, 0f, 1f);
+            bar(
+                    messages.get("minigame.hud-bossbar", "name", displayName, "time", clockText(seconds)),
+                    progress,
+                    progress > 0.5f ? BossBar.Color.GREEN
+                            : progress > 0.2f ? BossBar.Color.YELLOW : BossBar.Color.RED
+            );
         }
+    }
+
+    /** Sidebar clock only, for games whose boss bar shows something else. */
+    public void clock(int ticksLeft) {
         int seconds = Math.max(0, (ticksLeft + 19) / 20);
         if (seconds != shownSeconds) {
             shownSeconds = seconds;
-            bossBar.name(messages.get("minigame.hud-bossbar", "name", displayName, "time", clock(seconds)));
             render();
         }
-        if (ticksLeft % 4 == 0) {
-            float progress = Math.clamp((float) ticksLeft / totalTicks, 0f, 1f);
-            bossBar.progress(progress);
-            bossBar.color(progress > 0.5f ? BossBar.Color.GREEN
-                    : progress > 0.2f ? BossBar.Color.YELLOW : BossBar.Color.RED);
+    }
+
+    /** Boss bar only. Unchanged values send nothing. */
+    public void bar(Component label, float progress, BossBar.Color color) {
+        if (bossBar == null) {
+            bossBar = BossBar.bossBar(label, progress, color, BossBar.Overlay.PROGRESS);
+            for (Player player : scope.onlinePlayers()) {
+                player.showBossBar(bossBar);
+            }
+            return;
         }
+        bossBar.name(label);
+        bossBar.progress(progress);
+        bossBar.color(color);
     }
 
     /** Ranking rows, best first. */
@@ -138,7 +155,7 @@ public final class MatchHud {
         lines.add(messages.get("minigame.hud-value", "value", displayName));
         if (shownSeconds >= 0) {
             lines.add(messages.get("minigame.hud-time-label"));
-            lines.add(messages.get("minigame.hud-value", "value", clock(shownSeconds)));
+            lines.add(messages.get("minigame.hud-value", "value", clockText(shownSeconds)));
         }
         if (rows.isEmpty()) {
             return lines;
@@ -199,7 +216,7 @@ public final class MatchHud {
         return "line" + line;
     }
 
-    private static String clock(int seconds) {
+    private static String clockText(int seconds) {
         return String.format("%d:%02d", seconds / 60, seconds % 60);
     }
 

@@ -11,6 +11,7 @@ import dev.epicc.minigame.ElytraCourse;
 import dev.epicc.minigame.ElytraCourseStore;
 import dev.epicc.minigame.Minigame;
 import dev.epicc.minigame.MinigameManager;
+import dev.epicc.minigame.ColorChaosSettings;
 import dev.epicc.minigame.SpleefPlatform;
 import dev.epicc.minigame.SpleefSettings;
 import dev.epicc.slime.SlimeWorldService;
@@ -100,6 +101,10 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
             handleSpleef(sender, args);
             return true;
         }
+        if (group.equals("colorchaos")) {
+            handleColorChaos(sender, args);
+            return true;
+        }
         if (!(sender instanceof Player player)) {
             messages.send(sender, "general.players-only-except-reload");
             return true;
@@ -146,6 +151,39 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
         messages.send(sender, "admin.minigame-testing", "name", mg.displayName(), "player", target.getName());
         minigames.runSpecific(mg, List.of(target), result -> {
             messages.send(sender, "admin.minigame-test-done", "player", target.getName());
+        });
+    }
+
+    /** Creates the Color Chaos arena template (the ground under the floor) and enables the game. */
+    private void handleColorChaos(CommandSender sender, String[] args) {
+        if (args.length < 2 || !args[1].equalsIgnoreCase("generate")) {
+            messages.send(sender, "admin.colorchaos-usage");
+            return;
+        }
+        if (!slime.isReady()) {
+            messages.send(sender, "admin.spleef-slime-disabled");
+            return;
+        }
+        ColorChaosSettings colorChaos = config.colorChaos();
+        if (!colorChaos.isValid()) {
+            messages.send(sender, "admin.colorchaos-invalid");
+            return;
+        }
+        String template = colorChaos.arena().template();
+        boolean overwrite = args.length >= 3 && args[2].equalsIgnoreCase("overwrite");
+        if (!overwrite && slime.listTemplates().contains(template)) {
+            messages.send(sender, "admin.spleef-template-exists", "template", template);
+            return;
+        }
+
+        messages.send(sender, "admin.spleef-generating", "template", template);
+        slime.generateTemplate(template, colorChaos::paintGround).whenComplete((ignored, error) -> {
+            if (error == null) {
+                plugin.registerColorChaos();
+                messages.send(sender, "admin.colorchaos-generated", "template", template);
+            } else {
+                messages.send(sender, "admin.spleef-generate-failed", "template", template);
+            }
         });
     }
 
@@ -516,6 +554,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
         messages.send(sender, "admin.help-slot");
         messages.send(sender, "admin.help-minigame");
         messages.send(sender, "admin.help-spleef");
+        messages.send(sender, "admin.help-colorchaos");
         messages.send(sender, "admin.help-setlobby");
         messages.send(sender, "admin.help-parkour");
         messages.send(sender, "admin.help-elytra");
@@ -525,7 +564,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
     @Override
     public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
         if (args.length == 1) {
-            return filter(List.of("slot", "path", "setlobby", "parkour", "elytra", "minigame", "spleef", "reload"), args[0]);
+            return filter(List.of("slot", "path", "setlobby", "parkour", "elytra", "minigame", "spleef", "colorchaos", "reload"), args[0]);
         }
         if (args.length == 2) {
             String g = args[0].toLowerCase(Locale.ROOT);
@@ -545,7 +584,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
             if (g.equals("minigame") || g.equals("mg")) {
                 return filter(minigames.registry().ids(), args[1]);
             }
-            if (g.equals("spleef")) {
+            if (g.equals("spleef") || g.equals("colorchaos")) {
                 return filter(List.of("generate"), args[1]);
             }
             return List.of();
@@ -558,7 +597,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
                 List<String> ids = slots.all().stream().map(BoardSlot::id).sorted().collect(Collectors.toCollection(ArrayList::new));
                 return filter(ids, args[2]);
             }
-            if (g.equals("spleef") && s.equals("generate")) {
+            if ((g.equals("spleef") || g.equals("colorchaos")) && s.equals("generate")) {
                 return filter(List.of("overwrite"), args[2]);
             }
             if (g.equals("minigame") || g.equals("mg")) {

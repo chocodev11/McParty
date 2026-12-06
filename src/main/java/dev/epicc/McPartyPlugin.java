@@ -15,6 +15,8 @@ import dev.epicc.config.MessageService;
 import dev.epicc.config.PluginConfig;
 import dev.epicc.containment.BoundaryListener;
 import dev.epicc.containment.PacketBarrierService;
+import dev.epicc.minigame.ColorChaosMinigame;
+import dev.epicc.minigame.ColorChaosSettings;
 import dev.epicc.minigame.DummyMinigame;
 import dev.epicc.minigame.ElytraCourse;
 import dev.epicc.minigame.ElytraCourseStore;
@@ -168,6 +170,7 @@ public final class McPartyPlugin extends JavaPlugin {
             getLogger().severe("Spleef is disabled: minigame.spleef.arena is invalid or fall-y is not above boundary.minY.");
         }
         registerElytraMinigame(minigameRegistry);
+        registerColorChaos(minigameRegistry);
         minigameEvents = new MinigameEventBus();
         minigames = new MinigameManager(
                 this,
@@ -346,6 +349,7 @@ public final class McPartyPlugin extends JavaPlugin {
             getLogger().severe("Spleef remains disabled: minigame.spleef.arena is invalid or fall-y is not above boundary.minY.");
         }
         registerElytraMinigame(minigames.registry());
+        registerColorChaos(minigames.registry());
 
         resourcePackService.reload();
         tabList.reload();
@@ -368,6 +372,25 @@ public final class McPartyPlugin extends JavaPlugin {
             getLogger().warning("Elytra Race is disabled: configure a ready course named '"
                     + config.elytraCourseId() + "' in elytra-courses.yml.");
         }
+    }
+
+    /** Color Chaos needs its generated template on disk; without it every pick would be an empty round. */
+    private void registerColorChaos(MinigameRegistry registry) {
+        registry.unregister("color_chaos");
+        ColorChaosSettings settings = config.colorChaos();
+        String template = settings.arena().template();
+        if (!settings.isValid()) {
+            getLogger().severe("Color Chaos is disabled: minigame.color_chaos must fit a 40x40 floor and the ground below it inside arena.boundary.");
+        } else if (!slimeWorldService.listTemplates().contains(template)) {
+            getLogger().warning("Color Chaos is disabled: run /partyadmin colorchaos generate to create '" + template + ".slime'.");
+        } else {
+            registry.register(new ColorChaosMinigame(settings, config.dummyCoinRewards()));
+        }
+    }
+
+    /** Called once the arena template has been generated, so the game joins the rotation without a reload. */
+    public void registerColorChaos() {
+        registerColorChaos(minigames.registry());
     }
 
     @Override
