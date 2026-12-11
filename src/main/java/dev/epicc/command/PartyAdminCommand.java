@@ -9,15 +9,24 @@ import dev.epicc.config.PluginConfig;
 import dev.epicc.lobby.parkour.LobbyParkourService;
 import dev.epicc.minigame.ElytraCourse;
 import dev.epicc.minigame.ElytraCourseStore;
+import dev.epicc.minigame.ElytraDemoCourse;
+import dev.epicc.minigame.HotPotatoPlaza;
 import dev.epicc.minigame.Minigame;
+import dev.epicc.minigame.MinigameArenaSpec;
 import dev.epicc.minigame.MinigameManager;
 import dev.epicc.minigame.ColorChaosSettings;
 import dev.epicc.minigame.SpleefPlatform;
 import dev.epicc.minigame.SpleefSettings;
+import dev.epicc.minigame.greybox.ColorChaosHall;
+import dev.epicc.minigame.greybox.GreyboxMap;
+import dev.epicc.minigame.greybox.GreyboxMaps;
+import dev.epicc.minigame.greybox.SpleefBowl;
+import dev.epicc.minigame.greybox.VoxelPainter;
 import dev.epicc.slime.SlimeWorldService;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
@@ -33,6 +42,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
@@ -105,6 +115,18 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
             handleColorChaos(sender, args);
             return true;
         }
+        if (group.equals("hotpotato")) {
+            handleHotPotato(sender, args);
+            return true;
+        }
+        if (group.equals("greybox")) {
+            handleGreybox(sender, args);
+            return true;
+        }
+        if (group.equals("elytra") && args.length >= 2 && args[1].equalsIgnoreCase("generate")) {
+            handleElytraGenerate(sender, args);
+            return true;
+        }
         if (!(sender instanceof Player player)) {
             messages.send(sender, "general.players-only-except-reload");
             return true;
@@ -154,7 +176,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
         });
     }
 
-    /** Creates the Color Chaos arena template (the ground under the floor) and enables the game. */
+    /** Creates the Color Chaos arena template (ground under the floor and the hall around it) and enables the game. */
     private void handleColorChaos(CommandSender sender, String[] args) {
         if (args.length < 2 || !args[1].equalsIgnoreCase("generate")) {
             messages.send(sender, "admin.colorchaos-usage");
@@ -177,7 +199,10 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
         }
 
         messages.send(sender, "admin.spleef-generating", "template", template);
-        slime.generateTemplate(template, colorChaos::paintGround).whenComplete((ignored, error) -> {
+        slime.generateTemplate(template, world -> {
+            colorChaos.paintGround(world);
+            VoxelPainter.paint(world, ColorChaosHall.build(colorChaos));
+        }).whenComplete((ignored, error) -> {
             if (error == null) {
                 plugin.registerColorChaos();
                 messages.send(sender, "admin.colorchaos-generated", "template", template);
@@ -187,7 +212,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
         });
     }
 
-    /** Bakes the configured snow layers into the Spleef arena template once; clones inherit them. */
+    /** Bakes the configured snow layers and the bowl around them into the Spleef template once; clones inherit them. */
     private void handleSpleef(CommandSender sender, String[] args) {
         if (args.length < 2 || !args[1].equalsIgnoreCase("generate")) {
             messages.send(sender, "admin.spleef-usage");
@@ -211,10 +236,81 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
         }
 
         messages.send(sender, "admin.spleef-generating", "template", template);
-        slime.generateTemplate(template, platform::paint).whenComplete((ignored, error) -> {
+        slime.generateTemplate(template, world -> {
+            platform.paint(world);
+            VoxelPainter.paint(world, SpleefBowl.build(spleef));
+        }).whenComplete((ignored, error) -> {
             if (error == null) {
                 messages.send(sender, "admin.spleef-generated",
                         "template", template, "layers", Integer.toString(platform.layers()));
+            } else {
+                messages.send(sender, "admin.spleef-generate-failed", "template", template);
+            }
+        });
+    }
+
+    /** Bakes the greybox plaza into the Hot Potato arena template, centered on the configured spawn. */
+    private void handleHotPotato(CommandSender sender, String[] args) {
+        if (args.length < 2 || !args[1].equalsIgnoreCase("generate")) {
+            messages.send(sender, "admin.hotpotato-usage");
+            return;
+        }
+        MinigameArenaSpec arena = config.hotPotatoArena();
+        if (!arena.isValid() || !HotPotatoPlaza.fits(arena)) {
+            messages.send(sender, "admin.hotpotato-invalid");
+            return;
+        }
+        HotPotatoPlaza plaza = new HotPotatoPlaza();
+        generate(sender, arena.template(), args.length >= 3 && args[2].equalsIgnoreCase("overwrite"),
+                world -> plaza.paint(world, arena),
+                () -> messages.send(sender, "admin.hotpotato-generated", "template", arena.template()));
+    }
+
+    /** Bakes the demo perch and saves its ring line as course {@code demo}; activating it stays a separate step. */
+    private void handleElytraGenerate(CommandSender sender, String[] args) {
+        ElytraCourse course = ElytraDemoCourse.course();
+        generate(sender, ElytraDemoCourse.TEMPLATE, args.length >= 3 && args[2].equalsIgnoreCase("overwrite"),
+                ElytraDemoCourse::paint, () -> {
+                    elytraCourses.put(course);
+                    messages.send(sender, "admin.elytra-generated",
+                            "id", course.id(), "template", ElytraDemoCourse.TEMPLATE,
+                            "rings", Integer.toString(course.rings().size()));
+                });
+    }
+
+    /** Bakes the demo map of a minigame that has no code yet into its own arena template. */
+    private void handleGreybox(CommandSender sender, String[] args) {
+        if (args.length < 3 || !args[1].equalsIgnoreCase("generate")) {
+            messages.send(sender, "admin.greybox-usage", "ids", String.join(", ", GreyboxMaps.ids()));
+            return;
+        }
+        Optional<GreyboxMap> found = GreyboxMaps.build(args[2].toLowerCase(Locale.ROOT));
+        if (found.isEmpty()) {
+            messages.send(sender, "admin.greybox-unknown",
+                    "id", args[2], "ids", String.join(", ", GreyboxMaps.ids()));
+            return;
+        }
+        GreyboxMap map = found.get();
+        generate(sender, map.template(), args.length >= 4 && args[3].equalsIgnoreCase("overwrite"),
+                world -> VoxelPainter.paint(world, map.voxels()),
+                () -> messages.send(sender, "admin.greybox-generated", "template", map.template()));
+    }
+
+    /** Shared tail of the new template generators: guards, existing-file check, build, then {@code onDone}. */
+    private void generate(CommandSender sender, String template, boolean overwrite, Consumer<World> painter, Runnable onDone) {
+        if (!slime.isReady()) {
+            messages.send(sender, "admin.spleef-slime-disabled");
+            return;
+        }
+        if (!overwrite && slime.listTemplates().contains(template)) {
+            messages.send(sender, "admin.spleef-template-exists", "template", template);
+            return;
+        }
+
+        messages.send(sender, "admin.spleef-generating", "template", template);
+        slime.generateTemplate(template, painter).whenComplete((ignored, error) -> {
+            if (error == null) {
+                onDone.run();
             } else {
                 messages.send(sender, "admin.spleef-generate-failed", "template", template);
             }
@@ -555,6 +651,8 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
         messages.send(sender, "admin.help-minigame");
         messages.send(sender, "admin.help-spleef");
         messages.send(sender, "admin.help-colorchaos");
+        messages.send(sender, "admin.help-hotpotato");
+        messages.send(sender, "admin.help-greybox");
         messages.send(sender, "admin.help-setlobby");
         messages.send(sender, "admin.help-parkour");
         messages.send(sender, "admin.help-elytra");
@@ -564,7 +662,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
     @Override
     public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
         if (args.length == 1) {
-            return filter(List.of("slot", "path", "setlobby", "parkour", "elytra", "minigame", "spleef", "colorchaos", "reload"), args[0]);
+            return filter(List.of("slot", "path", "setlobby", "parkour", "elytra", "minigame", "spleef", "colorchaos", "hotpotato", "greybox", "reload"), args[0]);
         }
         if (args.length == 2) {
             String g = args[0].toLowerCase(Locale.ROOT);
@@ -579,12 +677,12 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
             }
             if (g.equals("elytra")) {
                 return filter(List.of("create", "delete", "list", "activate", "spawn", "pos1", "pos2",
-                        "boundary", "ring", "finish", "undo"), args[1]);
+                        "boundary", "ring", "finish", "undo", "generate"), args[1]);
             }
             if (g.equals("minigame") || g.equals("mg")) {
                 return filter(minigames.registry().ids(), args[1]);
             }
-            if (g.equals("spleef") || g.equals("colorchaos")) {
+            if (g.equals("spleef") || g.equals("colorchaos") || g.equals("hotpotato") || g.equals("greybox")) {
                 return filter(List.of("generate"), args[1]);
             }
             return List.of();
@@ -597,8 +695,12 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
                 List<String> ids = slots.all().stream().map(BoardSlot::id).sorted().collect(Collectors.toCollection(ArrayList::new));
                 return filter(ids, args[2]);
             }
-            if ((g.equals("spleef") || g.equals("colorchaos")) && s.equals("generate")) {
+            if ((g.equals("spleef") || g.equals("colorchaos") || g.equals("hotpotato") || g.equals("elytra"))
+                    && s.equals("generate")) {
                 return filter(List.of("overwrite"), args[2]);
+            }
+            if (g.equals("greybox") && s.equals("generate")) {
+                return filter(GreyboxMaps.ids(), args[2]);
             }
             if (g.equals("minigame") || g.equals("mg")) {
                 List<String> names = Bukkit.getOnlinePlayers().stream().map(Player::getName).toList();
@@ -625,6 +727,9 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
             }
             if (g.equals("elytra") && s.equals("create")) {
                 return filter(slime.listTemplates(), args[3]);
+            }
+            if (g.equals("greybox") && s.equals("generate")) {
+                return filter(List.of("overwrite"), args[3]);
             }
         }
         return List.of();

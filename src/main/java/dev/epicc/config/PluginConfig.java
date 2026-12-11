@@ -92,6 +92,8 @@ public final class PluginConfig {
     private boolean slimeAllowMonsters;
     private boolean slimeAllowAnimals;
     private boolean slimePvp;
+    private int slimeViewDistance;
+    private int slimeSimulationDistance;
     private String fallbackWorld;
     private double fallbackX, fallbackY, fallbackZ;
     private float fallbackYaw, fallbackPitch;
@@ -224,7 +226,7 @@ public final class PluginConfig {
         );
         spleef = new SpleefSettings(
                 Math.max(1, c.getInt("minigame.spleef.timeout-seconds", 120)),
-                c.getDouble("minigame.spleef.fall-y", 58.0),
+                c.getDouble("minigame.spleef.fall-y", 61.0),
                 Math.max(0.0, c.getDouble("minigame.spleef.spawn-radius", 7.0)),
                 spleefArena,
                 List.copyOf(spleefFloorMaterials),
@@ -325,6 +327,8 @@ public final class PluginConfig {
         slimeAllowMonsters = c.getBoolean("slime.allow-monsters", false);
         slimeAllowAnimals = c.getBoolean("slime.allow-animals", false);
         slimePvp = c.getBoolean("slime.pvp", true);
+        slimeViewDistance = chunkDistance(c.getInt("slime.view-distance", 0));
+        slimeSimulationDistance = chunkDistance(c.getInt("slime.simulation-distance", 3));
         fallbackWorld = c.getString("slime.fallback.world", "world");
         fallbackX = c.getDouble("slime.fallback.x", 0.5);
         fallbackY = c.getDouble("slime.fallback.y", 64.0);
@@ -366,7 +370,7 @@ public final class PluginConfig {
 
         hologramsEnabled = c.getBoolean("holograms.enabled", true);
         hologramsFile = c.getString("holograms.file", "holograms.yml");
-        hologramScanIntervalTicks = Math.max(1, c.getInt("holograms.view-scan-interval-ticks", 5));
+        hologramScanIntervalTicks = Math.max(1, c.getInt("holograms.view-scan-interval-ticks", 10));
         hologramDefaultViewRange = (float) c.getDouble("holograms.default-view-range", 32.0);
     }
 
@@ -376,6 +380,11 @@ public final class PluginConfig {
 
     private static String tabListLines(FileConfiguration config, String path) {
         return String.join("\n", config.getStringList(path));
+    }
+
+    /** 0 (or less) keeps the server default; Paper accepts 2..32 chunks. */
+    private static int chunkDistance(int chunks) {
+        return chunks <= 0 ? 0 : Math.clamp(chunks, 2, 32);
     }
 
     public int minPlayers() { return minPlayers; }
@@ -446,6 +455,8 @@ public final class PluginConfig {
     public boolean slimeAllowMonsters() { return slimeAllowMonsters; }
     public boolean slimeAllowAnimals() { return slimeAllowAnimals; }
     public boolean slimePvp() { return slimePvp; }
+    public int slimeViewDistance() { return slimeViewDistance; }
+    public int slimeSimulationDistance() { return slimeSimulationDistance; }
     public String fallbackWorld() { return fallbackWorld; }
     public double fallbackX() { return fallbackX; }
     public double fallbackY() { return fallbackY; }

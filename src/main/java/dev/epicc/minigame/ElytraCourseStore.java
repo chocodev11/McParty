@@ -108,6 +108,12 @@ public final class ElytraCourseStore {
         return true;
     }
 
+    /** Adds the course, or replaces the one with the same id. */
+    public void put(ElytraCourse course) {
+        courses.put(course.id(), course);
+        save();
+    }
+
     public boolean delete(String id) {
         ElytraCourse removed = id == null ? null : courses.remove(id.toLowerCase());
         if (removed == null) {

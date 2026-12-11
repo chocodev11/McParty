@@ -40,11 +40,11 @@ public final class BoundaryListener implements Listener {
         }
 
         Player player = event.getPlayer();
-        if (player.hasPermission("mcparty.admin.bypass")) {
-            return;
-        }
         PartyInstance instance = partyManager.instanceOf(player.getUniqueId()).orElse(null);
         if (instance == null || instance.activePlayArea() == null) {
+            return;
+        }
+        if (player.hasPermission("mcparty.admin.bypass")) {
             return;
         }
         // WAITING has a play area only once the lobby clone is loaded; CLEANUP is releasing worlds

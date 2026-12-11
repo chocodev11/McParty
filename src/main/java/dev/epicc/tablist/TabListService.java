@@ -34,6 +34,8 @@ public final class TabListService implements Listener {
     private final PartyManager parties;
     private BukkitTask refreshTask;
     private final Map<UUID, UUID> knownParties = new HashMap<>();
+    private final Map<UUID, TabState> lastStates = new HashMap<>();
+    private final Map<UUID, Component> listNames = new HashMap<>();
 
     public TabListService(
             JavaPlugin plugin,
@@ -79,9 +81,14 @@ public final class TabListService implements Listener {
         if (!config.tabListEnabled() || player == null || !player.isOnline()) {
             return;
         }
-        updatePlayerListName(player);
-        Component header = component(player, config.tabListHeader());
-        Component footer = component(player, config.tabListFooter());
+        TabState state = state(player);
+        // Same inputs render the same text: skip the MiniMessage parse and every packet
+        if (state.equals(lastStates.put(player.getUniqueId(), state))) {
+            return;
+        }
+        updatePlayerListName(player, state);
+        Component header = component(player, state, config.tabListHeader());
+        Component footer = component(player, state, config.tabListFooter());
         player.sendPlayerListHeaderAndFooter(header, footer);
     }
 
@@ -100,7 +107,10 @@ public final class TabListService implements Listener {
 
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        knownParties.remove(event.getPlayer().getUniqueId());
+        UUID id = event.getPlayer().getUniqueId();
+        knownParties.remove(id);
+        lastStates.remove(id);
+        listNames.remove(id);
     }
 
     /** Membership changes affect only edges to the players whose party changed. */
@@ -124,42 +134,58 @@ public final class TabListService implements Listener {
         refreshAll();
     }
 
-    private Component component(Player viewer, String raw) {
+    /** Every value the tab-list templates can show for one viewer, besides name and UUID. */
+    private record TabState(String world, int online, String party, boolean host, boolean playing, int coins, int space) {
+    }
+
+    private TabState state(Player player) {
+        UUID id = player.getUniqueId();
+        Optional<PartyInstance> party = parties.instanceOf(id);
+        Optional<PartyPlayer> member = party.flatMap(instance -> instance.player(id));
+        return new TabState(
+                player.getWorld().getName(),
+                Bukkit.getOnlinePlayers().size(),
+                party.map(PartyInstance::shortId).orElse(""),
+                party.filter(instance -> instance.isHost(id)).isPresent(),
+                party.filter(instance -> instance.state() == PartyState.PLAYING).isPresent(),
+                member.map(PartyPlayer::coins).orElse(0),
+                member.map(PartyPlayer::boardIndex).orElse(0)
+        );
+    }
+
+    private Component component(Player viewer, TabState state, String raw) {
         if (raw.isBlank()) {
             return Component.empty();
         }
-        Optional<PartyInstance> party = parties.instanceOf(viewer.getUniqueId());
-        Optional<PartyPlayer> member = party.flatMap(instance -> instance.player(viewer.getUniqueId()));
-        int coins = member.map(PartyPlayer::coins).orElse(0);
-        int space = member.map(PartyPlayer::boardIndex).orElse(0);
         // Coins and board space only mean something once the board game runs
-        Component board = party.filter(instance -> instance.state() == PartyState.PLAYING).isPresent()
-                ? messages.get("board.tab-status", MessageService.ph("coins", coins), MessageService.ph("space", space))
+        Component board = state.playing()
+                ? messages.get("board.tab-status", MessageService.ph("coins", state.coins()), MessageService.ph("space", state.space()))
                 : Component.empty();
         return messages.render(
                 raw,
                 MessageService.ph("player", viewer.getName()),
                 MessageService.ph("uuid", viewer.getUniqueId().toString()),
-                MessageService.ph("world", viewer.getWorld().getName()),
-                MessageService.ph("online", Bukkit.getOnlinePlayers().size()),
-                MessageService.ph("party", party.map(PartyInstance::shortId).orElse("")),
-                MessageService.ph("coins", coins),
-                MessageService.ph("space", space),
+                MessageService.ph("world", state.world()),
+                MessageService.ph("online", state.online()),
+                MessageService.ph("party", state.party()),
+                MessageService.ph("coins", state.coins()),
+                MessageService.ph("space", state.space()),
                 MessageService.ph("board", board)
         );
     }
 
-    private void updatePlayerListName(Player player) {
-        String raw = parties.instanceOf(player.getUniqueId())
-                .filter(instance -> instance.isHost(player.getUniqueId()))
-                .map(instance -> config.tabListHostPlayerName())
-                .filter(template -> !template.isBlank())
-                .orElse(config.tabListPlayerName());
-        if (raw.isBlank()) {
-            player.playerListName(null);
-        } else {
-            player.playerListName(component(player, raw));
+    private void updatePlayerListName(Player player, TabState state) {
+        String raw = state.host() && !config.tabListHostPlayerName().isBlank()
+                ? config.tabListHostPlayerName()
+                : config.tabListPlayerName();
+        Component name = raw.isBlank() ? null : component(player, state, raw);
+        UUID id = player.getUniqueId();
+        // A list-name update is sent to every online player, so only real changes go out
+        if (listNames.containsKey(id) && Objects.equals(listNames.get(id), name)) {
+            return;
         }
+        listNames.put(id, name);
+        player.playerListName(name);
     }
 
     private void updateVisibility(Player viewer, Player target) {
@@ -180,6 +206,8 @@ public final class TabListService implements Listener {
 
     private void clearAll() {
         knownParties.clear();
+        lastStates.clear();
+        listNames.clear();
         for (Player player : Bukkit.getOnlinePlayers()) {
             player.sendPlayerListHeaderAndFooter(Component.empty(), Component.empty());
             player.playerListName(null);

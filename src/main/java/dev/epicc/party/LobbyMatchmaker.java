@@ -8,7 +8,7 @@ import dev.epicc.player.PlayerSessionService;
 import dev.epicc.lobby.parkour.LobbyParkourService;
 import dev.epicc.slime.SlimeWorldService;
 import org.bukkit.Location;
-import org.bukkit.GameRule;
+import org.bukkit.GameRules;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -257,7 +257,7 @@ public final class LobbyMatchmaker implements Listener {
 
     private void configureLobbyWorld(World world) {
         world.setTime(6000L);
-        world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, false);
+        world.setGameRule(GameRules.ADVANCE_TIME, false);
     }
 
     public boolean isLobbyWorld(World world) {

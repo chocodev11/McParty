@@ -104,6 +104,7 @@ src/main/java/dev/epicc/
   config/PluginConfig.java    # Typed config from config.yml
   containment/                # Slot boundary clamp and packet-only board barriers
   minigame/                   # Minigame SPI, shared match engines, dummy + hot potato, manager
+    greybox/                  # Bukkit-free voxel blueprints of the demo maps + painter
   party/                      # PartyInstance, PartyManager, state, settings
   player/PlayerSessionService.java  # player UUID → party UUID
   slime/SlimeWorldService.java      # ASP load / clone / unload
@@ -316,9 +317,24 @@ Rules:
 - Schedule through `scope.repeating(...)` / `scope.later(...)` so tasks die with the match.
 - Block-modifying games run on a disposable per-party arena clone, so their changes die with the
   world and nothing is restored. Spleef's snow layers are baked once into the template with
-  `/partyadmin spleef generate [overwrite]` (`minigame.spleef.platform`). Color Chaos repaints its
-  floor every round; `/partyadmin colorchaos generate [overwrite]` only bakes the ground below it,
-  and the game is registered only once that template file exists.
+  `/partyadmin spleef generate [overwrite]` (`minigame.spleef.platform`), together with the scenery of
+  `SpleefBowl`. Color Chaos repaints its floor every round; `/partyadmin colorchaos generate [overwrite]`
+  bakes the ground below it and the `ColorChaosHall` around it, and the game is registered only once
+  that template file exists.
+- Hot Potato and Elytra ship greybox demo maps so the whole loop can be tested before hand-built ones
+  exist. `/partyadmin hotpotato generate [overwrite]` bakes `HotPotatoPlaza` (37x37 walled plaza, balcony
+  ring, eight stair flights) around `minigame.hot_potato.arena.spawn`. `/partyadmin elytra generate [overwrite]`
+  bakes the `elytra_demo` perch and the `ElytraGorge` scenery and saves course `demo` (`ElytraDemoCourse`:
+  16 rings, 700 long, 102 drop); it is never activated for you, run `/partyadmin elytra activate demo`.
+  `HotPotatoPlazaTest` walks the plaza and `ElytraDemoCourseTest` flies the rings under vanilla glide
+  physics, so change those numbers with the tests open. Never run `generate overwrite` on a template you
+  decorated by hand.
+- Blueprints are painted without physics, so any flowing lava in one must already be at rest: place the
+  sources and call `LavaFlow.settle` (vanilla overworld spread rules), and keep flammable blocks out of reach.
+- The eight minigames without code have a demo map each: `/partyadmin greybox generate <id> [overwrite]`
+  (`GreyboxMaps`) bakes it into its own `*_arena` template. A map is a Bukkit-free `GreyboxMap`
+  (`Voxels` blocks, arena spec, `Marker` gameplay points), so it is unit tested without a server;
+  `VoxelPainter` copies it into the world. The markers are what the future game code reads.
 - Color Chaos floors come from `ColorChaosPattern.generate(seed, size, palette, colors, scale)`:
   pure, deterministic and fuzz-tested. Every design is ordered, not random: a few hues spread
   around the colour wheel repeat in a fixed order as bands, rings, spirals, waves or mirrored
@@ -335,7 +351,7 @@ Rules:
 |---------|------------|------|
 | `/party create\|join\|leave\|start\|list\|roll` | `mcparty.party` (default true) | Players |
 | `/party end [id]` | `mcparty.admin` | Force end |
-| `/partyadmin path\|slot\|minigame\|spleef\|colorchaos\|reload` (alias `padmin`) | `mcparty.admin` | Board setup, minigame testing, Spleef / Color Chaos template generation + config reload |
+| `/partyadmin path\|slot\|minigame\|spleef\|colorchaos\|hotpotato\|greybox\|reload` (alias `padmin`) | `mcparty.admin` | Board setup, minigame testing, Spleef / Color Chaos / Hot Potato / demo map template generation + config reload |
 | `/hologram ...` (alias `holo`) | `mcparty.admin.hologram` | Create, edit, reload, and remove packet holograms |
 | Bypass boundary | `mcparty.admin.bypass` | Ops |
 
@@ -379,7 +395,7 @@ Javadocs: https://docs.infernalsuite.com/
 | `loadClone(instanceId, clone)` | Main only | register world, map instance → name |
 | `loadForInstance(instanceId, template)` | Main only (full path) | convenience sync load |
 | `listTemplates()` | Any | scan `*.slime` basenames (tab-complete) |
-| `generateTemplate(name, painter)` | Main (saves async) | empty world → paint → save `<name>.slime` → unload (`/partyadmin spleef generate`, `/partyadmin colorchaos generate`) |
+| `generateTemplate(name, painter)` | Main (saves async) | empty world → paint → save `<name>.slime` → unload (`/partyadmin spleef generate`, `colorchaos generate`, `hotpotato generate`, `greybox generate`; `elytra generate` also saves its course) |
 | `unloadForInstance` / `unloadAll` | Main | teleport out + unload |
 
 Config keys under `slime:` — see `config.yml` and `PluginConfig`.
@@ -418,14 +434,14 @@ Important groups:
 - `database.sqlite-file` — persistent SQLite file path relative to the plugin data folder  
 - `lobby.parkour.course-id` — stable leaderboard key for the configured parkour course  
 - `messages.yml` — all player chat/title/item strings (MiniMessage)
-- `slime.*` — ASP template and world naming  
+- `slime.*` — ASP template and world naming; `view-distance` / `simulation-distance` for every party clone. `SlimeWorldService` also turns off random ticks, time, weather and natural spawning on each clone at load  
 
 Add new config only through `PluginConfig` + default `config.yml` together.
 Add player-facing text only through `MessageService` + default `messages.yml` together (MiniMessage; placeholders as `<name>`).
 
 ### UI refresh and pack hosting
 
-Tab-list text refreshes periodically; visibility updates only for players whose membership changed. Hologram visibility scans use a world index, invalidated by definition/scope changes. Local resource-pack downloads use virtual threads, and shutdown closes their executor; external hosting remains available for network deployments.
+Tab-list text refreshes periodically but re-renders only when a viewer's inputs change, and sends a list name only when it differs (each one reaches every online player); visibility updates only for players whose membership changed. Hologram visibility scans use a world index, invalidated by definition/scope changes. Local resource-pack downloads use virtual threads, and shutdown closes their executor; external hosting remains available for network deployments.
 
 ### Seamless world change
 
@@ -546,6 +562,7 @@ Design doc also allows load on create — if changing, keep one clear owner (`Pa
 | Redis / MySQL / Velocity multi-server | **Not implemented** |
 | Placement bonus dice + prep phase coin shop + items + `max-rounds` cap | Done |
 | Real minigames | 4 shipped (`hot_potato`, `spleef`, `elytra_race`, `color_chaos`); plan in `minigamesv2.md` |
+| Greybox demo maps | All 12 minigames of `minigamesv2.md` (4 shipped games: arena or scenery; 8 others: map only, no game code); checked by unit tests only, not played on a server yet |
 | Stars | **Not implemented** |
 | Matchmaking dynamic countdown by queue size | **Not implemented** |
 | Lobby vs game server split | **Not implemented** |
@@ -587,6 +604,9 @@ Prefer incremental features that fit the current single-process, in-memory desig
 | `MatchScope` / `EliminationTracker` | Shared match lifetime + survival ranking |
 | `IntroSequence` / `MatchHud` | Shared INTRO countdown, sidebar + boss-bar HUD |
 | `ColorChaosPattern` / `ColorChaosSettings` | Color Chaos floor designs (Bukkit-free, fuzz-tested) and its parsed config |
+| `HotPotatoPlaza` | Greybox Hot Potato arena blueprint (Bukkit-free cells, quarter-turn symmetric) and its painter |
+| `ElytraDemoCourse` | Greybox Elytra perch painter + generated ring line saved as course `demo` |
+| `GreyboxMaps` / `GreyboxMap` / `VoxelPainter` | Registry of the demo maps, blueprint type (blocks, arena, markers), world painter |
 | `MinigameEventBus` / `MatchListener` | Single routed listener for all sessions |
 | `PluginConfig` | Typed settings |
 | `MessageService` | `messages.yml` MiniMessage lookup + placeholders |

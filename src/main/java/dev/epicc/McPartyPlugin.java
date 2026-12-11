@@ -126,7 +126,9 @@ public final class McPartyPlugin extends JavaPlugin {
                 config.slimeWorldPrefix(),
                 config.slimeAllowMonsters(),
                 config.slimeAllowAnimals(),
-                config.slimePvp()
+                config.slimePvp(),
+                config.slimeViewDistance(),
+                config.slimeSimulationDistance()
         );
 
         // Five dummy entries so the reveal roulette has distinct names to spin through

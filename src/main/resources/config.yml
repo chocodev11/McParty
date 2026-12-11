@@ -1,5 +1,5 @@
 party:
-  min-players: 1
+  min-players: 2
   max-players: 8
   max-instances: 12
   start-countdown-seconds: 5
@@ -95,12 +95,12 @@ minigame:
         yaw: 0.0
         pitch: 0.0
       boundary:
-        minX: -40
-        minY: 40
-        minZ: -40
-        maxX: 40
+        minX: -20
+        minY: 53
+        minZ: -20
+        maxX: 20
         maxY: 140
-        maxZ: 40
+        maxZ: 20
     # Round snow layers baked into the template by /partyadmin spleef generate.
     # Centered on the arena spawn X/Z; material is the first floor-materials entry.
     platform:
@@ -109,7 +109,7 @@ minigame:
       layer-gap: 10
       layers: 3
     timeout-seconds: 120
-    fall-y: 58.0
+    fall-y: 61.0
     spawn-radius: 7.0
     floor-materials:
       - SNOW_BLOCK
@@ -258,6 +258,10 @@ slime:
   allow-monsters: false
   allow-animals: false
   pvp: true
+  # Chunk distances for every party clone (lobby, board, arenas); 0 = server default, else 2-32.
+  # Clones also run with random ticks, time, weather and natural spawning off.
+  view-distance: 0
+  simulation-distance: 3
   # Persistent safe destination used before any party clone is unloaded.
   fallback:
     world: world
@@ -309,5 +313,5 @@ holograms:
   enabled: true
   file: holograms.yml
   # How often player/world visibility is recalculated.
-  view-scan-interval-ticks: 5
+  view-scan-interval-ticks: 10
   default-view-range: 32.0

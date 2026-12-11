@@ -10,6 +10,7 @@ import com.infernalsuite.asp.api.world.properties.SlimeProperties;
 import com.infernalsuite.asp.api.world.properties.SlimePropertyMap;
 import com.infernalsuite.asp.loaders.file.FileLoader;
 import org.bukkit.Bukkit;
+import org.bukkit.GameRules;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
@@ -48,6 +49,9 @@ public final class SlimeWorldService {
     private final boolean allowMonsters;
     private final boolean allowAnimals;
     private final boolean pvp;
+    /** 0 keeps the server's distance; otherwise 2..32 chunks. */
+    private final int viewDistance;
+    private final int simulationDistance;
 
     private final WorldLoadQueue<Optional<SlimeWorld>, Optional<World>> loads;
     private final Map<String, UUID> pendingUnloads = new java.util.HashMap<>();
@@ -69,7 +73,9 @@ public final class SlimeWorldService {
             String worldPrefix,
             boolean allowMonsters,
             boolean allowAnimals,
-            boolean pvp
+            boolean pvp,
+            int viewDistance,
+            int simulationDistance
     ) {
         this.plugin = plugin;
         this.loads = new WorldLoadQueue<>(
@@ -82,6 +88,8 @@ public final class SlimeWorldService {
         this.allowMonsters = allowMonsters;
         this.allowAnimals = allowAnimals;
         this.pvp = pvp;
+        this.viewDistance = viewDistance;
+        this.simulationDistance = simulationDistance;
 
         if (!enabled) {
             plugin.getLogger().info("Slime world management disabled in config.");
@@ -251,6 +259,7 @@ public final class SlimeWorldService {
         try {
             SlimeWorldInstance loaded = asp.loadWorld(clone, true);
             World bukkit = loaded.getBukkitWorld();
+            configureClone(bukkit);
             instanceWorlds.computeIfAbsent(instanceId, k -> ConcurrentHashMap.newKeySet()).add(bukkit.getName());
             if (templateName != null && !templateName.isBlank()) {
                 templateWorlds.computeIfAbsent(instanceId, k -> new ConcurrentHashMap<>())
@@ -446,6 +455,22 @@ public final class SlimeWorldService {
             plugin.getLogger().warning("Could not unload slime world '" + worldName + "'");
         }
         return ok;
+    }
+
+    /**
+     * Party clones are scripted scenes: no random ticks, time, weather or natural spawning.
+     * Plugin spawns (creepers, TNT) are unaffected. Every party multiplies this per-world work.
+     */
+    private void configureClone(World world) {
+        world.setGameRule(GameRules.RANDOM_TICK_SPEED, 0);
+        world.setGameRule(GameRules.ADVANCE_TIME, false);
+        world.setGameRule(GameRules.ADVANCE_WEATHER, false);
+        world.setGameRule(GameRules.SPAWN_MOBS, false);
+        world.setGameRule(GameRules.SPAWN_PHANTOMS, false);
+        world.setGameRule(GameRules.SPAWN_PATROLS, false);
+        world.setGameRule(GameRules.SPAWN_WANDERING_TRADERS, false);
+        if (viewDistance > 0) world.setViewDistance(viewDistance);
+        if (simulationDistance > 0) world.setSimulationDistance(simulationDistance);
     }
 
     private SlimePropertyMap defaultProperties() {

@@ -315,10 +315,10 @@ public final class ElytraMinigame implements Minigame, MinigameSession, MatchLis
         for (ElytraRing ring : course.rings()) {
             Location center = new Location(world, ring.x(), ring.y(), ring.z());
             Vector normal = ring.normalVector();
-            Quaternionf rotation = new Quaternionf().rotationTo(
-                    new Vector3f(0f, 0f, 1f),
-                    new Vector3f((float) normal.getX(), (float) normal.getY(), (float) normal.getZ())
-            );
+            // Yaw, then pitch, keeps the ring upright; the shortest turn rolls it over on a course heading -Z.
+            Quaternionf rotation = new Quaternionf()
+                    .rotationY((float) Math.atan2(normal.getX(), normal.getZ()))
+                    .rotateX((float) -Math.atan2(normal.getY(), Math.hypot(normal.getX(), normal.getZ())));
             // The visible opening covers the padded hitbox, so a pass never looks like a miss.
             double visibleRadius = ring.radius() + RING_HITBOX_PADDING;
             float scale = (float) (visibleRadius / RING_MODEL_OPENING_RADIUS);
