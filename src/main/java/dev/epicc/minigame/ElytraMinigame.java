@@ -323,6 +323,7 @@ public final class ElytraMinigame implements Minigame, MinigameSession, MatchLis
             double visibleRadius = ring.radius() + RING_HITBOX_PADDING;
             float scale = (float) (visibleRadius / RING_MODEL_OPENING_RADIUS);
             float displaySize = (float) Math.max(1.0, visibleRadius * 3.0);
+            scope.keepLoaded(center);
             ItemDisplay display = world.spawn(center, ItemDisplay.class, entity -> {
                 entity.setItemStack(ringItem());
                 entity.setBillboard(Display.Billboard.FIXED);

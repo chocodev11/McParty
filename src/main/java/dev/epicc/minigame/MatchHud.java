@@ -85,6 +85,13 @@ public final class MatchHud {
         return hud;
     }
 
+    /** Stealth games: no names above heads. Only with {@code playerCollision} off, which creates the team. */
+    public void hideNameTags() {
+        for (Sidebar sidebar : sidebars.values()) {
+            sidebar.board().getTeam("match").setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.NEVER);
+        }
+    }
+
     /** Boss bar and sidebar clock. Cheap to call every tick: the bar only moves every 4 ticks. */
     public void timer(int ticksLeft, int totalTicks) {
         int seconds = Math.max(0, (ticksLeft + 19) / 20);

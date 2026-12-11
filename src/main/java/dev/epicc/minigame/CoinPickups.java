@@ -57,6 +57,7 @@ public final class CoinPickups {
         CoinPickups pickups = new CoinPickups(scope, plugin, onPickup);
         for (Marker spot : spots) {
             Location at = new Location(world, spot.x(), spot.y() + HOVER, spot.z());
+            scope.keepLoaded(at);
             ItemDisplay display = scope.track(world.spawn(at, ItemDisplay.class, spawned -> {
                 spawned.setItemStack(new ItemStack(look));
                 spawned.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);

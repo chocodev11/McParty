@@ -4,7 +4,9 @@ import dev.epicc.config.MessageService;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.title.Title;
 import org.bukkit.GameMode;
+import org.bukkit.Location;
 import org.bukkit.Sound;
+import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -207,6 +209,17 @@ public final class MatchScope {
             }
         });
         return entity;
+    }
+
+    /**
+     * Keep the chunk at {@code at} loaded and ticking until the scope closes. Match entities are not saved, so one
+     * spawned further away than the players can see would be gone with its chunk before anyone gets there.
+     */
+    public void keepLoaded(Location at) {
+        World world = at.getWorld();
+        if (world.addPluginChunkTicket(at.getBlockX() >> 4, at.getBlockZ() >> 4, plugin)) {
+            onClose(() -> world.removePluginChunkTicket(at.getBlockX() >> 4, at.getBlockZ() >> 4, plugin));
+        }
     }
 
     public void broadcast(String messageKey, TagResolver... placeholders) {

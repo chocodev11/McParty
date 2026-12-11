@@ -14,6 +14,8 @@ import dev.epicc.minigame.shootingrange.TargetKind;
 import dev.epicc.minigame.skywars.LootTable;
 import dev.epicc.minigame.skywars.SkywarsSettings;
 import dev.epicc.minigame.speedrace.SpeedRaceSettings;
+import dev.epicc.minigame.wardenescape.NoiseMeter;
+import dev.epicc.minigame.wardenescape.WardenSettings;
 import dev.epicc.lobby.parkour.LobbyParkourDefinition;
 import dev.epicc.lobby.parkour.LobbyParkourPoint;
 import org.bukkit.Location;
@@ -69,6 +71,7 @@ public final class PluginConfig {
     private BlockJumpSettings blockJump;
     private HillSettings kingOfTheHill;
     private SkywarsSettings miniSkywars;
+    private WardenSettings wardenEscape;
 
     private String elytraCourseId;
     private int elytraTimeoutSeconds;
@@ -414,6 +417,37 @@ public final class PluginConfig {
                 lootTable(c, "minigame.mini_skywars.loot.t3")
         );
 
+        wardenEscape = new WardenSettings(
+                Math.max(20, c.getInt("minigame.warden_escape.timeout-seconds", 120)),
+                Math.max(1, c.getInt("minigame.warden_escape.opening-seconds", 8)),
+                Math.max(0, c.getInt("minigame.warden_escape.warden-count", 2)),
+                Math.max(1, c.getInt("minigame.warden_escape.extra-warden-at-players", 7)),
+                Math.clamp(c.getInt("minigame.warden_escape.distraction-items", 8), 1, 16),
+                c.getBoolean("minigame.warden_escape.eliminate-on-warden-hit", true),
+                new NoiseMeter.Rates(
+                        c.getDouble("minigame.warden_escape.noise.still-or-sneak-per-second", -10.0),
+                        c.getDouble("minigame.warden_escape.noise.walk-dampened-per-second", -6.0),
+                        c.getDouble("minigame.warden_escape.noise.walk-per-second", 2.0),
+                        c.getDouble("minigame.warden_escape.noise.sprint-per-second", 8.0),
+                        c.getDouble("minigame.warden_escape.noise.calm-below", 30.0),
+                        c.getDouble("minigame.warden_escape.noise.investigate-at", 40.0),
+                        c.getDouble("minigame.warden_escape.noise.chase-at", 75.0)
+                ),
+                c.getDouble("minigame.warden_escape.noise.jump", 8.0),
+                c.getDouble("minigame.warden_escape.noise.sensor", 15.0),
+                c.getDouble("minigame.warden_escape.noise.shrieker", 40.0),
+                c.getDouble("minigame.warden_escape.noise.fall", 40.0),
+                Math.max(1, c.getInt("minigame.warden_escape.noise.lock-seconds", 4)),
+                Math.clamp(c.getInt("minigame.warden_escape.noise.lock-release-anger", 60), 0, 79),
+                Math.max(4, c.getInt("minigame.warden_escape.noise.calm-per-second", 20)),
+                Math.max(0.0, c.getDouble("minigame.warden_escape.lure-radius", 24.0)),
+                Math.clamp(c.getInt("minigame.warden_escape.lure-anger-cap", 60), 0, 79),
+                Math.max(0, c.getInt("minigame.warden_escape.echo-shard-coins", 1)),
+                Math.max(0, c.getInt("minigame.warden_escape.echo-shard-cap", 5)),
+                Math.max(0, c.getInt("minigame.warden_escape.silent-escape-bonus-coins", 2)),
+                Math.max(0, c.getInt("minigame.warden_escape.bonus-coin-cap", 7))
+        );
+
         elytraCourseId = nullToEmpty(c.getString("minigame.elytra_race.course", "default"));
         if (elytraCourseId.isBlank()) {
             elytraCourseId = "default";
@@ -602,6 +636,7 @@ public final class PluginConfig {
     public BlockJumpSettings blockJump() { return blockJump; }
     public HillSettings kingOfTheHill() { return kingOfTheHill; }
     public SkywarsSettings miniSkywars() { return miniSkywars; }
+    public WardenSettings wardenEscape() { return wardenEscape; }
 
     public String elytraCourseId() { return elytraCourseId; }
     public int elytraTimeoutSeconds() { return elytraTimeoutSeconds; }

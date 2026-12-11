@@ -41,6 +41,8 @@ import dev.epicc.minigame.skywars.MiniSkywarsMinigame;
 import dev.epicc.minigame.skywars.SkywarsLayout;
 import dev.epicc.minigame.speedrace.SpeedRaceLayout;
 import dev.epicc.minigame.speedrace.SpeedRaceMinigame;
+import dev.epicc.minigame.wardenescape.WardenEscapeMinigame;
+import dev.epicc.minigame.wardenescape.WardenLayout;
 import dev.epicc.hologram.HologramService;
 import dev.epicc.lobby.parkour.LobbyParkourListener;
 import dev.epicc.lobby.parkour.ParkourLeaderboardStore;
@@ -437,6 +439,8 @@ public final class McPartyPlugin extends JavaPlugin {
                 .map(layout -> new KingOfTheHillMinigame(config.kingOfTheHill(), map, layout, config.dummyCoinRewards())));
         factories.put(MiniSkywarsMinigame.ID, map -> SkywarsLayout.parse(map)
                 .map(layout -> new MiniSkywarsMinigame(config.miniSkywars(), map, layout, config.dummyCoinRewards())));
+        factories.put(WardenEscapeMinigame.ID, map -> WardenLayout.parse(map)
+                .map(layout -> new WardenEscapeMinigame(config.wardenEscape(), map, layout, config.dummyCoinRewards())));
         return factories;
     }
 

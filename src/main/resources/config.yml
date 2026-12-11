@@ -382,6 +382,42 @@ minigame:
           - "40 golden_apple:3"
           - "30 ender_pearl:2"
 
+  warden_escape:
+    timeout-seconds: 120
+    # The Wardens wake this long after the start, one more of them from extra-warden-at-players players on.
+    opening-seconds: 8
+    warden-count: 2
+    extra-warden-at-players: 7
+    # Snowballs that lure every Warden within lure-radius to where they land.
+    distraction-items: 8
+    lure-radius: 24.0
+    lure-anger-cap: 60
+    # false: back to the last checkpoint instead of out of the game.
+    eliminate-on-warden-hit: true
+    # Every player has a noise meter from 0 to 100, the only thing the Wardens react to.
+    noise:
+      still-or-sneak-per-second: -10.0
+      walk-dampened-per-second: -6.0   # wool and carpet
+      walk-per-second: 2.0
+      sprint-per-second: 8.0
+      jump: 8.0
+      sensor: 15.0
+      shrieker: 40.0
+      fall: 40.0
+      # The nearest Warden comes to look, chases, and at 100 locks on for lock-seconds.
+      investigate-at: 40.0
+      chase-at: 75.0
+      lock-seconds: 4
+      lock-release-anger: 60
+      # Below this a Warden's anger (0-150, it attacks from 80) fades by calm-per-second.
+      calm-below: 30.0
+      calm-per-second: 20
+    echo-shard-coins: 1
+    echo-shard-cap: 5
+    # For escaping without ever reaching chase-at.
+    silent-escape-bonus-coins: 2
+    bonus-coin-cap: 7
+
 # Suppress dirt "Loading terrain…" on lobby↔board party teleports (same env + height).
 # Requires PacketEvents plugin on the server. Fail-open if missing.
 seamless-world-change:
