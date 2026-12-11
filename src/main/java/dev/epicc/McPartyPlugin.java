@@ -31,6 +31,8 @@ import dev.epicc.minigame.MinigameRegistry;
 import dev.epicc.minigame.SpleefMinigame;
 import dev.epicc.minigame.lasertag.LaserTagLayout;
 import dev.epicc.minigame.lasertag.LaserTagMinigame;
+import dev.epicc.minigame.shootingrange.ShootingRangeLayout;
+import dev.epicc.minigame.shootingrange.ShootingRangeMinigame;
 import dev.epicc.hologram.HologramService;
 import dev.epicc.lobby.parkour.LobbyParkourListener;
 import dev.epicc.lobby.parkour.ParkourLeaderboardStore;
@@ -417,6 +419,8 @@ public final class McPartyPlugin extends JavaPlugin {
         Map<String, Function<ArenaMap, Optional<Minigame>>> factories = new LinkedHashMap<>();
         factories.put(LaserTagMinigame.ID, map -> LaserTagLayout.parse(map)
                 .map(layout -> new LaserTagMinigame(config.laserTag(), map, layout, config.dummyCoinRewards())));
+        factories.put(ShootingRangeMinigame.ID, map -> ShootingRangeLayout.parse(map)
+                .map(layout -> new ShootingRangeMinigame(config.shootingRange(), map, layout, config.dummyCoinRewards())));
         return factories;
     }
 

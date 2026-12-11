@@ -140,6 +140,17 @@ public final class MatchHud {
         rows(ranked);
     }
 
+    /** Points games: score as the metric, players who left struck through. */
+    public void rows(ScoreTracker scores) {
+        List<UUID> standing = scores.ranked();
+        List<Row> ranked = new ArrayList<>(standing.size());
+        for (int i = 0; i < standing.size(); i++) {
+            UUID id = standing.get(i);
+            ranked.add(new Row(id, Integer.toString(scores.score(id)), i + 1, !scores.isActive(id)));
+        }
+        rows(ranked);
+    }
+
     private void render() {
         for (Player player : scope.onlinePlayers()) {
             Sidebar sidebar = sidebars.get(player.getUniqueId());

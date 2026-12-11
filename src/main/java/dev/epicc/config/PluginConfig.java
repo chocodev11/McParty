@@ -7,6 +7,8 @@ import dev.epicc.minigame.MinigameArenaSpec;
 import dev.epicc.minigame.SpleefPlatform;
 import dev.epicc.minigame.SpleefSettings;
 import dev.epicc.minigame.lasertag.LaserTagSettings;
+import dev.epicc.minigame.shootingrange.ShootingRangeSettings;
+import dev.epicc.minigame.shootingrange.TargetKind;
 import dev.epicc.lobby.parkour.LobbyParkourDefinition;
 import dev.epicc.lobby.parkour.LobbyParkourPoint;
 import org.bukkit.Location;
@@ -57,6 +59,7 @@ public final class PluginConfig {
     private SpleefSettings spleef;
     private ColorChaosSettings colorChaos;
     private LaserTagSettings laserTag;
+    private ShootingRangeSettings shootingRange;
 
     private String elytraCourseId;
     private int elytraTimeoutSeconds;
@@ -299,6 +302,34 @@ public final class PluginConfig {
                 Math.max(0.0, c.getDouble("minigame.laser_tag.jump-pad.up", 0.95))
         );
 
+        Map<TargetKind, Integer> targetPoints = new EnumMap<>(TargetKind.class);
+        for (TargetKind kind : TargetKind.values()) {
+            targetPoints.put(kind, c.getInt("minigame.shooting_range.points." + kind.key(), kind.defaultPoints()));
+        }
+        shootingRange = new ShootingRangeSettings(
+                Math.max(10, c.getInt("minigame.shooting_range.duration-seconds", 60)),
+                Math.max(1, c.getInt("minigame.shooting_range.target-refresh-ticks", 20)),
+                Math.max(0, c.getInt("minigame.shooting_range.targets-base", 6)),
+                Math.max(0, c.getInt("minigame.shooting_range.targets-per-player", 2)),
+                Math.max(1, c.getInt("minigame.shooting_range.targets-cap", 24)),
+                Map.copyOf(targetPoints),
+                Math.clamp(c.getInt("minigame.shooting_range.penalty-percent", 10), 0, 100),
+                Math.clamp(c.getDouble("minigame.shooting_range.rail-speed", 0.1), 0.0, 1.0),
+                Math.max(1, c.getInt("minigame.shooting_range.golden.interval-seconds", 10)),
+                Math.max(1, c.getInt("minigame.shooting_range.golden.lifetime-seconds", 6)),
+                Math.max(0, c.getInt("minigame.shooting_range.golden.coins", 2)),
+                Math.max(0.0, c.getDouble("minigame.shooting_range.golden.run-half-length", 5.0)),
+                Math.clamp(c.getDouble("minigame.shooting_range.golden.speed", 0.25), 0.0, 1.0),
+                Math.max(1, c.getInt("minigame.shooting_range.powerups.interval-seconds", 15)),
+                Math.max(0, c.getInt("minigame.shooting_range.powerups.max-on-deck", 2)),
+                Math.max(1, c.getInt("minigame.shooting_range.powerups.double-points-seconds", 8)),
+                Math.max(1, c.getInt("minigame.shooting_range.powerups.rapid-fire-seconds", 8)),
+                Math.max(1, c.getInt("minigame.shooting_range.accuracy-bonus.min-shots", 15)),
+                Math.clamp(c.getDouble("minigame.shooting_range.accuracy-bonus.min-ratio", 0.6), 0.0, 1.0),
+                Math.max(0, c.getInt("minigame.shooting_range.accuracy-bonus.coins", 2)),
+                Math.max(0, c.getInt("minigame.shooting_range.bonus-coin-cap", 8))
+        );
+
         elytraCourseId = nullToEmpty(c.getString("minigame.elytra_race.course", "default"));
         if (elytraCourseId.isBlank()) {
             elytraCourseId = "default";
@@ -456,6 +487,7 @@ public final class PluginConfig {
     public SpleefSettings spleef() { return spleef; }
     public ColorChaosSettings colorChaos() { return colorChaos; }
     public LaserTagSettings laserTag() { return laserTag; }
+    public ShootingRangeSettings shootingRange() { return shootingRange; }
 
     public String elytraCourseId() { return elytraCourseId; }
     public int elytraTimeoutSeconds() { return elytraTimeoutSeconds; }

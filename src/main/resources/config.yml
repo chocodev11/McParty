@@ -212,6 +212,49 @@ minigame:
       forward: 0.45
       up: 0.95
 
+  shooting_range:
+    duration-seconds: 60
+    # Every refresh the field is topped up to targets-base + targets-per-player x players (at most targets-cap).
+    target-refresh-ticks: 20
+    targets-base: 6
+    targets-per-player: 2
+    targets-cap: 24
+    points:
+      chicken: 1
+      sheep: 1
+      colored_sheep: 2
+      pig: 2
+      cow: 2
+      zombie: 3
+      skeleton: 3
+      axolotl: 5
+      tropical_fish: 5
+      bat: 6
+      parrot: 8
+      golden_zombie: 5
+      villager: -5
+    # Chance (%) that a pen or walkway target is a villager, which costs points.
+    penalty-percent: 10
+    # Blocks per tick for everything on a rail.
+    rail-speed: 0.1
+    golden:
+      interval-seconds: 10
+      lifetime-seconds: 6
+      coins: 2
+      # A golden zombie runs back and forth this far either side of its marker.
+      run-half-length: 5.0
+      speed: 0.25
+    powerups:
+      interval-seconds: 15
+      max-on-deck: 2
+      double-points-seconds: 8
+      rapid-fire-seconds: 8
+    accuracy-bonus:
+      min-shots: 15
+      min-ratio: 0.6
+      coins: 2
+    bonus-coin-cap: 8
+
 # Suppress dirt "Loading terrain…" on lobby↔board party teleports (same env + height).
 # Requires PacketEvents plugin on the server. Fail-open if missing.
 seamless-world-change:

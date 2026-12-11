@@ -130,7 +130,7 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
         world.setTime(18000L);
         placePlayers();
         hud = MatchHud.attach(scope, displayName(), false);
-        refreshHud();
+        hud.rows(scores);
         IntroSequence.run(scope, displayName(), this::go, "minigame.laser-tag-started");
     }
 
@@ -264,7 +264,7 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
         victim.sendActionBar(messages.get("minigame.laser-tag-tagged", "player", shooter.getName()));
         actionBarHeldUntil.put(victimId, tick + ACTION_BAR_HOLD_TICKS);
         scope.later(settings.respawnDelayTicks(), () -> respawn(victimId));
-        refreshHud();
+        hud.rows(scores);
     }
 
     private void respawn(UUID id) {
@@ -368,7 +368,7 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
     @Override
     public void onQuit(Player player) {
         scores.leave(player.getUniqueId());
-        refreshHud();
+        hud.rows(scores);
         if (scope.playerIds().size() < 2) {
             finish();
         }
@@ -381,16 +381,6 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
 
     private boolean isProtected(UUID id) {
         return tick < protectedUntil.getOrDefault(id, 0L);
-    }
-
-    private void refreshHud() {
-        List<UUID> ranked = scores.ranked();
-        List<MatchHud.Row> rows = new ArrayList<>(ranked.size());
-        for (int i = 0; i < ranked.size(); i++) {
-            UUID id = ranked.get(i);
-            rows.add(new MatchHud.Row(id, Integer.toString(scores.score(id)), i + 1, !scores.isActive(id)));
-        }
-        hud.rows(rows);
     }
 
     private void finish() {
@@ -411,7 +401,7 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
     private ItemStack blaster() {
         ItemStack item = new ItemStack(Material.CARROT_ON_A_STICK);
         item.editMeta(meta -> {
-            meta.displayName(messages.get("minigame.laser-tag-item-blaster"));
+            meta.itemName(messages.get("minigame.laser-tag-item-blaster"));
             meta.setItemModel(BLASTER_MODEL);
             meta.setUnbreakable(true);
             meta.getPersistentDataContainer().set(blasterKey, PersistentDataType.BYTE, (byte) 1);
