@@ -418,6 +418,35 @@ minigame:
     silent-escape-bonus-coins: 2
     bonus-coin-cap: 7
 
+  antwar:
+    duration-seconds: 120
+    # Dig phase: no fighting, queens cannot be hurt and nobody can dig into another burrow.
+    preparation-seconds: 25
+    # Deaths that send a player back to their burrow; the next one is final. A lost queen always is.
+    respawn-lives: 1
+    respawn-delay-ticks: 60
+    # Mined ore grows back hidden somewhere else in the same ring.
+    ore-regeneration-seconds: 8
+    scout-pulse-seconds: 20
+    scout-glow-seconds: 5
+    core-health: 20
+    core-hit-cooldown-ticks: 10
+    tnt:
+      fuse-ticks: 40
+      # Blocks are dug out within radius, players and queens hurt within damage-radius.
+      radius: 2
+      damage-radius: 3.0
+      player-damage: 6.0
+      core-damage: 4
+    sudden-death:
+      last-seconds: 20
+      core-loss-every-ticks: 40
+    max-hearts: 12
+    kill-credit-seconds: 8
+    gold-ore-coins: 2
+    kill-bonus-coins: 1
+    bonus-coin-cap: 6
+
 # Suppress dirt "Loading terrain…" on lobby↔board party teleports (same env + height).
 # Requires PacketEvents plugin on the server. Fail-open if missing.
 seamless-world-change:

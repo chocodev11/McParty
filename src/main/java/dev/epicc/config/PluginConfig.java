@@ -6,6 +6,7 @@ import dev.epicc.minigame.ColorChaosSettings;
 import dev.epicc.minigame.MinigameArenaSpec;
 import dev.epicc.minigame.SpleefPlatform;
 import dev.epicc.minigame.SpleefSettings;
+import dev.epicc.minigame.antwar.AntwarSettings;
 import dev.epicc.minigame.blockjump.BlockJumpSettings;
 import dev.epicc.minigame.kingofthehill.HillSettings;
 import dev.epicc.minigame.lasertag.LaserTagSettings;
@@ -72,6 +73,7 @@ public final class PluginConfig {
     private HillSettings kingOfTheHill;
     private SkywarsSettings miniSkywars;
     private WardenSettings wardenEscape;
+    private AntwarSettings antwar;
 
     private String elytraCourseId;
     private int elytraTimeoutSeconds;
@@ -448,6 +450,33 @@ public final class PluginConfig {
                 Math.max(0, c.getInt("minigame.warden_escape.bonus-coin-cap", 7))
         );
 
+        int antwarDuration = Math.max(30, c.getInt("minigame.antwar.duration-seconds", 120));
+        int antwarDig = Math.clamp(c.getInt("minigame.antwar.preparation-seconds", 25), 1, antwarDuration - 10);
+        antwar = new AntwarSettings(
+                antwarDuration,
+                antwarDig,
+                Math.max(0, c.getInt("minigame.antwar.respawn-lives", 1)),
+                Math.max(1, c.getInt("minigame.antwar.respawn-delay-ticks", 60)),
+                Math.max(1, c.getInt("minigame.antwar.ore-regeneration-seconds", 8)),
+                Math.max(1, c.getInt("minigame.antwar.scout-pulse-seconds", 20)),
+                Math.max(1, c.getInt("minigame.antwar.scout-glow-seconds", 5)),
+                Math.max(1, c.getInt("minigame.antwar.core-health", 20)),
+                Math.max(0, c.getInt("minigame.antwar.core-hit-cooldown-ticks", 10)),
+                Math.max(1, c.getInt("minigame.antwar.tnt.fuse-ticks", 40)),
+                Math.clamp(c.getInt("minigame.antwar.tnt.radius", 2), 0, 5),
+                Math.max(0.0, c.getDouble("minigame.antwar.tnt.damage-radius", 3.0)),
+                Math.max(0.0, c.getDouble("minigame.antwar.tnt.player-damage", 6.0)),
+                Math.max(0, c.getInt("minigame.antwar.tnt.core-damage", 4)),
+                Math.clamp(c.getInt("minigame.antwar.sudden-death.last-seconds", 20), 1,
+                        antwarDuration - antwarDig - 1),
+                Math.max(1, c.getInt("minigame.antwar.sudden-death.core-loss-every-ticks", 40)),
+                Math.max(10, c.getInt("minigame.antwar.max-hearts", 12)),
+                Math.max(0, c.getInt("minigame.antwar.kill-credit-seconds", 8)),
+                Math.max(0, c.getInt("minigame.antwar.gold-ore-coins", 2)),
+                Math.max(0, c.getInt("minigame.antwar.kill-bonus-coins", 1)),
+                Math.max(0, c.getInt("minigame.antwar.bonus-coin-cap", 6))
+        );
+
         elytraCourseId = nullToEmpty(c.getString("minigame.elytra_race.course", "default"));
         if (elytraCourseId.isBlank()) {
             elytraCourseId = "default";
@@ -637,6 +666,7 @@ public final class PluginConfig {
     public HillSettings kingOfTheHill() { return kingOfTheHill; }
     public SkywarsSettings miniSkywars() { return miniSkywars; }
     public WardenSettings wardenEscape() { return wardenEscape; }
+    public AntwarSettings antwar() { return antwar; }
 
     public String elytraCourseId() { return elytraCourseId; }
     public int elytraTimeoutSeconds() { return elytraTimeoutSeconds; }

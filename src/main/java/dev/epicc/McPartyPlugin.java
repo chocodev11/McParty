@@ -29,6 +29,8 @@ import dev.epicc.minigame.MinigameEventBus;
 import dev.epicc.minigame.MinigameManager;
 import dev.epicc.minigame.MinigameRegistry;
 import dev.epicc.minigame.SpleefMinigame;
+import dev.epicc.minigame.antwar.AntwarLayout;
+import dev.epicc.minigame.antwar.AntwarMinigame;
 import dev.epicc.minigame.blockjump.BlockJumpLayout;
 import dev.epicc.minigame.blockjump.BlockJumpMinigame;
 import dev.epicc.minigame.kingofthehill.HillLayout;
@@ -441,6 +443,8 @@ public final class McPartyPlugin extends JavaPlugin {
                 .map(layout -> new MiniSkywarsMinigame(config.miniSkywars(), map, layout, config.dummyCoinRewards())));
         factories.put(WardenEscapeMinigame.ID, map -> WardenLayout.parse(map)
                 .map(layout -> new WardenEscapeMinigame(config.wardenEscape(), map, layout, config.dummyCoinRewards())));
+        factories.put(AntwarMinigame.ID, map -> AntwarLayout.parse(map)
+                .map(layout -> new AntwarMinigame(config.antwar(), map, layout, config.dummyCoinRewards())));
         return factories;
     }
 

@@ -24,6 +24,7 @@ import net.kyori.adventure.title.Title;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Sound;
 import org.bukkit.Tag;
 import org.bukkit.World;
@@ -61,6 +62,7 @@ import java.util.function.Consumer;
 public final class WardenEscapeMinigame implements Minigame, MinigameSession, MatchListener {
 
     public static final String ID = "warden_escape";
+    private static final NamespacedKey LURE_MODEL = new NamespacedKey("mcparty", "noise_maker");
     private static final int SHRIEKER_COOLDOWN_TICKS = 90;
     private static final int SHRIEKER_DARKNESS_TICKS = 80;
     private static final int FALL_HOLD_TICKS = 20;
@@ -156,7 +158,10 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
             player.teleport(location(spawn));
             player.setGameMode(GameMode.ADVENTURE);
             ItemStack lure = new ItemStack(Material.SNOWBALL, settings.distractionItems());
-            lure.editMeta(meta -> meta.itemName(messages.get("minigame.warden-item-lure")));
+            lure.editMeta(meta -> {
+                meta.itemName(messages.get("minigame.warden-item-lure"));
+                meta.setItemModel(LURE_MODEL);
+            });
             player.getInventory().setItem(0, lure);
             player.getInventory().setHeldItemSlot(0);
         }
