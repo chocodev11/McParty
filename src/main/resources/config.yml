@@ -314,6 +314,74 @@ minigame:
       per-seconds: 4
       cap: 3
 
+  mini_skywars:
+    duration-seconds: 90
+    # Nobody can hurt anybody during the grace period.
+    grace-seconds: 15
+    # The border closes from start-size to end-size (full width) between this second and the end.
+    border-shrink-start-seconds: 45
+    border:
+      start-size: 96
+      end-size: 20
+      damage-amount: 1.0
+      damage-buffer: 0.0
+    kit:
+      block: bricks
+      amount: 32
+    # Blocks placed this far above the spawns break after a second and hurt the builder.
+    height-cap-above-center: 18
+    height-cap-damage: 4.0
+    snowball-push: 0.5
+    # A death by the void, lava or the border still counts for whoever hit the player this recently.
+    kill-credit-seconds: 8
+    # Levels are spent at the enchanting table in the middle.
+    levels-per-kill: 3
+    kill-bonus-coins: 1
+    kill-bonus-cap: 3
+    # One entry is "<weight> <item>[:amount][@enchantment:level][, <item>...]"; no entry is drawn twice for a chest.
+    # t1 = player islands, t2 = satellites and the middle, t3 = supply chest.
+    loot:
+      t1:
+        min-rolls: 4
+        max-rolls: 5
+        items:
+          - "60 bricks:24"
+          - "40 stone_sword"
+          - "30 iron_chestplate"
+          - "30 snowball:6"
+          - "25 iron_helmet"
+          - "25 iron_boots"
+          - "20 golden_apple"
+          - "15 bow, arrow:6"
+          - "15 water_bucket"
+          - "10 lava_bucket"
+      t2:
+        min-rolls: 4
+        max-rolls: 6
+        always:
+          - "lapis_lazuli:4"
+        items:
+          - "50 bricks:32"
+          - "45 iron_sword"
+          - "35 iron_leggings"
+          - "30 bow, arrow:12"
+          - "30 golden_apple:2"
+          - "25 ender_pearl"
+          - "15 diamond_helmet"
+          - "15 lava_bucket"
+          - "10 enchanted_book@fire_aspect:1"
+      t3:
+        min-rolls: 3
+        max-rolls: 3
+        always:
+          - "lapis_lazuli:4"
+        items:
+          - "50 diamond_sword"
+          - "50 diamond_chestplate"
+          - "40 bow@power:2, arrow:16"
+          - "40 golden_apple:3"
+          - "30 ender_pearl:2"
+
 # Suppress dirt "Loading terrain…" on lobby↔board party teleports (same env + height).
 # Requires PacketEvents plugin on the server. Fail-open if missing.
 seamless-world-change:

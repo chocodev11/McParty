@@ -11,6 +11,8 @@ import dev.epicc.minigame.kingofthehill.HillSettings;
 import dev.epicc.minigame.lasertag.LaserTagSettings;
 import dev.epicc.minigame.shootingrange.ShootingRangeSettings;
 import dev.epicc.minigame.shootingrange.TargetKind;
+import dev.epicc.minigame.skywars.LootTable;
+import dev.epicc.minigame.skywars.SkywarsSettings;
 import dev.epicc.minigame.speedrace.SpeedRaceSettings;
 import dev.epicc.lobby.parkour.LobbyParkourDefinition;
 import dev.epicc.lobby.parkour.LobbyParkourPoint;
@@ -66,6 +68,7 @@ public final class PluginConfig {
     private SpeedRaceSettings speedRace;
     private BlockJumpSettings blockJump;
     private HillSettings kingOfTheHill;
+    private SkywarsSettings miniSkywars;
 
     private String elytraCourseId;
     private int elytraTimeoutSeconds;
@@ -380,6 +383,37 @@ public final class PluginConfig {
                 Math.max(0, c.getInt("minigame.king_of_the_hill.hill-coins.cap", 3))
         );
 
+        int skywarsDuration = Math.max(30, c.getInt("minigame.mini_skywars.duration-seconds", 90));
+        int skywarsGrace = Math.clamp(c.getInt("minigame.mini_skywars.grace-seconds", 15), 1, skywarsDuration - 2);
+        String kitBlockName = nullToEmpty(c.getString("minigame.mini_skywars.kit.block", "bricks"));
+        Material kitBlock = Material.matchMaterial(kitBlockName);
+        if (kitBlock == null || !kitBlock.isBlock() || !kitBlock.isItem()) {
+            plugin.getLogger().warning("Unknown Mini Skywars kit block: " + kitBlockName);
+            kitBlock = Material.BRICKS;
+        }
+        miniSkywars = new SkywarsSettings(
+                skywarsDuration,
+                skywarsGrace,
+                Math.clamp(c.getInt("minigame.mini_skywars.border-shrink-start-seconds", 45), skywarsGrace + 1,
+                        skywarsDuration - 1),
+                Math.max(2.0, c.getDouble("minigame.mini_skywars.border.start-size", 96.0)),
+                Math.max(1.0, c.getDouble("minigame.mini_skywars.border.end-size", 20.0)),
+                Math.max(0.0, c.getDouble("minigame.mini_skywars.border.damage-amount", 1.0)),
+                Math.max(0.0, c.getDouble("minigame.mini_skywars.border.damage-buffer", 0.0)),
+                kitBlock,
+                Math.clamp(c.getInt("minigame.mini_skywars.kit.amount", 32), 1, 64),
+                Math.max(3, c.getInt("minigame.mini_skywars.height-cap-above-center", 18)),
+                Math.max(0.0, c.getDouble("minigame.mini_skywars.height-cap-damage", 4.0)),
+                Math.clamp(c.getDouble("minigame.mini_skywars.snowball-push", 0.5), 0.0, 3.0),
+                Math.max(0, c.getInt("minigame.mini_skywars.kill-credit-seconds", 8)),
+                Math.max(0, c.getInt("minigame.mini_skywars.levels-per-kill", 3)),
+                Math.max(0, c.getInt("minigame.mini_skywars.kill-bonus-coins", 1)),
+                Math.max(0, c.getInt("minigame.mini_skywars.kill-bonus-cap", 3)),
+                lootTable(c, "minigame.mini_skywars.loot.t1"),
+                lootTable(c, "minigame.mini_skywars.loot.t2"),
+                lootTable(c, "minigame.mini_skywars.loot.t3")
+        );
+
         elytraCourseId = nullToEmpty(c.getString("minigame.elytra_race.course", "default"));
         if (elytraCourseId.isBlank()) {
             elytraCourseId = "default";
@@ -493,6 +527,32 @@ public final class PluginConfig {
         return values.isEmpty() ? fallback : Map.copyOf(values);
     }
 
+    private LootTable lootTable(FileConfiguration c, String path) {
+        List<LootTable.Entry> entries = new ArrayList<>();
+        for (String line : c.getStringList(path + ".items")) {
+            try {
+                LootTable.Entry entry = LootTable.Entry.parse(line);
+                entry.items().forEach(LootTable.Loot::stack);
+                entries.add(entry);
+            } catch (IllegalArgumentException e) {
+                plugin.getLogger().warning("Ignoring loot in " + path + ".items: " + e.getMessage());
+            }
+        }
+        List<LootTable.Loot> always = new ArrayList<>();
+        for (String line : c.getStringList(path + ".always")) {
+            try {
+                LootTable.Loot loot = LootTable.Loot.parse(line);
+                loot.stack();
+                always.add(loot);
+            } catch (IllegalArgumentException e) {
+                plugin.getLogger().warning("Ignoring loot in " + path + ".always: " + e.getMessage());
+            }
+        }
+        int minRolls = Math.max(0, c.getInt(path + ".min-rolls"));
+        return new LootTable(minRolls, Math.max(minRolls, c.getInt(path + ".max-rolls")), List.copyOf(entries),
+                List.copyOf(always));
+    }
+
     private static String nullToEmpty(String s) {
         return s == null ? "" : s.trim();
     }
@@ -541,6 +601,7 @@ public final class PluginConfig {
     public SpeedRaceSettings speedRace() { return speedRace; }
     public BlockJumpSettings blockJump() { return blockJump; }
     public HillSettings kingOfTheHill() { return kingOfTheHill; }
+    public SkywarsSettings miniSkywars() { return miniSkywars; }
 
     public String elytraCourseId() { return elytraCourseId; }
     public int elytraTimeoutSeconds() { return elytraTimeoutSeconds; }

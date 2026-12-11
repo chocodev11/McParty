@@ -62,6 +62,8 @@ public final class PlayerStateSnapshot {
         if (player == null || !player.isOnline()) {
             return;
         }
+        // An open chest would hand its cursor item back after the inventory was restored
+        player.closeInventory();
         player.getInventory().clear();
         for (PotionEffect effect : player.getActivePotionEffects()) {
             player.removePotionEffect(effect.getType());

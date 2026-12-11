@@ -37,6 +37,8 @@ import dev.epicc.minigame.lasertag.LaserTagLayout;
 import dev.epicc.minigame.lasertag.LaserTagMinigame;
 import dev.epicc.minigame.shootingrange.ShootingRangeLayout;
 import dev.epicc.minigame.shootingrange.ShootingRangeMinigame;
+import dev.epicc.minigame.skywars.MiniSkywarsMinigame;
+import dev.epicc.minigame.skywars.SkywarsLayout;
 import dev.epicc.minigame.speedrace.SpeedRaceLayout;
 import dev.epicc.minigame.speedrace.SpeedRaceMinigame;
 import dev.epicc.hologram.HologramService;
@@ -261,7 +263,7 @@ public final class McPartyPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new DiceClickListener(dicePresenter), this);
         getServer().getPluginManager().registerEvents(new PrepListener(this, partyManager), this);
         getServer().getPluginManager().registerEvents(pathHopMover, this);
-        getServer().getPluginManager().registerEvents(new SlimeFallDamageListener(slimeWorldService), this);
+        getServer().getPluginManager().registerEvents(new SlimeFallDamageListener(slimeWorldService, minigameEvents), this);
         getServer().getPluginManager().registerEvents(new ResourcePackListener(resourcePackService), this);
         getServer().getPluginManager().registerEvents(tabList, this);
         getServer().getPluginManager().registerEvents(lobbyMatchmaker, this);
@@ -433,6 +435,8 @@ public final class McPartyPlugin extends JavaPlugin {
                 .map(layout -> new BlockJumpMinigame(config.blockJump(), map, layout, config.dummyCoinRewards())));
         factories.put(KingOfTheHillMinigame.ID, map -> HillLayout.parse(map)
                 .map(layout -> new KingOfTheHillMinigame(config.kingOfTheHill(), map, layout, config.dummyCoinRewards())));
+        factories.put(MiniSkywarsMinigame.ID, map -> SkywarsLayout.parse(map)
+                .map(layout -> new MiniSkywarsMinigame(config.miniSkywars(), map, layout, config.dummyCoinRewards())));
         return factories;
     }
 

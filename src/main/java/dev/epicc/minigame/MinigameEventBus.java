@@ -70,6 +70,12 @@ public final class MinigameEventBus implements Listener {
         if (scope != null) scope.detach(player);
     }
 
+    /** Fall damage is off in party worlds unless the player's match asked for it. */
+    public boolean allowsFallDamage(Player player) {
+        MatchScope scope = scopeOf(player);
+        return scope != null && scope.fallDamageAllowed();
+    }
+
     private MatchScope scopeOf(Player player) {
         return player == null ? null : byPlayer.get(player.getUniqueId());
     }

@@ -47,6 +47,7 @@ public final class MatchScope {
     private final int endSeconds;
 
     private boolean damageProtected;
+    private boolean fallDamageAllowed;
     private boolean inventoryLocked;
     private boolean frozen;
     private boolean concluding;
@@ -96,6 +97,15 @@ public final class MatchScope {
     /** Cancel all damage — including melee between players — for the rest of the match. */
     public void protectFromDamage() {
         damageProtected = true;
+    }
+
+    boolean fallDamageAllowed() {
+        return fallDamageAllowed;
+    }
+
+    /** Party worlds cancel fall damage; combat games turn it back on for their match. */
+    public void allowFallDamage() {
+        fallDamageAllowed = true;
     }
 
     boolean inventoryLocked() {

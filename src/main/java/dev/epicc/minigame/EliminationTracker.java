@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -73,18 +74,17 @@ public final class EliminationTracker {
      * tie-break cannot separate land in random order — never roster order, which favours the host.
      */
     public MinigameResult result(Comparator<UUID> survivorOrder) {
+        return RankedResult.of(ranked(survivorOrder), coinRewards, Map.of(), 0);
+    }
+
+    /** The ranking behind {@link #result(Comparator)}, for games that pay bonus coins on top. */
+    public List<UUID> ranked(Comparator<UUID> survivorOrder) {
         List<UUID> ranked = new ArrayList<>(alive);
         Collections.shuffle(ranked, ThreadLocalRandom.current());
         ranked.sort(survivorOrder);
         for (int i = eliminated.size() - 1; i >= 0; i--) {
             ranked.add(eliminated.get(i));
         }
-
-        MinigameResult result = new MinigameResult();
-        for (int i = 0; i < ranked.size(); i++) {
-            result.setPlacement(ranked.get(i), i + 1);
-            result.setCoins(ranked.get(i), i < coinRewards.size() ? coinRewards.get(i) : 1);
-        }
-        return result;
+        return ranked;
     }
 }
