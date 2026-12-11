@@ -255,6 +255,31 @@ minigame:
       coins: 2
     bonus-coin-cap: 8
 
+  speed_race:
+    timeout-seconds: 75
+    # Time left for everyone else once the first racer finishes.
+    finish-grace-seconds: 20
+    # A fall or a reset puts the racer at the last checkpoint, standing still for this long.
+    reset-time-penalty-seconds: 2
+    reset-cooldown-ticks: 60
+    # Amplifiers count from 0: 1 is Speed II.
+    base-speed-amplifier: 1
+    invisible-racers: true
+    coin-boost:
+      amplifier: 2
+      ticks: 30
+    boost-pad:
+      amplifier: 2
+      ticks: 20
+    # The demo map's gap and updraft are measured for these values.
+    trampoline:
+      forward: 1.6
+      up: 0.9
+    fan-lift: 0.6
+    pickup-bonus-coins: 1
+    clean-run-bonus-coins: 2
+    bonus-coin-cap: 10
+
 # Suppress dirt "Loading terrain…" on lobby↔board party teleports (same env + height).
 # Requires PacketEvents plugin on the server. Fail-open if missing.
 seamless-world-change:

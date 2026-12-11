@@ -41,6 +41,8 @@ public final class MatchScope {
     private final List<BukkitTask> tasks = new ArrayList<>();
     private final List<Runnable> closeActions = new ArrayList<>();
     private final List<Consumer<Player>> detachActions = new ArrayList<>();
+    /** Server tick until which a single player is held in place. */
+    private final Map<UUID, Integer> heldUntil = new HashMap<>();
     private final int introSeconds;
     private final int endSeconds;
 
@@ -119,6 +121,15 @@ public final class MatchScope {
 
     public void unfreeze() {
         frozen = false;
+    }
+
+    /** Hold one player in place the way {@link #freeze()} holds everyone, such as for a respawn penalty. */
+    public void hold(UUID playerId, int ticks) {
+        heldUntil.merge(playerId, plugin.getServer().getCurrentTick() + ticks, Math::max);
+    }
+
+    public boolean held(UUID playerId) {
+        return plugin.getServer().getCurrentTick() < heldUntil.getOrDefault(playerId, 0);
     }
 
     MessageService messages() {

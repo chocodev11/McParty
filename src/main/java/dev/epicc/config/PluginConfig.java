@@ -9,6 +9,7 @@ import dev.epicc.minigame.SpleefSettings;
 import dev.epicc.minigame.lasertag.LaserTagSettings;
 import dev.epicc.minigame.shootingrange.ShootingRangeSettings;
 import dev.epicc.minigame.shootingrange.TargetKind;
+import dev.epicc.minigame.speedrace.SpeedRaceSettings;
 import dev.epicc.lobby.parkour.LobbyParkourDefinition;
 import dev.epicc.lobby.parkour.LobbyParkourPoint;
 import org.bukkit.Location;
@@ -60,6 +61,7 @@ public final class PluginConfig {
     private ColorChaosSettings colorChaos;
     private LaserTagSettings laserTag;
     private ShootingRangeSettings shootingRange;
+    private SpeedRaceSettings speedRace;
 
     private String elytraCourseId;
     private int elytraTimeoutSeconds;
@@ -330,6 +332,25 @@ public final class PluginConfig {
                 Math.max(0, c.getInt("minigame.shooting_range.bonus-coin-cap", 8))
         );
 
+        speedRace = new SpeedRaceSettings(
+                Math.max(10, c.getInt("minigame.speed_race.timeout-seconds", 75)),
+                Math.max(1, c.getInt("minigame.speed_race.finish-grace-seconds", 20)),
+                Math.max(0, c.getInt("minigame.speed_race.reset-time-penalty-seconds", 2)),
+                Math.max(1, c.getInt("minigame.speed_race.reset-cooldown-ticks", 60)),
+                Math.clamp(c.getInt("minigame.speed_race.base-speed-amplifier", 1), 0, 9),
+                c.getBoolean("minigame.speed_race.invisible-racers", true),
+                Math.clamp(c.getInt("minigame.speed_race.coin-boost.amplifier", 2), 0, 9),
+                Math.max(1, c.getInt("minigame.speed_race.coin-boost.ticks", 30)),
+                Math.clamp(c.getInt("minigame.speed_race.boost-pad.amplifier", 2), 0, 9),
+                Math.max(1, c.getInt("minigame.speed_race.boost-pad.ticks", 20)),
+                Math.clamp(c.getDouble("minigame.speed_race.trampoline.forward", 1.6), 0.0, 4.0),
+                Math.clamp(c.getDouble("minigame.speed_race.trampoline.up", 0.9), 0.0, 4.0),
+                Math.clamp(c.getDouble("minigame.speed_race.fan-lift", 0.6), 0.1, 2.0),
+                Math.max(0, c.getInt("minigame.speed_race.pickup-bonus-coins", 1)),
+                Math.max(0, c.getInt("minigame.speed_race.clean-run-bonus-coins", 2)),
+                Math.max(0, c.getInt("minigame.speed_race.bonus-coin-cap", 10))
+        );
+
         elytraCourseId = nullToEmpty(c.getString("minigame.elytra_race.course", "default"));
         if (elytraCourseId.isBlank()) {
             elytraCourseId = "default";
@@ -488,6 +509,7 @@ public final class PluginConfig {
     public ColorChaosSettings colorChaos() { return colorChaos; }
     public LaserTagSettings laserTag() { return laserTag; }
     public ShootingRangeSettings shootingRange() { return shootingRange; }
+    public SpeedRaceSettings speedRace() { return speedRace; }
 
     public String elytraCourseId() { return elytraCourseId; }
     public int elytraTimeoutSeconds() { return elytraTimeoutSeconds; }

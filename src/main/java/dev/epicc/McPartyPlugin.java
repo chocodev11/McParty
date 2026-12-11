@@ -33,6 +33,8 @@ import dev.epicc.minigame.lasertag.LaserTagLayout;
 import dev.epicc.minigame.lasertag.LaserTagMinigame;
 import dev.epicc.minigame.shootingrange.ShootingRangeLayout;
 import dev.epicc.minigame.shootingrange.ShootingRangeMinigame;
+import dev.epicc.minigame.speedrace.SpeedRaceLayout;
+import dev.epicc.minigame.speedrace.SpeedRaceMinigame;
 import dev.epicc.hologram.HologramService;
 import dev.epicc.lobby.parkour.LobbyParkourListener;
 import dev.epicc.lobby.parkour.ParkourLeaderboardStore;
@@ -421,6 +423,8 @@ public final class McPartyPlugin extends JavaPlugin {
                 .map(layout -> new LaserTagMinigame(config.laserTag(), map, layout, config.dummyCoinRewards())));
         factories.put(ShootingRangeMinigame.ID, map -> ShootingRangeLayout.parse(map)
                 .map(layout -> new ShootingRangeMinigame(config.shootingRange(), map, layout, config.dummyCoinRewards())));
+        factories.put(SpeedRaceMinigame.ID, map -> SpeedRaceLayout.parse(map)
+                .map(layout -> new SpeedRaceMinigame(config.speedRace(), map, layout, config.dummyCoinRewards())));
         return factories;
     }
 

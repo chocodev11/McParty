@@ -187,7 +187,8 @@ public final class MinigameEventBus implements Listener {
             return;
         }
         MatchScope scope = scopeOf(event.getPlayer());
-        if (scope == null || !scope.frozen() || event.getPlayer().getGameMode() == GameMode.SPECTATOR) {
+        if (scope == null || event.getPlayer().getGameMode() == GameMode.SPECTATOR
+                || !scope.frozen() && !scope.held(event.getPlayer().getUniqueId())) {
             return;
         }
         Location held = to.clone();

@@ -18,6 +18,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * Sidebar and boss bar for one match. Every player gets a private scoreboard so the sidebar can
@@ -142,11 +144,15 @@ public final class MatchHud {
 
     /** Points games: score as the metric, players who left struck through. */
     public void rows(ScoreTracker scores) {
-        List<UUID> standing = scores.ranked();
+        rows(scores.ranked(), id -> Integer.toString(scores.score(id)), id -> !scores.isActive(id));
+    }
+
+    /** A full ranking, best first, with each player's metric and whether they are out. */
+    public void rows(List<UUID> standing, Function<UUID, String> metric, Predicate<UUID> out) {
         List<Row> ranked = new ArrayList<>(standing.size());
         for (int i = 0; i < standing.size(); i++) {
             UUID id = standing.get(i);
-            ranked.add(new Row(id, Integer.toString(scores.score(id)), i + 1, !scores.isActive(id)));
+            ranked.add(new Row(id, metric.apply(id), i + 1, out.test(id)));
         }
         rows(ranked);
     }
