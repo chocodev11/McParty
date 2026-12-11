@@ -7,6 +7,7 @@ import dev.epicc.minigame.MinigameArenaSpec;
 import dev.epicc.minigame.SpleefPlatform;
 import dev.epicc.minigame.SpleefSettings;
 import dev.epicc.minigame.blockjump.BlockJumpSettings;
+import dev.epicc.minigame.kingofthehill.HillSettings;
 import dev.epicc.minigame.lasertag.LaserTagSettings;
 import dev.epicc.minigame.shootingrange.ShootingRangeSettings;
 import dev.epicc.minigame.shootingrange.TargetKind;
@@ -64,6 +65,7 @@ public final class PluginConfig {
     private ShootingRangeSettings shootingRange;
     private SpeedRaceSettings speedRace;
     private BlockJumpSettings blockJump;
+    private HillSettings kingOfTheHill;
 
     private String elytraCourseId;
     private int elytraTimeoutSeconds;
@@ -365,6 +367,19 @@ public final class PluginConfig {
                 Math.max(0, c.getInt("minigame.hopper.clean-finish-bonus-coins", 2))
         );
 
+        kingOfTheHill = new HillSettings(
+                Math.max(10, c.getInt("minigame.king_of_the_hill.timeout-seconds", 90)),
+                Math.max(1, c.getInt("minigame.king_of_the_hill.hill-hold-seconds", 12)),
+                Math.max(0, c.getInt("minigame.king_of_the_hill.overtime-max-seconds", 10)),
+                Math.clamp(c.getInt("minigame.king_of_the_hill.bridge-blocks", 32), 1, 64),
+                Math.max(1, c.getInt("minigame.king_of_the_hill.respawn-delay-ticks", 40)),
+                Math.clamp(c.getDouble("minigame.king_of_the_hill.anti-trap-margin", 1.0), 0.0, 4.0),
+                Math.clamp(c.getDouble("minigame.king_of_the_hill.punch.push", 0.5), 0.0, 3.0),
+                Math.clamp(c.getDouble("minigame.king_of_the_hill.punch.lift", 0.36), 0.0, 2.0),
+                Math.max(1, c.getInt("minigame.king_of_the_hill.hill-coins.per-seconds", 4)),
+                Math.max(0, c.getInt("minigame.king_of_the_hill.hill-coins.cap", 3))
+        );
+
         elytraCourseId = nullToEmpty(c.getString("minigame.elytra_race.course", "default"));
         if (elytraCourseId.isBlank()) {
             elytraCourseId = "default";
@@ -525,6 +540,7 @@ public final class PluginConfig {
     public ShootingRangeSettings shootingRange() { return shootingRange; }
     public SpeedRaceSettings speedRace() { return speedRace; }
     public BlockJumpSettings blockJump() { return blockJump; }
+    public HillSettings kingOfTheHill() { return kingOfTheHill; }
 
     public String elytraCourseId() { return elytraCourseId; }
     public int elytraTimeoutSeconds() { return elytraTimeoutSeconds; }

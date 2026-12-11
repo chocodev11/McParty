@@ -297,6 +297,23 @@ minigame:
     # Paid for finishing without a flag and without a fall.
     clean-finish-bonus-coins: 2
 
+  king_of_the_hill:
+    timeout-seconds: 90
+    # Time alone on the hill that wins the game; a capture still running at the end gets overtime.
+    hill-hold-seconds: 12
+    overtime-max-seconds: 10
+    # Wool per player, never refilled.
+    bridge-blocks: 32
+    respawn-delay-ticks: 40
+    # No block may be placed this close to another player.
+    anti-trap-margin: 1.0
+    punch:
+      push: 0.5
+      lift: 0.36
+    hill-coins:
+      per-seconds: 4
+      cap: 3
+
 # Suppress dirt "Loading terrain…" on lobby↔board party teleports (same env + height).
 # Requires PacketEvents plugin on the server. Fail-open if missing.
 seamless-world-change:
