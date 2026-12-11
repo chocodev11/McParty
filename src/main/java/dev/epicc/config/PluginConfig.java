@@ -6,6 +6,7 @@ import dev.epicc.minigame.ColorChaosSettings;
 import dev.epicc.minigame.MinigameArenaSpec;
 import dev.epicc.minigame.SpleefPlatform;
 import dev.epicc.minigame.SpleefSettings;
+import dev.epicc.minigame.blockjump.BlockJumpSettings;
 import dev.epicc.minigame.lasertag.LaserTagSettings;
 import dev.epicc.minigame.shootingrange.ShootingRangeSettings;
 import dev.epicc.minigame.shootingrange.TargetKind;
@@ -62,6 +63,7 @@ public final class PluginConfig {
     private LaserTagSettings laserTag;
     private ShootingRangeSettings shootingRange;
     private SpeedRaceSettings speedRace;
+    private BlockJumpSettings blockJump;
 
     private String elytraCourseId;
     private int elytraTimeoutSeconds;
@@ -351,6 +353,18 @@ public final class PluginConfig {
                 Math.max(0, c.getInt("minigame.speed_race.bonus-coin-cap", 10))
         );
 
+        blockJump = new BlockJumpSettings(
+                Math.max(10, c.getInt("minigame.hopper.timeout-seconds", 75)),
+                Math.max(1, c.getInt("minigame.hopper.finish-grace-seconds", 15)),
+                Math.clamp(c.getInt("minigame.hopper.jump-count", 24), 6, 36),
+                Math.clamp(c.getInt("minigame.hopper.start-height", 12), 11, 24),
+                Math.max(3, c.getInt("minigame.hopper.generate-delay-ticks", 6)),
+                Math.max(0, c.getInt("minigame.hopper.max-checkpoints", 3)),
+                Math.max(0, c.getInt("minigame.hopper.checkpoint-delay-ticks", 20)),
+                Math.max(0, c.getInt("minigame.hopper.reset-time-penalty-seconds", 2)),
+                Math.max(0, c.getInt("minigame.hopper.clean-finish-bonus-coins", 2))
+        );
+
         elytraCourseId = nullToEmpty(c.getString("minigame.elytra_race.course", "default"));
         if (elytraCourseId.isBlank()) {
             elytraCourseId = "default";
@@ -510,6 +524,7 @@ public final class PluginConfig {
     public LaserTagSettings laserTag() { return laserTag; }
     public ShootingRangeSettings shootingRange() { return shootingRange; }
     public SpeedRaceSettings speedRace() { return speedRace; }
+    public BlockJumpSettings blockJump() { return blockJump; }
 
     public String elytraCourseId() { return elytraCourseId; }
     public int elytraTimeoutSeconds() { return elytraTimeoutSeconds; }

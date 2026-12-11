@@ -193,6 +193,12 @@ minigame:
   speed-race-status: "<gray>Checkpoint</gray> <white><checkpoint>/<total></white> <dark_gray>·</dark_gray> <white><distance>m</white>"
   speed-race-stuck: "<yellow>Bị kẹt? Dùng vật phẩm ở ô 1 để về checkpoint."
   speed-race-clean: "{prefix}<green>+<coins> xu</green> vì không phải về checkpoint lần nào!"
+  block-jump-started: "{prefix}<#fcca32><bold>Block Jump</bold></#fcca32><newline><white>• Nhảy lên từng khối của riêng bạn, tổng cộng <jumps> cú nhảy; đáp xuống thì khối kế tiếp mới hiện.<newline>• Cầm cờ và chuột phải để đặt checkpoint, đổi lại một khối sau đó hiện chậm hơn.<newline>• Rơi là quay về checkpoint. Ai tới khối vàng trước thắng."
+  block-jump-item-flag: "<red>Cờ checkpoint <gray>(khối sau chậm thêm <seconds> giây)"
+  block-jump-label: "<white><bold><jump></bold></white><gray>/<total></gray>"
+  block-jump-status: "<gray>Đã nhảy</gray> <white><jumps>/<total></white> <dark_gray>·</dark_gray> <gray>Cờ còn</gray> <white><flags></white>"
+  block-jump-checkpoint: "{prefix}<green>Đã đặt checkpoint.</green> <white>Còn <left> cờ."
+  block-jump-clean: "{prefix}<green>+<coins> xu</green> vì về đích không cần cờ và không rơi lần nào!"
   color-chaos-color:
     red: "<red><bold>ĐỎ"
     yellow: "<yellow><bold>VÀNG"

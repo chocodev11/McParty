@@ -280,6 +280,23 @@ minigame:
     clean-run-bonus-coins: 2
     bonus-coin-cap: 10
 
+  # Block Jump
+  hopper:
+    timeout-seconds: 75
+    finish-grace-seconds: 15
+    # Jumps to the finish (6-36). Everyone gets the same sequence of jumps, new every match.
+    jump-count: 24
+    # Blocks between the arena floor and the start pads.
+    start-height: 12
+    # The next block appears this long after a landing.
+    generate-delay-ticks: 6
+    # Each flag a player sets delays one later block by checkpoint-delay-ticks.
+    max-checkpoints: 3
+    checkpoint-delay-ticks: 20
+    reset-time-penalty-seconds: 2
+    # Paid for finishing without a flag and without a fall.
+    clean-finish-bonus-coins: 2
+
 # Suppress dirt "Loading terrain…" on lobby↔board party teleports (same env + height).
 # Requires PacketEvents plugin on the server. Fail-open if missing.
 seamless-world-change:

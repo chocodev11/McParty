@@ -29,6 +29,8 @@ import dev.epicc.minigame.MinigameEventBus;
 import dev.epicc.minigame.MinigameManager;
 import dev.epicc.minigame.MinigameRegistry;
 import dev.epicc.minigame.SpleefMinigame;
+import dev.epicc.minigame.blockjump.BlockJumpLayout;
+import dev.epicc.minigame.blockjump.BlockJumpMinigame;
 import dev.epicc.minigame.lasertag.LaserTagLayout;
 import dev.epicc.minigame.lasertag.LaserTagMinigame;
 import dev.epicc.minigame.shootingrange.ShootingRangeLayout;
@@ -425,6 +427,8 @@ public final class McPartyPlugin extends JavaPlugin {
                 .map(layout -> new ShootingRangeMinigame(config.shootingRange(), map, layout, config.dummyCoinRewards())));
         factories.put(SpeedRaceMinigame.ID, map -> SpeedRaceLayout.parse(map)
                 .map(layout -> new SpeedRaceMinigame(config.speedRace(), map, layout, config.dummyCoinRewards())));
+        factories.put(BlockJumpMinigame.ID, map -> BlockJumpLayout.parse(map)
+                .map(layout -> new BlockJumpMinigame(config.blockJump(), map, layout, config.dummyCoinRewards())));
         return factories;
     }
 
