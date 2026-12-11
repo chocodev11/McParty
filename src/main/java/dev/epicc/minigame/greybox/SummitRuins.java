@@ -103,6 +103,7 @@ public final class SummitRuins {
         crown(v);
         horizon(v);
         bloom(v);
+        markers.add(Marker.at("fall", 0.5, VOID_Y, 0.5));
         MinigameArenaSpec arena = new MinigameArenaSpec(TEMPLATE, 0.5, GATE_TOP, 0.5, 180.0f, 0.0f,
                 -ARENA_X, 32, ARENA_NORTH, ARENA_X, 110, ARENA_SOUTH);
         return new GreyboxMap(ID, "King of the Hill", arena, v, markers);

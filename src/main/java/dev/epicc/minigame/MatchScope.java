@@ -45,6 +45,7 @@ public final class MatchScope {
     private final int endSeconds;
 
     private boolean damageProtected;
+    private boolean inventoryLocked;
     private boolean frozen;
     private boolean concluding;
     private boolean closed;
@@ -93,6 +94,15 @@ public final class MatchScope {
     /** Cancel all damage — including melee between players — for the rest of the match. */
     public void protectFromDamage() {
         damageProtected = true;
+    }
+
+    boolean inventoryLocked() {
+        return inventoryLocked;
+    }
+
+    /** Kit games: players can neither move items around their inventory nor swap hands. */
+    public void lockInventory() {
+        inventoryLocked = true;
     }
 
     boolean frozen() {

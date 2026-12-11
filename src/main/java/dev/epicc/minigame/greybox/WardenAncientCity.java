@@ -112,6 +112,7 @@ public final class WardenAncientCity {
         weather(v);
         wardens(markers);
         routePoints(markers, route);
+        markers.add(Marker.at("fall", 0.5, FALL_Y, 0.5));
 
         MinigameArenaSpec arena = new MinigameArenaSpec(TEMPLATE, 0.5, GROUND + 1, -7.5, 0.0f, 0.0f,
                 -30, FALL_Y - 8, -32, 30, 104, 296);

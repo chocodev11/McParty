@@ -10,6 +10,8 @@ import dev.epicc.lobby.parkour.LobbyParkourService;
 import dev.epicc.minigame.ElytraCourse;
 import dev.epicc.minigame.ElytraCourseStore;
 import dev.epicc.minigame.ElytraDemoCourse;
+import dev.epicc.minigame.ArenaMap;
+import dev.epicc.minigame.ArenaMapStore;
 import dev.epicc.minigame.HotPotatoPlaza;
 import dev.epicc.minigame.Minigame;
 import dev.epicc.minigame.MinigameArenaSpec;
@@ -56,6 +58,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
     private final PluginConfig config;
     private final LobbyParkourService lobbyParkour;
     private final ElytraCourseStore elytraCourses;
+    private final ArenaMapStore arenaMaps;
     private final Map<UUID, Location> elytraPos1 = new HashMap<>();
     private final Map<UUID, Location> elytraPos2 = new HashMap<>();
     private final Map<UUID, String> elytraPos1Course = new HashMap<>();
@@ -70,7 +73,8 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
             MinigameManager minigames,
             PluginConfig config,
             LobbyParkourService lobbyParkour,
-            ElytraCourseStore elytraCourses
+            ElytraCourseStore elytraCourses,
+            ArenaMapStore arenaMaps
     ) {
         this.plugin = plugin;
         this.slots = slots;
@@ -81,6 +85,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
         this.config = config;
         this.lobbyParkour = lobbyParkour;
         this.elytraCourses = elytraCourses;
+        this.arenaMaps = arenaMaps;
     }
 
     @Override
@@ -278,9 +283,12 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
                 });
     }
 
-    /** Bakes the demo map of a minigame that has no code yet into its own arena template. */
+    /**
+     * {@code generate} bakes a demo map into its own arena template and stores its markers; {@code markers}
+     * stores only the markers, for a template generated before or decorated by hand.
+     */
     private void handleGreybox(CommandSender sender, String[] args) {
-        if (args.length < 3 || !args[1].equalsIgnoreCase("generate")) {
+        if (args.length < 3 || !(args[1].equalsIgnoreCase("generate") || args[1].equalsIgnoreCase("markers"))) {
             messages.send(sender, "admin.greybox-usage", "ids", String.join(", ", GreyboxMaps.ids()));
             return;
         }
@@ -291,9 +299,23 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
             return;
         }
         GreyboxMap map = found.get();
+        if (args[1].equalsIgnoreCase("markers")) {
+            storeGreyboxMarkers(sender, map);
+            return;
+        }
         generate(sender, map.template(), args.length >= 4 && args[3].equalsIgnoreCase("overwrite"),
-                world -> VoxelPainter.paint(world, map.voxels()),
-                () -> messages.send(sender, "admin.greybox-generated", "template", map.template()));
+                world -> VoxelPainter.paint(world, map.voxels()), () -> {
+                    messages.send(sender, "admin.greybox-generated", "template", map.template());
+                    storeGreyboxMarkers(sender, map);
+                });
+    }
+
+    private void storeGreyboxMarkers(CommandSender sender, GreyboxMap map) {
+        arenaMaps.put(ArenaMap.of(map));
+        plugin.registerMapGame(map.id());
+        boolean playable = minigames.registry().get(map.id()).isPresent();
+        messages.send(sender, playable ? "admin.greybox-markers-saved" : "admin.greybox-markers-saved-off",
+                "id", map.id(), "count", Integer.toString(map.markers().size()));
     }
 
     /** Shared tail of the new template generators: guards, existing-file check, build, then {@code onDone}. */
@@ -682,8 +704,11 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
             if (g.equals("minigame") || g.equals("mg")) {
                 return filter(minigames.registry().ids(), args[1]);
             }
-            if (g.equals("spleef") || g.equals("colorchaos") || g.equals("hotpotato") || g.equals("greybox")) {
+            if (g.equals("spleef") || g.equals("colorchaos") || g.equals("hotpotato")) {
                 return filter(List.of("generate"), args[1]);
+            }
+            if (g.equals("greybox")) {
+                return filter(List.of("generate", "markers"), args[1]);
             }
             return List.of();
         }
@@ -699,7 +724,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
                     && s.equals("generate")) {
                 return filter(List.of("overwrite"), args[2]);
             }
-            if (g.equals("greybox") && s.equals("generate")) {
+            if (g.equals("greybox") && (s.equals("generate") || s.equals("markers"))) {
                 return filter(GreyboxMaps.ids(), args[2]);
             }
             if (g.equals("minigame") || g.equals("mg")) {

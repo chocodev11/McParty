@@ -93,6 +93,8 @@ public final class SkywarsCrystalIsles {
         // sand only lies on rock, so the drifts keep off overhanging rims and the forge's deck
         v.retexture(TOP, (x, y, z) -> v.isAir(x, y - 1, z) ? TOP
                 : Texture.mix(outer(x, z), y, inner(x, z), 3, TOP, TOP, SAND));
+        // ten under the deepest keel, still above the boundary floor that would otherwise hold a faller
+        markers.add(Marker.at("fall", 0.5, GROUND - 20, 0.5));
         MinigameArenaSpec arena = new MinigameArenaSpec(TEMPLATE, 0.5, GROUND, 7.5, 180.0f, 0.0f,
                 -BORDER, 40, -BORDER, BORDER, 160, BORDER);
         return new GreyboxMap(ID, "Mini Skywars", arena, v, markers);

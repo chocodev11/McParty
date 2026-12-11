@@ -1,6 +1,8 @@
 package dev.epicc.minigame;
 
 import org.bukkit.GameMode;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
@@ -17,7 +19,10 @@ public final class PlayerStateSnapshot {
     private final ItemStack[] armor;
     private final ItemStack offHand;
     private final GameMode gameMode;
+    /** Base max health; Antwar raises it, so it is restored before health. */
+    private final double maxHealth;
     private final double health;
+    private final boolean glowing;
     private final int foodLevel;
     private final float exp;
     private final int level;
@@ -32,7 +37,10 @@ public final class PlayerStateSnapshot {
         this.armor = cloneItemStacks(player.getInventory().getArmorContents());
         this.offHand = player.getInventory().getItemInOffHand().clone();
         this.gameMode = player.getGameMode();
+        AttributeInstance maxHealthAttribute = player.getAttribute(Attribute.MAX_HEALTH);
+        this.maxHealth = maxHealthAttribute == null ? Double.NaN : maxHealthAttribute.getBaseValue();
         this.health = player.getHealth();
+        this.glowing = player.isGlowing();
         this.foodLevel = player.getFoodLevel();
         this.exp = player.getExp();
         this.level = player.getLevel();
@@ -62,6 +70,7 @@ public final class PlayerStateSnapshot {
         player.setAllowFlight(false);
         player.setFlying(false);
         player.setFireTicks(0);
+        player.setGlowing(false);
         try {
             player.setHealth(player.getMaxHealth());
         } catch (Exception ignored) {
@@ -80,6 +89,11 @@ public final class PlayerStateSnapshot {
         player.getInventory().setItemInOffHand(offHand != null ? offHand.clone() : null);
 
         player.setGameMode(gameMode);
+        AttributeInstance maxHealthAttribute = player.getAttribute(Attribute.MAX_HEALTH);
+        if (maxHealthAttribute != null && Double.isFinite(maxHealth)) {
+            maxHealthAttribute.setBaseValue(maxHealth);
+        }
+        player.setGlowing(glowing);
         try {
             player.setHealth(Math.min(health, player.getMaxHealth()));
         } catch (Exception ignored) {

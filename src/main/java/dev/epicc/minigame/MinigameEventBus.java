@@ -1,5 +1,7 @@
 package dev.epicc.minigame;
 
+import com.destroystokyo.paper.event.player.PlayerJumpEvent;
+import io.papermc.paper.event.entity.WardenAngerChangeEvent;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.entity.Entity;
@@ -10,16 +12,23 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.block.BlockReceiveGameEvent;
+import org.bukkit.event.entity.EntityCombustEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.entity.EntityShootBowEvent;
+import org.bukkit.event.entity.EntityTargetEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 
 import java.util.Collection;
 import java.util.Map;
@@ -128,10 +137,22 @@ public final class MinigameEventBus implements Listener {
     @EventHandler(priority = EventPriority.HIGH)
     public void onDamage(EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player victim)) {
+            MatchScope owner = byEntity.get(event.getEntity().getUniqueId());
+            if (owner != null) {
+                owner.listener().onTrackedDamage(event);
+            }
             return;
         }
         MatchScope scope = scopeOf(victim);
-        if (scope != null && (scope.damageProtected() || scope.frozen())) {
+        if (scope == null) {
+            return;
+        }
+        if (scope.frozen()) {
+            event.setCancelled(true);
+            return;
+        }
+        scope.listener().onDamaged(victim, event);
+        if (scope.damageProtected()) {
             event.setCancelled(true);
         }
     }
@@ -198,6 +219,86 @@ public final class MinigameEventBus implements Listener {
             return;
         }
         scope.listener().onEntityExplode(event);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onBlockPlace(BlockPlaceEvent event) {
+        MatchScope scope = liveScopeOf(event.getPlayer(), event);
+        if (scope != null) {
+            scope.listener().onBlockPlace(event);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onShootBow(EntityShootBowEvent event) {
+        if (!(event.getEntity() instanceof Player shooter)) {
+            return;
+        }
+        MatchScope scope = liveScopeOf(shooter, event);
+        if (scope != null) {
+            scope.listener().onShootBow(shooter, event);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onJump(PlayerJumpEvent event) {
+        MatchScope scope = scopeOf(event.getPlayer());
+        if (scope != null && !scope.frozen()) {
+            scope.listener().onJump(event);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onGameEvent(BlockReceiveGameEvent event) {
+        if (!(event.getEntity() instanceof Player player)) {
+            return;
+        }
+        MatchScope scope = scopeOf(player);
+        if (scope != null && !scope.frozen()) {
+            scope.listener().onGameEvent(player, event);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onTarget(EntityTargetEvent event) {
+        MatchScope owner = byEntity.get(event.getEntity().getUniqueId());
+        if (owner != null) {
+            owner.listener().onTrackedTarget(event);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onCombust(EntityCombustEvent event) {
+        MatchScope owner = byEntity.get(event.getEntity().getUniqueId());
+        if (owner != null) {
+            owner.listener().onTrackedCombust(event);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onWardenAnger(WardenAngerChangeEvent event) {
+        MatchScope owner = byEntity.get(event.getEntity().getUniqueId());
+        if (owner != null) {
+            owner.listener().onWardenAnger(event);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onSwapHands(PlayerSwapHandItemsEvent event) {
+        MatchScope scope = scopeOf(event.getPlayer());
+        if (scope != null && scope.inventoryLocked()) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onInventoryClick(InventoryClickEvent event) {
+        if (event.getWhoClicked() instanceof Player player) {
+            MatchScope scope = scopeOf(player);
+            if (scope != null && scope.inventoryLocked()) {
+                event.setCancelled(true);
+            }
+        }
     }
 
     @EventHandler

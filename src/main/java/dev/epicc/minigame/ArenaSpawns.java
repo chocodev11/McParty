@@ -21,4 +21,16 @@ public final class ArenaSpawns {
             players.get(i).teleport(spawn);
         }
     }
+
+    /**
+     * Which of {@code available} evenly laid out spawns {@code players} take, spread as far apart as the count
+     * allows: 8 of 12 skips every third. More players than spawns share them in turn.
+     */
+    public static int[] spread(int available, int players) {
+        int[] picked = new int[players];
+        for (int i = 0; i < players; i++) {
+            picked[i] = players <= available ? i * available / players : i % available;
+        }
+        return picked;
+    }
 }

@@ -15,6 +15,8 @@ import dev.epicc.config.MessageService;
 import dev.epicc.config.PluginConfig;
 import dev.epicc.containment.BoundaryListener;
 import dev.epicc.containment.PacketBarrierService;
+import dev.epicc.minigame.ArenaMap;
+import dev.epicc.minigame.ArenaMapStore;
 import dev.epicc.minigame.ColorChaosMinigame;
 import dev.epicc.minigame.ColorChaosSettings;
 import dev.epicc.minigame.DummyMinigame;
@@ -22,6 +24,7 @@ import dev.epicc.minigame.ElytraCourse;
 import dev.epicc.minigame.ElytraCourseStore;
 import dev.epicc.minigame.ElytraMinigame;
 import dev.epicc.minigame.HotPotatoMinigame;
+import dev.epicc.minigame.Minigame;
 import dev.epicc.minigame.MinigameEventBus;
 import dev.epicc.minigame.MinigameManager;
 import dev.epicc.minigame.MinigameRegistry;
@@ -49,7 +52,11 @@ import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Function;
 import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -76,6 +83,7 @@ public final class McPartyPlugin extends JavaPlugin {
     private LobbyMatchmaker lobbyMatchmaker;
     private HologramService holograms;
     private ElytraCourseStore elytraCourses;
+    private ArenaMapStore arenaMaps;
     private TabListService tabList;
 
     @Override
@@ -85,6 +93,8 @@ public final class McPartyPlugin extends JavaPlugin {
         messages = new MessageService(this, fontImages);
         elytraCourses = new ElytraCourseStore(this);
         elytraCourses.load();
+        arenaMaps = new ArenaMapStore(this);
+        arenaMaps.load();
         try {
             parkourLeaderboard = new SqliteParkourLeaderboardStore(
                     getDataFolder().toPath().resolve(config.databaseSqliteFile()),
@@ -173,6 +183,7 @@ public final class McPartyPlugin extends JavaPlugin {
         }
         registerElytraMinigame(minigameRegistry);
         registerColorChaos(minigameRegistry);
+        registerMapGames(minigameRegistry);
         minigameEvents = new MinigameEventBus();
         minigames = new MinigameManager(
                 this,
@@ -261,7 +272,7 @@ public final class McPartyPlugin extends JavaPlugin {
 
         PartyAdminCommand adminCommand = new PartyAdminCommand(
                 this, slotRegistry, pathSetupService, messages, slimeWorldService, minigames, config, lobbyParkour,
-                elytraCourses
+                elytraCourses, arenaMaps
         );
         PluginCommand partyAdmin = getCommand("partyadmin");
         if (partyAdmin != null) {
@@ -352,6 +363,7 @@ public final class McPartyPlugin extends JavaPlugin {
         }
         registerElytraMinigame(minigames.registry());
         registerColorChaos(minigames.registry());
+        registerMapGames(minigames.registry());
 
         resourcePackService.reload();
         tabList.reload();
@@ -393,6 +405,50 @@ public final class McPartyPlugin extends JavaPlugin {
     /** Called once the arena template has been generated, so the game joins the rotation without a reload. */
     public void registerColorChaos() {
         registerColorChaos(minigames.registry());
+    }
+
+    /**
+     * Minigames whose arena and gameplay points come from {@code minigame-maps.yml}. A factory returns empty
+     * when the stored markers do not fit its game.
+     */
+    private Map<String, Function<ArenaMap, Optional<Minigame>>> mapGameFactories() {
+        return new LinkedHashMap<>();
+    }
+
+    private void registerMapGames(MinigameRegistry registry) {
+        for (String id : mapGameFactories().keySet()) {
+            registerMapGame(registry, id);
+        }
+    }
+
+    /** Called after an arena was stored or its template generated, so the game joins the rotation without a reload. */
+    public void registerMapGame(String id) {
+        registerMapGame(minigames.registry(), id);
+    }
+
+    private void registerMapGame(MinigameRegistry registry, String id) {
+        Function<ArenaMap, Optional<Minigame>> factory = mapGameFactories().get(id);
+        if (factory == null) {
+            return;
+        }
+        registry.unregister(id);
+        ArenaMap map = arenaMaps.get(id).orElse(null);
+        if (map == null) {
+            getLogger().warning("Minigame '" + id + "' is disabled: store its arena with /partyadmin greybox markers "
+                    + id + " or the /partyadmin map commands.");
+            return;
+        }
+        String template = map.arena().template();
+        if (!map.arena().isValid()) {
+            getLogger().severe("Minigame '" + id + "' is disabled: its arena in minigame-maps.yml needs a template, "
+                    + "spawn and valid boundary.");
+        } else if (!slimeWorldService.listTemplates().contains(template)) {
+            getLogger().warning("Minigame '" + id + "' is disabled: '" + template + ".slime' does not exist "
+                    + "(/partyadmin greybox generate " + id + ").");
+        } else {
+            factory.apply(map).ifPresentOrElse(registry::register, () -> getLogger().severe(
+                    "Minigame '" + id + "' is disabled: the markers in minigame-maps.yml do not fit the game."));
+        }
     }
 
     @Override
