@@ -184,6 +184,34 @@ minigame:
     center-bonus-coins: 2
     default-ring-radius: 3.0
 
+  # The games below read their arena (template, spawn, boundary) and gameplay points from
+  # plugins/McParty/minigame-maps.yml. /partyadmin greybox generate <id> builds a demo map and stores
+  # it; /partyadmin greybox markers <id> stores the demo points for a template that already exists.
+  laser_tag:
+    duration-seconds: 60
+    hit-score: 1
+    # Blaster cooldown after a miss and after a tag (a tag lets you fire again almost at once).
+    cooldown-miss-ticks: 20
+    cooldown-hit-ticks: 4
+    range: 30
+    ray-size: 0.2
+    # A tagged player respawns after this delay and can neither tag nor be tagged until protection ends.
+    respawn-delay-ticks: 10
+    spawn-protection-ticks: 40
+    # Respawns avoid spots a rival can see from this close.
+    spawn-los-check-blocks: 15
+    melee-tag: true
+    # Streak length -> coins paid once on reaching it; all streak coins of a match are capped.
+    streak-coins:
+      3: 1
+      5: 1
+      7: 1
+    streak-bonus-cap: 3
+    night-vision: true
+    jump-pad:
+      forward: 0.45
+      up: 0.95
+
 # Suppress dirt "Loading terrain…" on lobby↔board party teleports (same env + height).
 # Requires PacketEvents plugin on the server. Fail-open if missing.
 seamless-world-change:

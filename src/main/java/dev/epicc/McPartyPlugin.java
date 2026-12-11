@@ -29,6 +29,8 @@ import dev.epicc.minigame.MinigameEventBus;
 import dev.epicc.minigame.MinigameManager;
 import dev.epicc.minigame.MinigameRegistry;
 import dev.epicc.minigame.SpleefMinigame;
+import dev.epicc.minigame.lasertag.LaserTagLayout;
+import dev.epicc.minigame.lasertag.LaserTagMinigame;
 import dev.epicc.hologram.HologramService;
 import dev.epicc.lobby.parkour.LobbyParkourListener;
 import dev.epicc.lobby.parkour.ParkourLeaderboardStore;
@@ -412,7 +414,10 @@ public final class McPartyPlugin extends JavaPlugin {
      * when the stored markers do not fit its game.
      */
     private Map<String, Function<ArenaMap, Optional<Minigame>>> mapGameFactories() {
-        return new LinkedHashMap<>();
+        Map<String, Function<ArenaMap, Optional<Minigame>>> factories = new LinkedHashMap<>();
+        factories.put(LaserTagMinigame.ID, map -> LaserTagLayout.parse(map)
+                .map(layout -> new LaserTagMinigame(config.laserTag(), map, layout, config.dummyCoinRewards())));
+        return factories;
     }
 
     private void registerMapGames(MinigameRegistry registry) {

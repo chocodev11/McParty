@@ -6,10 +6,12 @@ import dev.epicc.minigame.ColorChaosSettings;
 import dev.epicc.minigame.MinigameArenaSpec;
 import dev.epicc.minigame.SpleefPlatform;
 import dev.epicc.minigame.SpleefSettings;
+import dev.epicc.minigame.lasertag.LaserTagSettings;
 import dev.epicc.lobby.parkour.LobbyParkourDefinition;
 import dev.epicc.lobby.parkour.LobbyParkourPoint;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -54,6 +56,7 @@ public final class PluginConfig {
 
     private SpleefSettings spleef;
     private ColorChaosSettings colorChaos;
+    private LaserTagSettings laserTag;
 
     private String elytraCourseId;
     private int elytraTimeoutSeconds;
@@ -278,6 +281,24 @@ public final class PluginConfig {
                 Math.max(0, c.getInt("minigame.color_chaos.powerups.max-on-floor", 2))
         );
 
+        laserTag = new LaserTagSettings(
+                Math.max(10, c.getInt("minigame.laser_tag.duration-seconds", 60)),
+                Math.max(1, c.getInt("minigame.laser_tag.hit-score", 1)),
+                Math.max(1, c.getInt("minigame.laser_tag.cooldown-miss-ticks", 20)),
+                Math.max(1, c.getInt("minigame.laser_tag.cooldown-hit-ticks", 4)),
+                Math.clamp(c.getDouble("minigame.laser_tag.range", 30.0), 4.0, 128.0),
+                Math.clamp(c.getDouble("minigame.laser_tag.ray-size", 0.2), 0.0, 1.0),
+                Math.max(1, c.getInt("minigame.laser_tag.respawn-delay-ticks", 10)),
+                Math.max(0, c.getInt("minigame.laser_tag.spawn-protection-ticks", 40)),
+                Math.max(0.0, c.getDouble("minigame.laser_tag.spawn-los-check-blocks", 15.0)),
+                c.getBoolean("minigame.laser_tag.melee-tag", true),
+                intMap(c, "minigame.laser_tag.streak-coins", Map.of(3, 1, 5, 1, 7, 1)),
+                Math.max(0, c.getInt("minigame.laser_tag.streak-bonus-cap", 3)),
+                c.getBoolean("minigame.laser_tag.night-vision", true),
+                Math.max(0.0, c.getDouble("minigame.laser_tag.jump-pad.forward", 0.45)),
+                Math.max(0.0, c.getDouble("minigame.laser_tag.jump-pad.up", 0.95))
+        );
+
         elytraCourseId = nullToEmpty(c.getString("minigame.elytra_race.course", "default"));
         if (elytraCourseId.isBlank()) {
             elytraCourseId = "default";
@@ -374,6 +395,23 @@ public final class PluginConfig {
         hologramDefaultViewRange = (float) c.getDouble("holograms.default-view-range", 32.0);
     }
 
+    /** A section of whole-number keys to whole numbers, such as a streak → coins table; empty means {@code fallback}. */
+    private Map<Integer, Integer> intMap(FileConfiguration config, String path, Map<Integer, Integer> fallback) {
+        ConfigurationSection section = config.getConfigurationSection(path);
+        if (section == null) {
+            return fallback;
+        }
+        Map<Integer, Integer> values = new LinkedHashMap<>();
+        for (String key : section.getKeys(false)) {
+            try {
+                values.put(Integer.parseInt(key.trim()), Math.max(0, section.getInt(key)));
+            } catch (NumberFormatException e) {
+                plugin.getLogger().warning("Ignoring non-numeric key '" + key + "' in " + path);
+            }
+        }
+        return values.isEmpty() ? fallback : Map.copyOf(values);
+    }
+
     private static String nullToEmpty(String s) {
         return s == null ? "" : s.trim();
     }
@@ -417,6 +455,7 @@ public final class PluginConfig {
 
     public SpleefSettings spleef() { return spleef; }
     public ColorChaosSettings colorChaos() { return colorChaos; }
+    public LaserTagSettings laserTag() { return laserTag; }
 
     public String elytraCourseId() { return elytraCourseId; }
     public int elytraTimeoutSeconds() { return elytraTimeoutSeconds; }

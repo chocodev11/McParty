@@ -163,6 +163,13 @@ minigame:
   color-chaos-powerup-glider: "{prefix}<player> nhặt được <yellow>Gà Lượn</yellow> — rơi chậm trong 4 giây!"
   color-chaos-powerup-bomb: "{prefix}<player> nhặt được <light_purple>Bom Sơn</light_purple> — ném xuống sàn để tô màu đang gọi!"
   color-chaos-bomb-wait: "{prefix}<yellow>Chờ màu tiếp theo rồi hãy ném.</yellow>"
+  laser-tag-started: "{prefix}<#fcca32><bold>Laser Tag</bold></#fcca32><newline><white>• Chuột phải để bắn tia laser, hoặc đánh gần để hạ đối thủ.<newline>• Người bị trúng hồi sinh ở chỗ khác — đừng đứng yên!<newline>• Chuỗi trúng liên tiếp được thêm xu. Nhiều lượt trúng nhất thắng."
+  laser-tag-item-blaster: "<aqua>Súng Laser <gray>(chuột phải)"
+  laser-tag-hit: "<green>Trúng <white><player></white>!</green>"
+  laser-tag-tagged: "<red>Bạn bị <white><player></white> bắn trúng!</red>"
+  laser-tag-status: "<gray>Trúng</gray> <white><tags></white> <dark_gray>·</dark_gray> <gray>Chuỗi</gray> <white><streak></white>"
+  laser-tag-streak: "{prefix}<#fcca32><player></#fcca32> có chuỗi <yellow><streak></yellow> lần trúng liên tiếp!"
+  laser-tag-streak-bonus: "{prefix}<green>+<coins> xu</green> cho chuỗi <streak>!"
   color-chaos-color:
     red: "<red><bold>ĐỎ"
     yellow: "<yellow><bold>VÀNG"
