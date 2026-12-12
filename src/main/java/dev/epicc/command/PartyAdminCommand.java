@@ -3,6 +3,7 @@ package dev.epicc.command;
 import dev.epicc.McPartyPlugin;
 import dev.epicc.board.BoardSlot;
 import dev.epicc.board.BoardSlotRegistry;
+import dev.epicc.bot.BotService;
 import dev.epicc.board.setup.PathSetupService;
 import dev.epicc.config.MessageService;
 import dev.epicc.config.PluginConfig;
@@ -60,6 +61,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
     private final ElytraCourseStore elytraCourses;
     private final ArenaMapStore arenaMaps;
     private final ArenaMapCommand mapCommand;
+    private final BotCommand botCommand;
     private final Map<UUID, Location> elytraPos1 = new HashMap<>();
     private final Map<UUID, Location> elytraPos2 = new HashMap<>();
     private final Map<UUID, String> elytraPos1Course = new HashMap<>();
@@ -75,7 +77,8 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
             PluginConfig config,
             LobbyParkourService lobbyParkour,
             ElytraCourseStore elytraCourses,
-            ArenaMapStore arenaMaps
+            ArenaMapStore arenaMaps,
+            BotService bots
     ) {
         this.plugin = plugin;
         this.slots = slots;
@@ -88,6 +91,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
         this.elytraCourses = elytraCourses;
         this.arenaMaps = arenaMaps;
         this.mapCommand = new ArenaMapCommand(plugin, arenaMaps, minigames, slime, messages);
+        this.botCommand = new BotCommand(bots, messages);
     }
 
     @Override
@@ -128,6 +132,10 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
         }
         if (group.equals("greybox")) {
             handleGreybox(sender, args);
+            return true;
+        }
+        if (group.equals("bot")) {
+            botCommand.handle(sender, args);
             return true;
         }
         if (group.equals("elytra") && args.length >= 2 && args[1].equalsIgnoreCase("generate")) {
@@ -679,6 +687,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
         messages.send(sender, "admin.help-hotpotato");
         messages.send(sender, "admin.help-greybox");
         messages.send(sender, "admin.help-map");
+        messages.send(sender, "admin.help-bot");
         messages.send(sender, "admin.help-setlobby");
         messages.send(sender, "admin.help-parkour");
         messages.send(sender, "admin.help-elytra");
@@ -688,7 +697,10 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
     @Override
     public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
         if (args.length == 1) {
-            return filter(List.of("slot", "path", "setlobby", "parkour", "elytra", "minigame", "spleef", "colorchaos", "hotpotato", "greybox", "map", "reload"), args[0]);
+            return filter(List.of("slot", "path", "setlobby", "parkour", "elytra", "minigame", "spleef", "colorchaos", "hotpotato", "greybox", "map", "bot", "reload"), args[0]);
+        }
+        if (args.length >= 2 && args[0].equalsIgnoreCase("bot")) {
+            return filter(botCommand.complete(args), args[args.length - 1]);
         }
         if (args.length >= 2 && args[0].equalsIgnoreCase("map")) {
             return filter(mapCommand.complete(args), args[args.length - 1]);

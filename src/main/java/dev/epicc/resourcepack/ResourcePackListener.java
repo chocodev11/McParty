@@ -1,5 +1,6 @@
 package dev.epicc.resourcepack;
 
+import dev.epicc.bot.BotService;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -10,14 +11,16 @@ import org.bukkit.event.player.PlayerResourcePackStatusEvent;
 public final class ResourcePackListener implements Listener {
 
     private final ResourcePackService packs;
+    private final BotService bots;
 
-    public ResourcePackListener(ResourcePackService packs) {
+    public ResourcePackListener(ResourcePackService packs, BotService bots) {
         this.packs = packs;
+        this.bots = bots;
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
-        if (!packs.isReady() || !packs.sendOnJoin()) {
+        if (!packs.isReady() || !packs.sendOnJoin() || bots.isBot(event.getPlayer())) {
             return;
         }
         packs.offerLater(event.getPlayer());

@@ -1,6 +1,7 @@
 package dev.epicc.party;
 
 import dev.epicc.config.MessageService;
+import dev.epicc.bot.BotService;
 import dev.epicc.config.PluginConfig;
 import dev.epicc.containment.SlotBoundary;
 import dev.epicc.hologram.HologramService;
@@ -39,6 +40,7 @@ public final class LobbyMatchmaker implements Listener {
     private final PlayerSessionService sessions;
     private final LobbyParkourService lobbyParkour;
     private final HologramService holograms;
+    private final BotService bots;
     private final ConcurrentHashMap<UUID, String> lobbyWorlds = new ConcurrentHashMap<>();
 
     public LobbyMatchmaker(
@@ -49,7 +51,8 @@ public final class LobbyMatchmaker implements Listener {
             SlimeWorldService slime,
             PlayerSessionService sessions,
             LobbyParkourService lobbyParkour,
-            HologramService holograms
+            HologramService holograms,
+            BotService bots
     ) {
         this.plugin = plugin;
         this.partyManager = partyManager;
@@ -59,11 +62,15 @@ public final class LobbyMatchmaker implements Listener {
         this.sessions = sessions;
         this.lobbyParkour = lobbyParkour;
         this.holograms = holograms;
+        this.bots = bots;
     }
 
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
+        if (bots.isBot(player)) {
+            return;
+        }
         preparePlayer(player);
 
         if (sessions.isInParty(player.getUniqueId())) {
@@ -117,7 +124,7 @@ public final class LobbyMatchmaker implements Listener {
         List<Player> onlinePlayers = new ArrayList<>();
         for (UUID playerId : playerIds) {
             Player player = plugin.getServer().getPlayer(playerId);
-            if (player != null && player.isOnline() && partyManager.instanceOf(playerId).isEmpty()) {
+            if (player != null && player.isOnline() && !bots.isBot(playerId) && partyManager.instanceOf(playerId).isEmpty()) {
                 onlinePlayers.add(player);
             }
         }

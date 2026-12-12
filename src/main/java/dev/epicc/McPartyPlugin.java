@@ -1,6 +1,7 @@
 package dev.epicc;
 
 import dev.epicc.board.BoardSlotRegistry;
+import dev.epicc.bot.BotService;
 import dev.epicc.board.PathHopMover;
 import dev.epicc.board.dice.DiceClickListener;
 import dev.epicc.board.dice.DiceHatService;
@@ -101,6 +102,7 @@ public final class McPartyPlugin extends JavaPlugin {
     private HologramService holograms;
     private ElytraCourseStore elytraCourses;
     private ArenaMapStore arenaMaps;
+    private BotService botService;
     private TabListService tabList;
 
     @Override
@@ -112,6 +114,8 @@ public final class McPartyPlugin extends JavaPlugin {
         elytraCourses.load();
         arenaMaps = new ArenaMapStore(this);
         arenaMaps.load();
+        botService = new BotService(this);
+        getServer().getPluginManager().registerEvents(botService, this);
         try {
             parkourLeaderboard = new SqliteParkourLeaderboardStore(
                     getDataFolder().toPath().resolve(config.databaseSqliteFile()),
@@ -256,7 +260,7 @@ public final class McPartyPlugin extends JavaPlugin {
         partyManager.setLobbyParkour(lobbyParkour);
         lobbyParkour.refreshConfiguredWorld();
         lobbyMatchmaker = new LobbyMatchmaker(
-                this, partyManager, config, messages, slimeWorldService, sessions, lobbyParkour, holograms
+                this, partyManager, config, messages, slimeWorldService, sessions, lobbyParkour, holograms, botService
         );
         partyManager.setLobbyMatchmaker(lobbyMatchmaker);
         lobbyMatchmaker.configureFallbackWorld();
@@ -269,7 +273,7 @@ public final class McPartyPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new PrepListener(this, partyManager), this);
         getServer().getPluginManager().registerEvents(pathHopMover, this);
         getServer().getPluginManager().registerEvents(new SlimeFallDamageListener(slimeWorldService, minigameEvents), this);
-        getServer().getPluginManager().registerEvents(new ResourcePackListener(resourcePackService), this);
+        getServer().getPluginManager().registerEvents(new ResourcePackListener(resourcePackService, botService), this);
         getServer().getPluginManager().registerEvents(tabList, this);
         getServer().getPluginManager().registerEvents(lobbyMatchmaker, this);
         getServer().getPluginManager().registerEvents(new LobbyProtectionListener(lobbyMatchmaker), this);
@@ -289,7 +293,7 @@ public final class McPartyPlugin extends JavaPlugin {
 
         PartyAdminCommand adminCommand = new PartyAdminCommand(
                 this, slotRegistry, pathSetupService, messages, slimeWorldService, minigames, config, lobbyParkour,
-                elytraCourses, arenaMaps
+                elytraCourses, arenaMaps, botService
         );
         PluginCommand partyAdmin = getCommand("partyadmin");
         if (partyAdmin != null) {
@@ -492,6 +496,9 @@ public final class McPartyPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (botService != null) {
+            botService.removeAll();
+        }
         if (tabList != null) {
             tabList.shutdown();
         }
