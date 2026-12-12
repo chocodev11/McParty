@@ -25,6 +25,7 @@ import dev.epicc.minigame.greybox.GreyboxMap;
 import dev.epicc.minigame.greybox.GreyboxMaps;
 import dev.epicc.minigame.greybox.SpleefBowl;
 import dev.epicc.minigame.greybox.VoxelPainter;
+import dev.epicc.party.PartyManager;
 import dev.epicc.slime.SlimeWorldService;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
@@ -78,7 +79,8 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
             LobbyParkourService lobbyParkour,
             ElytraCourseStore elytraCourses,
             ArenaMapStore arenaMaps,
-            BotService bots
+            BotService bots,
+            PartyManager parties
     ) {
         this.plugin = plugin;
         this.slots = slots;
@@ -91,7 +93,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
         this.elytraCourses = elytraCourses;
         this.arenaMaps = arenaMaps;
         this.mapCommand = new ArenaMapCommand(plugin, arenaMaps, minigames, slime, messages);
-        this.botCommand = new BotCommand(bots, messages);
+        this.botCommand = new BotCommand(bots, parties, messages);
     }
 
     @Override

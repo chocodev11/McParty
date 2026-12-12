@@ -10,6 +10,7 @@ import dev.epicc.board.economy.PrepItems;
 import dev.epicc.board.economy.PrepPhase;
 import dev.epicc.board.economy.ShopItem;
 import dev.epicc.board.economy.ShopMenu;
+import dev.epicc.bot.BotService;
 import dev.epicc.config.MessageService;
 import dev.epicc.minigame.MinigameManager;
 import dev.epicc.minigame.MinigameResult;
@@ -31,6 +32,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Board round loop: optional prep phase (shop, items) → everyone rolls at once (private dice) →
@@ -49,6 +51,7 @@ public final class BoardTurnController {
     private final DiceHatService diceHats;
     private final PathHopMover pathHopMover;
     private final EconomySettings economySettings;
+    private final BotService bots;
     private final BoardEconomy economy;
 
     private PartyInstance instance;
@@ -78,7 +81,8 @@ public final class BoardTurnController {
             DicePresenter dicePresenter,
             DiceHatService diceHats,
             PathHopMover pathHopMover,
-            EconomySettings economySettings
+            EconomySettings economySettings,
+            BotService bots
     ) {
         this.plugin = plugin;
         this.messages = messages;
@@ -88,6 +92,7 @@ public final class BoardTurnController {
         this.diceHats = diceHats;
         this.pathHopMover = pathHopMover;
         this.economySettings = economySettings;
+        this.bots = bots;
         this.economy = new BoardEconomy(economySettings);
     }
 
@@ -205,9 +210,16 @@ public final class BoardTurnController {
             startRoll();
             return;
         }
-        prep = new PrepPhase(plugin, messages, instance, economy, pathHopMover, round,
+        PrepPhase phase = new PrepPhase(plugin, messages, instance, economy, pathHopMover, round,
                 economySettings.prepSeconds(), this::onPrepFinished);
-        prep.start(online);
+        prep = phase;
+        phase.start(online);
+        // Bots do not shop
+        for (Player player : online) {
+            if (bots.isBot(player)) {
+                phase.hotbarAction(player, PrepItems.READY);
+            }
+        }
     }
 
     private void onPrepFinished() {
@@ -247,6 +259,9 @@ public final class BoardTurnController {
             if (!started) {
                 // Already had a session or passenger failed — apply instant roll
                 onPlayerSettled(id, DieSpec.rollAll(specs));
+            } else if (bots.isBot(id)) {
+                plugin.getServer().getScheduler().runTaskLater(plugin, () -> dicePresenter.trySettle(player),
+                        ThreadLocalRandom.current().nextInt(20, 61));
             }
         }
     }

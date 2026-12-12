@@ -10,7 +10,7 @@ softdepend: [packetevents, Multiverse-Core]
 commands:
   party:
     description: Party room commands
-    usage: /party <create|join|leave|start|list|end|roll>
+    usage: /party <create|join|leave|start|list|end|roll|addbot|removebot>
     permission: mcparty.party
   partyadmin:
     description: Board, minigame, and lobby parkour setup admin commands
@@ -32,6 +32,10 @@ permissions:
     default: op
     children:
       mcparty.admin.hologram: true
+      mcparty.bots: true
+  mcparty.bots:
+    description: Add and remove bot players in a party
+    default: op
   mcparty.admin.bypass:
     description: Bypass slot boundary
     default: op

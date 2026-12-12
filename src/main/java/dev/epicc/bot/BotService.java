@@ -6,8 +6,13 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import com.destroystokyo.paper.event.player.PlayerJumpEvent;
+import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.world.entity.player.Input;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.storage.LevelResource;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.craftbukkit.CraftServer;
 import org.bukkit.craftbukkit.CraftWorld;
@@ -15,7 +20,10 @@ import org.bukkit.craftbukkit.entity.CraftPlayer;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
@@ -28,6 +36,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
 
 /**
  * Fake players. A bot is a real {@link ServerPlayer} on a {@link BotConnection}, so every game treats it exactly like
@@ -44,6 +53,9 @@ public final class BotService implements Listener {
     private final MinecraftServer server;
     /** Bot id to name. */
     private final Map<UUID, String> bots = new ConcurrentHashMap<>();
+    private final Map<UUID, BotBrain> brains = new ConcurrentHashMap<>();
+    /** Where each bot stood after its last tick: the start of its next move event. */
+    private final Map<UUID, Location> lastSeen = new ConcurrentHashMap<>();
 
     public BotService(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -91,6 +103,7 @@ public final class BotService implements Listener {
         CommonListenerCookie cookie = new CommonListenerCookie(profile, 0, bot.clientInformation(), false, "vanilla",
                 Set.of(), new KeepAlive());
         server.getPlayerList().placeNewPlayer(new BotConnection(), bot, cookie);
+        bot.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
         Player player = bot.getBukkitEntity();
         player.teleport(at);
         return Optional.of(player);
@@ -101,6 +114,8 @@ public final class BotService implements Listener {
         if (bots.remove(id) == null) {
             return;
         }
+        brains.remove(id);
+        lastSeen.remove(id);
         Player player = plugin.getServer().getPlayer(id);
         if (player != null) {
             server.getPlayerList().remove(((CraftPlayer) player).getHandle());
@@ -142,15 +157,83 @@ public final class BotService implements Listener {
         }
     }
 
-    /** Everything a client tick would drive for a real player, which a connection-less bot never gets. */
+    /** Gives a bot its orders; a bot without a brain stands still. */
+    public void think(UUID id, BotBrain brain) {
+        if (bots.containsKey(id)) {
+            brains.put(id, brain);
+        }
+    }
+
+    /** Takes the orders away and lets go of every key. */
+    public void stopThinking(UUID id) {
+        brains.remove(id);
+    }
+
+    /**
+     * Everything a client tick would drive for a real player, which a connection-less bot never gets: the brain
+     * presses keys, the player logic runs, and the events a client's movement packets would raise are raised here.
+     */
     private void tick() {
         for (UUID id : bots.keySet()) {
             Player player = plugin.getServer().getPlayer(id);
             if (player == null) {
-                bots.remove(id);
+                remove(id);
                 continue;
             }
-            ((CraftPlayer) player).getHandle().doTick();
+            try {
+                tick(player, ((CraftPlayer) player).getHandle());
+            } catch (RuntimeException e) {
+                plugin.getLogger().log(Level.SEVERE, "Bot " + player.getName() + " failed and lost its brain", e);
+                brains.remove(player.getUniqueId());
+            }
+        }
+    }
+
+    private void tick(Player player, ServerPlayer handle) {
+        UUID id = player.getUniqueId();
+        BotBrain brain = brains.get(id);
+        boolean acting = brain != null && !player.isDead() && player.getGameMode() != GameMode.SPECTATOR;
+        if (acting) {
+            brain.tick(new BotBody(player));
+        } else if (!handle.getLastClientInput().equals(Input.EMPTY)) {
+            new BotBody(player).stop();
+        }
+        boolean grounded = handle.onGround();
+        handle.doTick();
+        raiseMovement(player, handle, grounded);
+    }
+
+    /** Paper raises these from move packets, which a bot never sends. */
+    private void raiseMovement(Player player, ServerPlayer handle, boolean wasGrounded) {
+        UUID id = player.getUniqueId();
+        Location from = lastSeen.get(id);
+        Location to = player.getLocation();
+        lastSeen.put(id, to);
+        if (from == null || from.getWorld() != to.getWorld()) {
+            return;
+        }
+        boolean turned = from.getYaw() != to.getYaw() || from.getPitch() != to.getPitch();
+        if (!turned && from.distanceSquared(to) < 1.0E-4) {
+            return;
+        }
+        PlayerMoveEvent move = new PlayerMoveEvent(player, from, to);
+        plugin.getServer().getPluginManager().callEvent(move);
+        if (move.isCancelled()) {
+            handle.absSnapTo(from.getX(), from.getY(), from.getZ(), from.getYaw(), from.getPitch());
+            handle.setDeltaMovement(Vec3.ZERO);
+            lastSeen.put(id, from);
+            return;
+        }
+        if (wasGrounded && !handle.onGround() && handle.getDeltaMovement().y > 0.2) {
+            plugin.getServer().getPluginManager().callEvent(new PlayerJumpEvent(player, from, to));
+        }
+    }
+
+    /** A teleport is not a move: the next move event starts from where the bot arrived. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onTeleport(PlayerTeleportEvent event) {
+        if (isBot(event.getPlayer())) {
+            lastSeen.put(event.getPlayer().getUniqueId(), event.getTo());
         }
     }
 

@@ -23,7 +23,7 @@ import java.util.Optional;
 public final class PrepItems {
 
     private static final String KEY_ACTION = "board_prep_action";
-    static final String READY = "ready";
+    public static final String READY = "ready";
     static final String SHOP = "shop";
     static final String USE_PREFIX = "use:";
 

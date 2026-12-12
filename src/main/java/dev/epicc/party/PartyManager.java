@@ -1,5 +1,6 @@
 package dev.epicc.party;
 
+import dev.epicc.bot.BotService;
 import dev.epicc.board.BoardSlot;
 import dev.epicc.board.BoardSlotRegistry;
 import dev.epicc.board.BoardTurnController;
@@ -61,6 +62,7 @@ public final class PartyManager {
     private final ResourcePackService resourcePacks;
     private final HologramService holograms;
     private final PartyTransitionService transitions;
+    private final BotService bots;
     private final Map<UUID, BoardTurnController> controllers = new ConcurrentHashMap<>();
     private LobbyParkourService lobbyParkour;
     private LobbyMatchmaker lobbyMatchmaker;
@@ -82,7 +84,8 @@ public final class PartyManager {
             PathHopMover pathHopMover,
             PacketBarrierService packetBarriers,
             ResourcePackService resourcePacks,
-            HologramService holograms
+            HologramService holograms,
+            BotService bots
     ) {
         this.plugin = plugin;
         this.config = config;
@@ -98,6 +101,7 @@ public final class PartyManager {
         this.packetBarriers = packetBarriers;
         this.resourcePacks = resourcePacks;
         this.holograms = holograms;
+        this.bots = bots;
         this.transitions = new PartyTransitionService(seamless);
     }
 
@@ -228,8 +232,76 @@ public final class PartyManager {
         return Optional.empty();
     }
 
+    public Optional<Component> addBot(Player requester) {
+        PartyInstance instance = instanceOf(requester.getUniqueId()).orElse(null);
+        if (instance == null) {
+            return Optional.of(messages.get("party.not-in"));
+        }
+        if (!instance.isHost(requester.getUniqueId()) && !requester.hasPermission("mcparty.admin")) {
+            return Optional.of(messages.get("party.only-host-bots"));
+        }
+        if (instance.state() != PartyState.WAITING) {
+            return Optional.of(messages.get("party.already-started"));
+        }
+        if (instance.playerCount() >= instance.settings().maxPlayers()) {
+            return Optional.of(messages.get("party.join-failed"));
+        }
+        Player bot = bots.spawn(bots.freeName(), requester.getLocation()).orElse(null);
+        if (bot == null) {
+            return Optional.of(messages.get("party.bot-failed"));
+        }
+        Optional<Component> error = join(bot, instance.shortId());
+        if (error.isPresent()) {
+            bots.remove(bot.getUniqueId());
+        }
+        return error;
+    }
+
+    /** Admin test tool: a hostless party made only of bots, started at once. */
+    public Optional<Component> startBotMatch(int count) {
+        PartyInstance instance = null;
+        for (int i = 0; i < Math.min(count, config.maxPlayers()); i++) {
+            Player bot = bots.spawn(bots.freeName(), fallbackLocation()).orElse(null);
+            Optional<Component> error = bot == null ? Optional.of(messages.get("party.bot-failed"))
+                    : instance == null ? createMatchmade(bot) : join(bot, instance.shortId());
+            if (error.isPresent()) {
+                if (bot != null) {
+                    bots.remove(bot.getUniqueId());
+                }
+                if (instance != null) {
+                    cleanup(instance);
+                }
+                return error;
+            }
+            instance = instanceOf(bot.getUniqueId()).orElseThrow();
+        }
+        return instance != null && instance.state() == PartyState.WAITING ? startInstance(instance) : Optional.empty();
+    }
+
+    public Optional<Component> removeBot(Player requester, String name) {
+        PartyInstance instance = instanceOf(requester.getUniqueId()).orElse(null);
+        if (instance == null) {
+            return Optional.of(messages.get("party.not-in"));
+        }
+        if (!instance.isHost(requester.getUniqueId()) && !requester.hasPermission("mcparty.admin")) {
+            return Optional.of(messages.get("party.only-host-bots"));
+        }
+        if (instance.state() != PartyState.WAITING) {
+            return Optional.of(messages.get("party.already-started"));
+        }
+        Optional<PartyPlayer> bot = instance.players().stream()
+                .filter(pp -> bots.isBot(pp.uuid()) && (name == null || pp.name().equalsIgnoreCase(name)))
+                .reduce((first, last) -> last);
+        if (bot.isEmpty()) {
+            return Optional.of(messages.get("party.no-bot"));
+        }
+        bots.remove(bot.get().uuid());
+        instance.broadcast(messages.get("party.left-broadcast", "player", bot.get().name()));
+        return Optional.empty();
+    }
+
     private void offerResourcePack(Player player) {
-        if (resourcePacks != null && resourcePacks.isReady() && resourcePacks.sendOnParty()) {
+        if (resourcePacks != null && resourcePacks.isReady() && resourcePacks.sendOnParty() && !bots.isBot(player)) {
             resourcePacks.offerLater(player);
         }
     }
@@ -276,13 +348,14 @@ public final class PartyManager {
             instance.broadcast(messages.get("party.left-broadcast", "player", player.getName()));
         }
 
-        if (instance.playerCount() == 0) {
+        // Bots alone keep no party alive; cleanup removes them
+        if (instance.players().stream().allMatch(pp -> bots.isBot(pp.uuid()))) {
             cleanup(instance);
             return Optional.empty();
         }
 
         if (instance.state() == PartyState.WAITING) {
-            if (instance.transferHostIf(player.getUniqueId())) {
+            if (instance.transferHostIf(player.getUniqueId(), id -> !bots.isBot(id))) {
                 instance.hostId().flatMap(instance::player).ifPresent(newHost -> instance.broadcast(
                         messages.get("party.host-transferred", "player", newHost.name())
                 ));
@@ -523,7 +596,8 @@ public final class PartyManager {
                 dicePresenter,
                 diceHats,
                 pathHopMover,
-                config.economy()
+                config.economy(),
+                bots
         );
         // The controller has already paid coins and bonus dice for this result
         controller.attach(instance, result -> {
@@ -618,7 +692,7 @@ public final class PartyManager {
             packetBarriers.clear(pp.uuid());
             transitions.clear(pp.uuid());
             Player player = plugin.getServer().getPlayer(pp.uuid());
-            if (player != null && player.isOnline()) {
+            if (player != null && player.isOnline() && !bots.isBot(player)) {
                 if (lobbyParkour != null) {
                     lobbyParkour.stopSilently(player);
                 }
@@ -633,6 +707,10 @@ public final class PartyManager {
         }
 
         sessions.clearInstance(instance.id());
+        // A bot has no client to evacuate: it leaves, like a quitting player
+        for (PartyPlayer pp : instance.players()) {
+            bots.remove(pp.uuid());
+        }
         if (lobbyMatchmaker != null) {
             lobbyMatchmaker.clearLobbyWorld(instance.id());
         }

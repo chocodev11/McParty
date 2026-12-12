@@ -236,7 +236,7 @@ public final class McPartyPlugin extends JavaPlugin {
 
         partyManager = new PartyManager(
                 this, config, messages, store, sessions, slotRegistry, minigames, slimeWorldService, seamless,
-                dicePresenter, diceHats, pathHopMover, packetBarriers, resourcePackService, holograms
+                dicePresenter, diceHats, pathHopMover, packetBarriers, resourcePackService, holograms, botService
         );
         tabList = new TabListService(this, config, messages, partyManager);
         partyManager.setTabListRefresh(tabList::refreshMembership);
@@ -293,7 +293,7 @@ public final class McPartyPlugin extends JavaPlugin {
 
         PartyAdminCommand adminCommand = new PartyAdminCommand(
                 this, slotRegistry, pathSetupService, messages, slimeWorldService, minigames, config, lobbyParkour,
-                elytraCourses, arenaMaps, botService
+                elytraCourses, arenaMaps, botService, partyManager
         );
         PluginCommand partyAdmin = getCommand("partyadmin");
         if (partyAdmin != null) {
@@ -496,9 +496,6 @@ public final class McPartyPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        if (botService != null) {
-            botService.removeAll();
-        }
         if (tabList != null) {
             tabList.shutdown();
         }
@@ -516,6 +513,9 @@ public final class McPartyPlugin extends JavaPlugin {
         }
         if (partyManager != null) {
             partyManager.shutdown();
+        }
+        if (botService != null) {
+            botService.removeAll();
         }
         if (packetBarriers != null) {
             packetBarriers.clearAll();

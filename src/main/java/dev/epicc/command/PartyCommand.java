@@ -55,6 +55,12 @@ public final class PartyCommand implements CommandExecutor, TabCompleter {
                 yield parties.forceEnd(player, args.length > 1 ? args[1] : null);
             }
             case "roll" -> parties.roll(player);
+            case "addbot" -> player.hasPermission("mcparty.bots")
+                    ? addBots(player, args.length > 1 ? args[1] : "1")
+                    : Optional.of(messages.get("general.no-permission"));
+            case "removebot" -> player.hasPermission("mcparty.bots")
+                    ? parties.removeBot(player, args.length > 1 ? args[1] : null)
+                    : Optional.of(messages.get("general.no-permission"));
             default -> {
                 sendHelp(player);
                 yield Optional.empty();
@@ -62,6 +68,22 @@ public final class PartyCommand implements CommandExecutor, TabCompleter {
         };
         err.ifPresent(player::sendMessage);
         return true;
+    }
+
+    private Optional<Component> addBots(Player player, String countArg) {
+        int count;
+        try {
+            count = Math.clamp(Integer.parseInt(countArg), 1, 12);
+        } catch (NumberFormatException e) {
+            return Optional.of(messages.get("party.help"));
+        }
+        for (int i = 0; i < count; i++) {
+            Optional<Component> error = parties.addBot(player);
+            if (error.isPresent()) {
+                return error;
+            }
+        }
+        return Optional.empty();
     }
 
     private void list(Player player) {
@@ -88,7 +110,7 @@ public final class PartyCommand implements CommandExecutor, TabCompleter {
     @Override
     public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
         if (args.length == 1) {
-            return filter(List.of("create", "join", "leave", "start", "list", "roll", "end"), args[0]);
+            return filter(List.of("create", "join", "leave", "start", "list", "roll", "end", "addbot", "removebot"), args[0]);
         }
         return List.of();
     }

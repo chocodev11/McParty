@@ -2,6 +2,7 @@ package dev.epicc.command;
 
 import dev.epicc.bot.BotService;
 import dev.epicc.config.MessageService;
+import dev.epicc.party.PartyManager;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -15,13 +16,15 @@ import java.util.stream.Stream;
 /** {@code /partyadmin bot}: spawn and remove bots by hand, for testing a game without other people. */
 final class BotCommand {
 
-    private static final List<String> ACTIONS = List.of("spawn", "remove", "list");
+    private static final List<String> ACTIONS = List.of("spawn", "remove", "list", "walk", "match");
 
     private final BotService bots;
+    private final PartyManager parties;
     private final MessageService messages;
 
-    BotCommand(BotService bots, MessageService messages) {
+    BotCommand(BotService bots, PartyManager parties, MessageService messages) {
         this.bots = bots;
+        this.parties = parties;
         this.messages = messages;
     }
 
@@ -30,6 +33,8 @@ final class BotCommand {
         switch (action) {
             case "spawn" -> spawn(sender, args);
             case "remove" -> remove(sender, args);
+            case "walk" -> walk(sender, args);
+            case "match" -> match(sender, args);
             case "list" -> messages.send(sender, "admin.bot-list",
                     "names", bots.names().isEmpty() ? "-" : String.join(", ", bots.names()));
             default -> messages.send(sender, "admin.bot-usage");
@@ -57,6 +62,31 @@ final class BotCommand {
                     Double.parseDouble(args[6]));
         } catch (NumberFormatException e) {
             return null;
+        }
+    }
+
+    /** {@code walk <name> <x> <z>}: a bot runs to a point on the ground and waits there. */
+    private void walk(CommandSender sender, String[] args) {
+        if (args.length < 5 || bots.idOf(args[2]).isEmpty()) {
+            messages.send(sender, "admin.bot-usage");
+            return;
+        }
+        try {
+            double x = Double.parseDouble(args[3]);
+            double z = Double.parseDouble(args[4]);
+            bots.think(bots.idOf(args[2]).get(), body -> body.walkTo(x, z, true));
+        } catch (NumberFormatException e) {
+            messages.send(sender, "admin.bot-usage");
+        }
+    }
+
+    /** {@code match [count]}: a party of only bots that starts at once, to watch a game play itself. */
+    private void match(CommandSender sender, String[] args) {
+        try {
+            int count = args.length >= 3 ? Integer.parseInt(args[2]) : 4;
+            parties.startBotMatch(count).ifPresent(sender::sendMessage);
+        } catch (NumberFormatException e) {
+            messages.send(sender, "admin.bot-usage");
         }
     }
 

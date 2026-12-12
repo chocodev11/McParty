@@ -16,6 +16,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 public final class PartyInstance {
 
@@ -122,10 +123,10 @@ public final class PartyInstance {
         return players.remove(uuid) != null;
     }
 
-    public boolean transferHostIf(UUID departingHost) {
+    public boolean transferHostIf(UUID departingHost, Predicate<UUID> eligible) {
         if (hostId.isEmpty() || !hostId.get().equals(departingHost)
                 || state() != PartyState.WAITING || players.isEmpty()) return false;
-        UUID replacement = PartyHostSelector.firstRemaining(players);
+        UUID replacement = PartyHostSelector.firstRemaining(players, eligible);
         if (replacement == null) return false;
         hostId = Optional.of(replacement);
         return true;

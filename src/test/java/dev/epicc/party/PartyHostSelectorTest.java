@@ -13,6 +13,16 @@ final class PartyHostSelectorTest {
         LinkedHashMap<UUID, String> members = new LinkedHashMap<>();
         members.put(first, "first");
         members.put(second, "second");
-        assertEquals(first, PartyHostSelector.firstRemaining(members));
+        assertEquals(first, PartyHostSelector.firstRemaining(members, id -> true));
+    }
+
+    @Test
+    void skipsIneligibleMembers() {
+        UUID bot = UUID.randomUUID();
+        UUID human = UUID.randomUUID();
+        LinkedHashMap<UUID, String> members = new LinkedHashMap<>();
+        members.put(bot, "bot");
+        members.put(human, "human");
+        assertEquals(human, PartyHostSelector.firstRemaining(members, id -> !id.equals(bot)));
     }
 }
