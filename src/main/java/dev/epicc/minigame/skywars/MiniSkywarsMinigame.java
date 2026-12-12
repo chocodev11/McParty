@@ -178,6 +178,8 @@ public final class MiniSkywarsMinigame implements Minigame, MinigameSession, Mat
         ticksLeft = settings.durationSeconds() * 20;
         layout.spawns().forEach(this::openCage);
         scope.repeating(1L, 1L, this::tick);
+        scope.drive(() -> new SkywarsBot(scope::onlinePlayers, elimination::isAlive,
+                () -> tick >= settings.graceSeconds() * 20L));
     }
 
     /** The cage is the glass beside and above the player, on unused islands too. */

@@ -237,6 +237,16 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
         ticksLeft = settings.durationSeconds() * 20;
         scope.onlinePlayers().forEach(this::giveScout);
         scope.repeating(1L, 1L, this::tick);
+        scope.drive(() -> new AntwarBot(scope::onlinePlayers, elimination::isAlive, this::digging,
+                layout.diamonds(), this::openCores));
+    }
+
+    /** Cores somebody else still has to lose. */
+    private List<Marker> openCores(UUID digger) {
+        return colonies.values().stream()
+                .filter(colony -> !colony.owner.equals(digger) && colony.coreHealth > 0)
+                .map(colony -> layout.cores().get(colony.burrow))
+                .toList();
     }
 
     private boolean digging() {

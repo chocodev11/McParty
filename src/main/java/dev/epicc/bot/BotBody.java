@@ -135,13 +135,18 @@ public final class BotBody {
         handle.connection.handleSetCarriedItem(new ServerboundSetCarriedItemPacket(slot));
     }
 
-    /** Starts breaking a block with the held tool; a tool that breaks it in one hit finishes it. */
+    /**
+     * Left clicks a block and leaves the server to break it: stopping at once makes it finish the block after the
+     * time the held tool needs. Calling this again for the same block starts over.
+     */
     public void dig(Block block) {
         face(block.getX() + 0.5, block.getY() + 0.5, block.getZ() + 0.5);
         swing();
+        BlockPos pos = new BlockPos(block.getX(), block.getY(), block.getZ());
         handle.connection.handlePlayerAction(new ServerboundPlayerActionPacket(
-                ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK,
-                new BlockPos(block.getX(), block.getY(), block.getZ()), Direction.UP));
+                ServerboundPlayerActionPacket.Action.START_DESTROY_BLOCK, pos, Direction.UP));
+        handle.connection.handlePlayerAction(new ServerboundPlayerActionPacket(
+                ServerboundPlayerActionPacket.Action.STOP_DESTROY_BLOCK, pos, Direction.UP));
     }
 
     /** Lets go of the right button: a drawn bow shoots. */

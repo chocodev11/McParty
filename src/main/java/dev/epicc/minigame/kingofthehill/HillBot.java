@@ -20,6 +20,8 @@ final class HillBot implements BotBrain {
     private static final double PUNCH_RANGE = 3.0;
     /** This close to a point there is nothing left to bridge, only a step or two up. */
     private static final double ARRIVING = 4.0;
+    /** A bot stays this far behind a player who is ahead of it. */
+    private static final double ROOM = 2.5;
 
     private final HillLayout layout;
     private final ToIntFunction<UUID> stages;
@@ -49,7 +51,9 @@ final class HillBot implements BotBrain {
             body.walkTo(goal.x(), goal.z(), false);
             return;
         }
-        bridge.step(body, goal.x(), goal.y(), goal.z());
+        if (!givesWay(body, goal)) {
+            bridge.step(body, goal.x(), goal.y(), goal.z());
+        }
     }
 
     /** The next island of the climb, the nearer one where there are two, and the hill after the last. */
@@ -66,6 +70,22 @@ final class HillBot implements BotBrain {
         double dx = point.x() - me.getX();
         double dz = point.z() - me.getZ();
         return dx * dx + dz * dz;
+    }
+
+    /** Nobody may build beside another player, so two bots in one lane would hold each other up for good. */
+    private static boolean givesWay(BotBody body, Marker goal) {
+        Player me = body.player();
+        double mine = distance(me, goal);
+        for (Entity entity : me.getNearbyEntities(ROOM, 2.0, ROOM)) {
+            if (entity instanceof Player other && other.getGameMode() != GameMode.SPECTATOR) {
+                double theirs = distance(other, goal);
+                if (theirs < mine || theirs == mine && other.getEntityId() < me.getEntityId()) {
+                    body.walkTo(2 * me.getX() - other.getX(), 2 * me.getZ() - other.getZ(), false, true);
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private boolean punch(BotBody body) {

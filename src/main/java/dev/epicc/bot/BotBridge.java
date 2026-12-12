@@ -1,9 +1,7 @@
 package dev.epicc.bot;
 
-import org.bukkit.GameMode;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
-import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 
 /** Walks to a point like {@link BotPath}, and where the walkable route ends in a gap lays blocks over it. */
@@ -11,8 +9,6 @@ public final class BotBridge {
 
     /** Ticks a bot keeps sneaking after its last block, so it never walks off the end of its own bridge. */
     private static final int CAUTIOUS_TICKS = 60;
-    /** A bot stays this far behind a player who is ahead of it. */
-    private static final double ROOM = 2.5;
 
     private final BotPath path = new BotPath(true);
     private final boolean offHand;
@@ -24,9 +20,6 @@ public final class BotBridge {
     }
 
     public void step(BotBody body, double x, double y, double z) {
-        if (givesWay(body, x, z)) {
-            return;
-        }
         if (path.advance(body, x, y, z, false, cautious-- > 0)) {
             return;
         }
@@ -53,21 +46,5 @@ public final class BotBridge {
             return;
         }
         body.walkTo(front.getX() + 0.5, front.getZ() + 0.5, false, true);
-    }
-
-    /** Games forbid building beside a player, so two bots in one lane would hold each other up for good. */
-    private boolean givesWay(BotBody body, double x, double z) {
-        Player me = body.player();
-        double mine = Math.hypot(x - me.getX(), z - me.getZ());
-        for (Entity entity : me.getNearbyEntities(ROOM, 2.0, ROOM)) {
-            if (entity instanceof Player other && other.getGameMode() != GameMode.SPECTATOR) {
-                double theirs = Math.hypot(x - other.getX(), z - other.getZ());
-                if (theirs < mine || theirs == mine && other.getEntityId() < me.getEntityId()) {
-                    body.walkTo(2 * me.getX() - other.getX(), 2 * me.getZ() - other.getZ(), false, true);
-                    return true;
-                }
-            }
-        }
-        return false;
     }
 }
