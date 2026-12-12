@@ -103,8 +103,10 @@ src/main/java/dev/epicc/
   command/                    # /party, /partyadmin, /hologram
   config/PluginConfig.java    # Typed config from config.yml
   containment/                # Slot boundary clamp and packet-only board barriers
-  minigame/                   # Minigame SPI, shared match engines, dummy + hot potato, manager
+  minigame/                   # Minigame SPI, shared match engines, the first four games, manager
     greybox/                  # Bukkit-free voxel blueprints of the demo maps + painter
+    lasertag/ shootingrange/ speedrace/ blockjump/ kingofthehill/ skywars/ wardenescape/ antwar/
+                              # One package per marker-driven game: layout, settings, session
   party/                      # PartyInstance, PartyManager, state, settings
   player/PlayerSessionService.java  # player UUID → party UUID
   slime/SlimeWorldService.java      # ASP load / clone / unload
@@ -128,6 +130,7 @@ Persistent data at runtime:
 | `plugins/McParty/messages.yml` | All player-facing text (MiniMessage); `MessageService` — reloaded with `/partyadmin reload` |
 | `plugins/McParty/holograms.yml` | Persistent packet hologram definitions and dynamic content |
 | `plugins/McParty/slots.yml` | Board slots (world name, bounds, path, spawn) — `BoardSlotRegistry` |
+| `plugins/McParty/minigame-maps.yml` | Arena (template, spawn, boundary) and markers of the eight marker-driven minigames — `ArenaMapStore` |
 | `plugins/McParty/parkour.db` | SQLite parkour best times and attempt counts; schema versioned with SQLite `user_version` |
 | `plugins/McParty/slime_worlds/*.slime` | Template worlds for ASP FileLoader |
 
@@ -292,7 +295,12 @@ public interface MinigameSession {
 | `MatchScope` | Player roster, `PlayerStateSnapshot` capture/restore, scheduled tasks, damage protection, spectator switch, `track(entity)` for match-spawned mobs/TNT (routed + removed on close), `freeze()`/`unfreeze()`, the END phase (`conclude`), **one-shot** completion |
 | `IntroSequence` | INTRO phase: rules box in chat, frozen title countdown (`minigame.intro-seconds`), then the game's `onGo` |
 | `MatchHud` | Per-player sidebar (minigame, time, ranking rows with the viewer highlighted), shared boss bar (`timer`, or `clock` + `bar` when the bar shows something other than the match time), optional no-collision team; restored on detach/close |
-| `ArenaSpawns` | Spawn layouts for arena games (`ring`: evenly spaced, facing the center) |
+| `ArenaSpawns` | Spawn layouts for arena games (`ring`: evenly spaced, facing the center; `spread`: indices spaced over a marker list) |
+| `ScoreTracker` | Points per player; ties go to more scoring hits, then fewer times hit, then the earlier score |
+| `RaceTracker` | Steps, remaining distance, resets and finish ticks of a race; finishers first, then progress |
+| `RaceKit` / `CheckpointGate` / `TrackProgress` | Reset item + visibility toggle + finish celebration / plane-crossing test / distance left along the checkpoints |
+| `CoinPickups` | Touchable coins from markers, credited as result bonus |
+| `RankedResult` | Ranked list + coin table + capped bonus → `MinigameResult` |
 | `EliminationTracker` | Alive set, elimination order → placements + coins (last alive = 1st); tied survivors rank by the game's comparator, else randomly — never roster order |
 | `MinigameEventBus` | **The only** Bukkit listener for minigames; routes events by player (and `EntityExplodeEvent` by tracked entity) to the owning scope |
 | `MatchListener` | Per-session gameplay hooks the bus dispatches to (`MatchListener.NONE` when a game needs none) |
@@ -315,6 +323,11 @@ Rules:
   `scope.close()` closes without reporting (that is what `MinigameSession.cancel()` should call).
   All three restore every player.
 - Schedule through `scope.repeating(...)` / `scope.later(...)` so tasks die with the match.
+- `scope.hold(id, ticks)` pins one player on their X/Z (respawn penalty). `scope.allowFallDamage()` opts a match
+  out of `SlimeFallDamageListener`, which cancels fall damage in every slime world.
+- Entities spawned away from the players vanish once their chunk unloads, because clones are never saved: call
+  `scope.keepLoaded(location)` before spawning them (`CoinPickups`, Elytra rings and the Wardens do).
+- `MatchHud.hideNameTags()` for games where a name tag would give a position away.
 - Block-modifying games run on a disposable per-party arena clone, so their changes die with the
   world and nothing is restored. Spleef's snow layers are baked once into the template with
   `/partyadmin spleef generate [overwrite]` (`minigame.spleef.platform`), together with the scenery of
@@ -331,10 +344,16 @@ Rules:
   decorated by hand.
 - Blueprints are painted without physics, so any flowing lava in one must already be at rest: place the
   sources and call `LavaFlow.settle` (vanilla overworld spread rules), and keep flammable blocks out of reach.
-- The eight minigames without code have a demo map each: `/partyadmin greybox generate <id> [overwrite]`
-  (`GreyboxMaps`) bakes it into its own `*_arena` template. A map is a Bukkit-free `GreyboxMap`
-  (`Voxels` blocks, arena spec, `Marker` gameplay points), so it is unit tested without a server;
-  `VoxelPainter` copies it into the world. The markers are what the future game code reads.
+- The eight marker-driven games (`laser_tag`, `shooting_range`, `speed_race`, `hopper`, `king_of_the_hill`,
+  `mini_skywars`, `warden_escape`, `antwar`) read their arena and every gameplay point from an `ArenaMap` in
+  `minigame-maps.yml`, never from code. `XLayout.parse(ArenaMap)` turns the markers into typed data and returns
+  empty when they do not fit; `McPartyPlugin.mapGameFactories()` registers the game only with a valid layout and
+  an existing template. The marker kinds of each game are listed in `maps.md` §3 and in the layout Javadoc.
+- Each of them ships a demo map: `/partyadmin greybox generate <id> [overwrite]` (`GreyboxMaps`) bakes it into its
+  own `*_arena` template, stores its markers and registers the game. `/partyadmin greybox markers <id>` only
+  (re)stores the markers. A map is a Bukkit-free `GreyboxMap` (`Voxels` blocks, arena spec, `Marker` points), so it
+  is unit tested without a server; `VoxelPainter` copies it into the world.
+- A hand-built arena uses `/partyadmin map` (below): the same file, the same games, no code.
 - Color Chaos floors come from `ColorChaosPattern.generate(seed, size, palette, colors, scale)`:
   pure, deterministic and fuzz-tested. Every design is ordered, not random: a few hues spread
   around the colour wheel repeat in a fixed order as bands, rings, spirals, waves or mirrored
@@ -351,7 +370,7 @@ Rules:
 |---------|------------|------|
 | `/party create\|join\|leave\|start\|list\|roll` | `mcparty.party` (default true) | Players |
 | `/party end [id]` | `mcparty.admin` | Force end |
-| `/partyadmin path\|slot\|minigame\|spleef\|colorchaos\|hotpotato\|greybox\|reload` (alias `padmin`) | `mcparty.admin` | Board setup, minigame testing, Spleef / Color Chaos / Hot Potato / demo map template generation + config reload |
+| `/partyadmin path\|slot\|minigame\|spleef\|colorchaos\|hotpotato\|greybox\|map\|reload` (alias `padmin`) | `mcparty.admin` | Board setup, minigame testing, Spleef / Color Chaos / Hot Potato / demo map template generation, minigame arena markers + config reload |
 | `/hologram ...` (alias `holo`) | `mcparty.admin.hologram` | Create, edit, reload, and remove packet holograms |
 | Bypass boundary | `mcparty.admin.bypass` | Ops |
 
@@ -366,6 +385,14 @@ Admin board setup (path builder):
 - `path slime <name> <template>` — set `slime-template` from a basename present in `slime_worlds/`  
 - `slot list` / `slot delete <id>` — manage saved boards (list shows template; `*` = using config default)  
 - Quit / disable / world change mid-setup cancels session, restores pads, removes Path Stick  
+
+Admin minigame arenas (`ArenaMapCommand`), run inside the world that holds the build:
+
+- `map <id> create <template>` — start an empty map tied to this world; `map <id> delete` removes it and disables the game  
+- `map <id> spawn|pos1|pos2` — arena spawn and the two boundary corners at your position  
+- `map <id> marker <kind> [block]` — add a marker at your feet with your yaw, or on the block you look at (chests, ores)  
+- `map <id> undo [kind]` / `map <id> show` / `map list` — drop the last marker, print what is stored  
+- `map <id> apply` — register the game with the stored map; the template must exist in `slime_worlds/`  
 
 Commands return `Optional<String>` errors from `PartyManager` / setup → red chat prefix `[McParty]`.
 
@@ -498,6 +525,9 @@ Match existing style; do not reformat unrelated code.
    game reads config (unregister the old id first, as `hot_potato` does).
 4. `cancel()` → `scope.close()`. End of match → `scope.conclude(tracker.result())`.
 5. Arena-backed games declare `MinigameArenaSpec`; the runner loads/unloads the clone.
+6. A game with gameplay points on its map is marker-driven: give it a package with `XLayout.parse(ArenaMap)`, an
+   `XSettings` record read by `PluginConfig` and the session, then add one line to `mapGameFactories()` instead of
+   step 3. Test the layout against its greybox map. `LaserTagMinigame` is the smallest example.
 
 Skeleton — `HotPotatoMinigame` is the reference implementation:
 
@@ -561,8 +591,8 @@ Design doc also allows load on create — if changing, keep one clear owner (`Pa
 | In-memory instance store | Done |
 | Redis / MySQL / Velocity multi-server | **Not implemented** |
 | Placement bonus dice + prep phase coin shop + items + `max-rounds` cap | Done |
-| Real minigames | 4 shipped (`hot_potato`, `spleef`, `elytra_race`, `color_chaos`); plan in `minigamesv2.md` |
-| Greybox demo maps | All 12 minigames of `minigamesv2.md` (4 shipped games: arena or scenery; 8 others: map only, no game code); checked by unit tests only, not played on a server yet |
+| Real minigames | All 12 of `minigamesv2.md` have code; differences from that spec are listed in its §0.4. The eight marker-driven ones are covered by unit tests of their pure logic only and were never played on a server |
+| Greybox demo maps | All 12 minigames; checked by unit tests only, not played on a server yet |
 | Stars | **Not implemented** |
 | Matchmaking dynamic countdown by queue size | **Not implemented** |
 | Lobby vs game server split | **Not implemented** |
@@ -602,6 +632,8 @@ Prefer incremental features that fit the current single-process, in-memory desig
 | `PlayerSessionService` | Membership index |
 | `Minigame` / `MinigameManager` | Minigame SPI |
 | `MatchScope` / `EliminationTracker` | Shared match lifetime + survival ranking |
+| `ScoreTracker` / `RaceTracker` / `RankedResult` | Shared point and race ranking, result building |
+| `ArenaMap` / `ArenaMapStore` / `ArenaMapCommand` | Stored arena + markers of a minigame, its YAML file, its setup commands |
 | `IntroSequence` / `MatchHud` | Shared INTRO countdown, sidebar + boss-bar HUD |
 | `ColorChaosPattern` / `ColorChaosSettings` | Color Chaos floor designs (Bukkit-free, fuzz-tested) and its parsed config |
 | `HotPotatoPlaza` | Greybox Hot Potato arena blueprint (Bukkit-free cells, quarter-turn symmetric) and its painter |

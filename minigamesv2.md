@@ -5,7 +5,8 @@
 **Scope:** Launch set of **12 free-for-all** minigames played between board dice rounds
 **Parent docs:** `mcparty.md` (product vision), `AGENTS.md` (plugin architecture, SPI wiring)
 **Supersedes:** v1.0 (`minigames.md`, 2026-08-29). Minigame ids are kept.
-**Baseline:** the shipped code, not the v1 design. `hot_potato`, `spleef` and `elytra_race` already run (§0.3); their sections describe v2 changes on top of that code.
+**Baseline:** the shipped code, not the v1 design. `hot_potato`, `spleef` and `elytra_race` already ran when this was written (§0.3); their sections describe v2 changes on top of that code.
+**Implementation:** all twelve have code since 2026-12-12. §0.4 lists where it differs from this spec; `config.yml` holds the keys that really exist.
 
 ---
 
@@ -73,6 +74,21 @@ Values Cytooxien does not publish (fuse lengths, point tables, timings) are alwa
 | `elytra_race` | Runs. Courses in `elytra-courses.yml` built with `/partyadmin elytra ...`, ordered rings, flat center bonus; a player who stops gliding is out |
 | Other nine | Not implemented |
 | Selection | Five `DummyMinigame` roulette entries sit in the registry next to the real games, and `pickRandom()` is uniform over all of them (§9) |
+
+### 0.4 Differences from this spec (code as of 2026-12-12)
+
+None of this has been played on a server yet, so every number is still a starting value.
+
+| Area | In code |
+|------|---------|
+| Markers | One shared `minigame-maps.yml` (`ArenaMapStore`) instead of one file per game; set with `/partyadmin greybox markers` or `/partyadmin map` |
+| Respawns | Teleport at once, then hold the player for the penalty, instead of a spectator wait |
+| `shooting_range` | Shared gallery only; no separate lanes |
+| `hopper` | Everyone gets the same jump shapes, each turned into their own slice of the arena; gap limits come from fixed tiers |
+| `king_of_the_hill` | No eliminate mode and no bridge decay |
+| `mini_skywars` | Kill credit also covers falls, lava and the border; snowballs push with plugin velocity; lava and fire spread is not limited, as the clone is thrown away |
+| `warden_escape` | 120 s timeout, because the course is about 320 blocks long; caught players rank by checkpoint, then distance; landing adds no extra noise; the Warden's own anger is suppressed in favour of the noise meter |
+| `antwar` | Scouting shows private display outlines instead of glow packets; ore destroyed by TNT pays nothing but grows back; core material and ore weights are part of the map, not config |
 
 ---
 
@@ -294,7 +310,7 @@ Cytooxien shows per-minigame/per-map records in the intro sidebar and chat ("new
 
 ## 4. Shared building blocks
 
-Implement these once under `minigame/` (new names are indicative). Status is checked against the code as of 2026-10-11.
+Implement these once under `minigame/` (new names are indicative). Status is checked against the code as of 2026-10-11; since then every "New" row exists, with `CheckpointTracker` split into `RaceTracker` + `CheckpointGate` and `CoinPickupService` named `CoinPickups`.
 
 | Component | Status | Responsibility | Used by |
 |-----------|--------|----------------|---------|
@@ -321,7 +337,7 @@ Rule of thumb: a component is shared only when at least two games use it. Logic 
 
 ### Event hooks to add
 
-The bus routes ten events today: interact, item drop, block break, item pickup, projectile hit (by shooter), damage (protection only), damage dealt by a match player, move, explosion of a tracked entity, and quit. Each need below is a `MatchListener` hook **plus** a bus handler (`AGENTS.md`); sessions never call `registerEvents`.
+This section is the plan of 2026-10-11; `MatchListener` is the current list. At that time the bus routed ten events: interact, item drop, block break, item pickup, projectile hit (by shooter), damage (protection only), damage dealt by a match player, move, explosion of a tracked entity, and quit. Each need below is a `MatchListener` hook **plus** a bus handler (`AGENTS.md`); sessions never call `registerEvents`.
 
 | Hook | Route by | Needed by |
 |------|----------|-----------|
@@ -394,7 +410,7 @@ These are unchanged from v1:
 | 11 | `warden_escape` | Warden Escape | 75–90 s | 4–8 / 2–12 | Stealth course, noise vs Wardens | Exit order → progress | High |
 | 12 | `antwar` | Antwar | 120 s | 4–8 / 2–12 | Mine for gear, raid queen cores | Last queen → core HP | High |
 
-**Status:** `hot_potato`, `spleef` and `elytra_race` run today in their v1 form (§0.3); the other nine are not implemented.
+**Status:** all twelve are implemented (§0.4). `hot_potato`, `spleef` and `elytra_race` do not have every v2 change of their sections yet.
 
 **Implementation order** (reuse-first): `hot_potato` → `speed_race` → `spleef` → `elytra_race` → `shooting_range` → `color_chaos` → `laser_tag` → `king_of_the_hill` → `hopper` → `mini_skywars` → `warden_escape` → `antwar`. Maps are the main cost: the `color_chaos`, `hopper` and `antwar` arenas can be generated in code, while course games need hand-built maps, so a game may move up when its map is ready first.
 

@@ -66,7 +66,7 @@ The spec's snapshot (2026-10-11) says the last official Party update was 2026-03
 | P0 | `elytra_demo` + course `demo` | `elytra_race` | Generated demo | Decide the scale (M2), playtest | No: the game stays disabled until a ready course exists |
 | P1 | `spleef_arena` | `spleef` | Generated with scenery | Playtest | No |
 | P1 | `color_chaos_arena` | `color_chaos` | Generated with scenery | Playtest | No |
-| P2 | eight `*_arena` demos | not in code | Generated demo maps with gameplay markers | Write the games | — |
+| P2 | eight `*_arena` demos | the eight marker-driven games | Generated demo maps with gameplay markers; games written 2026-12-12 | Playtest | No: a game stays disabled until its map and template exist |
 | P3 | 2nd and 3rd board | board | — | Path Stick | No |
 
 Deployment gotcha for P0: the slime file must exist under `plugins/McParty/slime_worlds/` and the config `spawn` and `boundary` must be inside the build. After a round finishes, an arena that fails to load gives the party an empty result with no coins (`MinigameRunner`).
@@ -93,16 +93,27 @@ All 12 minigames of `minigamesv2.md` have a generated demo map. Needs `slime.ena
 - **Checked:** unit tests on every blueprint, previews rendered with the game's textures, and a review round that scored the maps 7.7–8.3 of 10. **Not checked:** anything on a running server (lighting, ring models, Warden AI, real flight feel).
 - **Elytra scale:** the demo follows the spec (600–900 long, 100–160 drop), which is about 1 in 7. A glider holds 25–30 blocks/s on that slope; the reference scale (≈1,400 long, ≈290 drop) needs 1 in 5 and dives at 40+ blocks/s, so it is a different course, not a bigger copy. The decision in §4 M2 stays open.
 
-**Open points for whoever writes the games** (the class Javadoc of each map explains its markers):
+**Map notes** (the class Javadoc of each map explains its markers):
 
 - Spleef: the two lower layers are lit by invisible `light` blocks halfway between the floors. Their snow reads warm yellow under block light.
-- The generators set no world time, so the night themes (Hot Potato, Laser Tag, Warden Escape) need the game to set it.
-- Block Jump: spawn markers sit on the floor, while the chains start mid-air.
-- King of the Hill: rank progress by a checkpoint's height, not by its place in the list.
+- The generators set no world time. Laser Tag and Warden Escape switch to night themselves; Hot Potato keeps the default time, although its plaza has a night theme.
 - Warden Escape: the Wardens stay on their own rocks, so a Dragon Escape pursuit from behind would need to be scripted. Streets are 5–9 wide against 3–5 in the footage.
-- Mini Skywars: world border centred on 0.5, 0.5, height cap 82.
-- Antwar: cap the TNT and diamond rewards, and pick burrows as the `AntwarNest` Javadoc describes.
 - Template names `speed_race_arena` and `laser_tag_arena` differ from `speed_race_ashstone` and `laser_tag_port` in `minigamesv2.md`.
+
+### Markers for a hand-built map
+
+The eight marker-driven games read these kinds from `minigame-maps.yml`. Place them with `/partyadmin map <id> marker <kind>`; the order you place them in matters where the table says so. A marker keeps your yaw, so look where a respawned player should look. The game stays disabled while a required kind is missing.
+
+| Game | Required | Optional |
+|------|----------|----------|
+| `laser_tag` | `spawn` ×2 or more | `jump_pad` (2×2, launches along its yaw) |
+| `shooting_range` | `spawn`, `target` (pen spots) | `rail_start` + `rail_end` paired by order, `golden`, `pickup` |
+| `speed_race` | `spawn`; `checkpoint` in track order; one `finish`; two `plane` corners and one `kill` height for each checkpoint, then for the finish | `gate` (start barrier blocks), `coin`, `trampoline`, `boost`, `fan` + `fan_top` paired by order |
+| `hopper` | one `center`; `spawn` ×2 or more, in order around it | — |
+| `king_of_the_hill` | `spawn` ×2 or more; `corridor_min` + `corridor_max` build boxes, the first ones matching the spawns; `checkpoint`; one `hill`; one `fall` height | — |
+| `mini_skywars` | `spawn` ×2 or more; at least as many `chest`; one `fall` height | `chest_satellite`, `chest_t2`, `chest_t3` |
+| `warden_escape` | `spawn` ×2 or more; `checkpoint` in running order, looking along the track; one `finish`; one `fall` height; `warden`, the n-th with `patrol_a`, `patrol_b`, … points | `coin`, `shrieker` (use `block`) |
+| `antwar` | one `center`; `spawn` ×2 or more and one `core` each, paired by order and evenly spaced around it | `diamond` |
 
 ---
 
@@ -224,7 +235,7 @@ Seen in late-2026 footage. Listed because several need little or no map work, wh
 
 ## 6. Suggested order
 
-1. Run the generators of the four coded games (§3) and `elytra activate demo`, then play a full party on a server. Nothing has been seen in game yet.
+1. Run every generator of §3 and `elytra activate demo`, then play a full party on a server. Nothing has been seen in game yet.
 2. Fix what that shows.
 3. Decide on Elytra: keep the demo course, or build M2 at the larger scale.
-4. Pick the next game to write by its code cost; every game already has a demo map.
+4. Replace demo maps with hand-built ones where the playtest asks for it (`/partyadmin map`, §3).
