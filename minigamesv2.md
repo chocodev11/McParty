@@ -87,7 +87,7 @@ None of this has been played on a server yet, so every number is still a startin
 | `hopper` | Everyone gets the same jump shapes, each turned into their own slice of the arena; gap limits come from fixed tiers |
 | `king_of_the_hill` | No eliminate mode and no bridge decay |
 | `mini_skywars` | Kill credit also covers falls, lava and the border; snowballs push with plugin velocity; lava and fire spread is not limited, as the clone is thrown away |
-| `warden_escape` | 120 s timeout, because the course is about 320 blocks long; caught players rank by checkpoint, then distance; landing adds no extra noise; the Warden's own anger is suppressed in favour of the noise meter |
+| `warden_escape` | 120 s timeout instead of 90, because the course is about 320 blocks long; a landing adds no noise beyond the jump that started it |
 | `antwar` | Scouting shows private display outlines instead of glow packets; ore destroyed by TNT pays nothing but grows back; core material and ore weights are part of the map, not config |
 
 ---
