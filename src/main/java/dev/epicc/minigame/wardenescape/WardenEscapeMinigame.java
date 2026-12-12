@@ -134,6 +134,7 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
 
         scope.protectFromDamage();
         scope.lockInventory();
+        world.setTime(18000L);
         kit = new RaceKit(scope, context, 0);
         director = new WardenDirector(scope, world, settings, layout);
         placePlayers();
