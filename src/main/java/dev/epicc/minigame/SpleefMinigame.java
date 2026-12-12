@@ -1,5 +1,6 @@
 package dev.epicc.minigame;
 
+import dev.epicc.bot.BotRoamer;
 import dev.epicc.config.MessageService;
 import dev.epicc.containment.SlotBoundary;
 import net.kyori.adventure.text.Component;
@@ -158,6 +159,7 @@ public final class SpleefMinigame implements Minigame, MinigameSession, MatchLis
         powerupSpawnTicks = settings.powerupSpawnSeconds() * 20;
         creeperSpawnTicks = settings.creeperSpawnSeconds() * 20;
         scope.repeating(1L, 1L, this::tick);
+        scope.drive(() -> new SpleefBot(scope, elimination::isAlive, BotRoamer.within(boundary)));
     }
 
     private ItemStack shovel() {

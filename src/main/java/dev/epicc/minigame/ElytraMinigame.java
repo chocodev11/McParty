@@ -157,6 +157,7 @@ public final class ElytraMinigame implements Minigame, MinigameSession, MatchLis
         // With the intro disabled this still runs in the tick of the arena teleport
         scope.later(2L, this::launchPlayers);
         scope.repeating(1L, 1L, this::tick);
+        scope.drive(() -> new ElytraBot(course.rings(), id -> progress.getOrDefault(id, 0)));
     }
 
     private void launchPlayers() {

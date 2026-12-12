@@ -210,6 +210,9 @@ public final class ShootingRangeMinigame implements Minigame, MinigameSession, M
         }
         ticksLeft = settings.durationSeconds() * 20;
         scope.repeating(1L, 1L, this::tick);
+        scope.drive(() -> new ShootingRangeBot(() -> targets.values().stream()
+                .filter(target -> target.kind != TargetKind.VILLAGER && target.mob.isValid())
+                .map(target -> target.mob).toList()));
     }
 
     private void tick() {

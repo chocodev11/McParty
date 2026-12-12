@@ -1,5 +1,7 @@
 package dev.epicc.minigame;
 
+import dev.epicc.bot.BotBrain;
+import dev.epicc.bot.BotService;
 import dev.epicc.config.MessageService;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.title.Title;
@@ -19,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Lifetime of one minigame run: the player set, their captured state, every scheduled task,
@@ -33,6 +36,7 @@ public final class MatchScope {
     private final JavaPlugin plugin;
     private final MessageService messages;
     private final MinigameEventBus events;
+    private final BotService bots;
     private final MatchListener listener;
     private final Consumer<MinigameResult> done;
     /** Party order — placements and survivor ranking stay deterministic. */
@@ -63,6 +67,7 @@ public final class MatchScope {
         this.plugin = context.plugin();
         this.messages = context.messages();
         this.events = context.events();
+        this.bots = context.bots();
         this.listener = listener;
         this.done = done;
         this.introSeconds = context.introSeconds();
@@ -193,6 +198,27 @@ public final class MatchScope {
     /** Runs when the scope closes, before players are restored — for match-owned entities. */
     public void onClose(Runnable action) {
         closeActions.add(action);
+    }
+
+    /**
+     * Every bot in the match plays with a brain of its own, until the scope closes. A brain sits still while the
+     * scope is frozen (INTRO, END); dead and spectating bots are skipped by the bot service.
+     */
+    public void drive(Supplier<BotBrain> brains) {
+        for (UUID id : playerIds) {
+            if (!bots.isBot(id)) {
+                continue;
+            }
+            BotBrain brain = brains.get();
+            bots.think(id, body -> {
+                if (frozen) {
+                    body.stop();
+                    return;
+                }
+                brain.tick(body);
+            });
+            onClose(() -> bots.stopThinking(id));
+        }
     }
 
     /** Runs for a player who leaves mid-match, after their state is restored — for per-player UI. */

@@ -1,6 +1,7 @@
 package dev.epicc.minigame.wardenescape;
 
 import com.destroystokyo.paper.event.player.PlayerJumpEvent;
+import dev.epicc.bot.BotCourse;
 import dev.epicc.config.MessageService;
 import dev.epicc.minigame.ArenaMap;
 import dev.epicc.minigame.CoinPickups;
@@ -62,6 +63,8 @@ import java.util.function.Consumer;
 public final class WardenEscapeMinigame implements Minigame, MinigameSession, MatchListener {
 
     public static final String ID = "warden_escape";
+    /** A bot sneaks while its noise meter is at or above this. */
+    private static final double BOT_QUIET_LEVEL = 25.0;
     private static final NamespacedKey LURE_MODEL = new NamespacedKey("mcparty", "noise_maker");
     private static final int SHRIEKER_COOLDOWN_TICKS = 90;
     private static final int SHRIEKER_DARKNESS_TICKS = 80;
@@ -171,6 +174,11 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
     private void go() {
         ticksLeft = settings.timeoutSeconds() * 20;
         scope.repeating(1L, 1L, this::tick);
+        // Sneaks to let the noise meter drain when it runs high or a Warden is near
+        scope.drive(() -> new BotCourse(
+                layout.poses().stream().map(pose -> new Vector(pose.x(), pose.y(), pose.z())).toList(),
+                race::step, false, me -> noise.get(me.getUniqueId()).level() >= BOT_QUIET_LEVEL
+                        || me.getNearbyEntities(20, 10, 20).stream().anyMatch(Warden.class::isInstance)));
     }
 
     private void tick() {

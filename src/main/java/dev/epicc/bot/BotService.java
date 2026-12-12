@@ -7,6 +7,8 @@ import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import com.destroystokyo.paper.event.player.PlayerJumpEvent;
+import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
+import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.entity.player.Input;
@@ -24,6 +26,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.event.world.WorldUnloadEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
@@ -54,8 +57,10 @@ public final class BotService implements Listener {
     /** Bot id to name. */
     private final Map<UUID, String> bots = new ConcurrentHashMap<>();
     private final Map<UUID, BotBrain> brains = new ConcurrentHashMap<>();
+    private final Map<UUID, BotConnection> links = new ConcurrentHashMap<>();
     /** Where each bot stood after its last tick: the start of its next move event. */
     private final Map<UUID, Location> lastSeen = new ConcurrentHashMap<>();
+    private final BotRouter router = new BotRouter();
 
     public BotService(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -102,7 +107,9 @@ public final class BotService implements Listener {
         ServerPlayer bot = new ServerPlayer(server, level, profile, ClientInformation.createDefault());
         CommonListenerCookie cookie = new CommonListenerCookie(profile, 0, bot.clientInformation(), false, "vanilla",
                 Set.of(), new KeepAlive());
-        server.getPlayerList().placeNewPlayer(new BotConnection(), bot, cookie);
+        BotConnection link = new BotConnection();
+        links.put(id, link);
+        server.getPlayerList().placeNewPlayer(link, bot, cookie);
         bot.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
         Player player = bot.getBukkitEntity();
         player.teleport(at);
@@ -115,6 +122,7 @@ public final class BotService implements Listener {
             return;
         }
         brains.remove(id);
+        links.remove(id);
         lastSeen.remove(id);
         Player player = plugin.getServer().getPlayer(id);
         if (player != null) {
@@ -191,12 +199,21 @@ public final class BotService implements Listener {
 
     private void tick(Player player, ServerPlayer handle) {
         UUID id = player.getUniqueId();
+        // A client answers these by itself, and the server refuses block use until it has
+        BotConnection link = links.get(id);
+        if (link.teleportId >= 0) {
+            handle.connection.handleAcceptTeleportPacket(new ServerboundAcceptTeleportationPacket(link.teleportId));
+            link.teleportId = -1;
+        }
+        if (!handle.connection.hasClientLoaded()) {
+            handle.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
+        }
         BotBrain brain = brains.get(id);
         boolean acting = brain != null && !player.isDead() && player.getGameMode() != GameMode.SPECTATOR;
         if (acting) {
-            brain.tick(new BotBody(player));
+            brain.tick(new BotBody(player, router));
         } else if (!handle.getLastClientInput().equals(Input.EMPTY)) {
-            new BotBody(player).stop();
+            new BotBody(player, router).stop();
         }
         boolean grounded = handle.onGround();
         handle.doTick();
@@ -237,7 +254,12 @@ public final class BotService implements Listener {
         }
     }
 
-    /** A bot has no respawn screen to click. */
+    @EventHandler
+    public void onWorldUnload(WorldUnloadEvent event) {
+        router.forget(((CraftWorld) event.getWorld()).getHandle());
+    }
+
+    /** A bot has no respawn screen to click; the packet also lets the server know the client is back. */
     @EventHandler
     public void onDeath(PlayerDeathEvent event) {
         Player player = event.getPlayer();
@@ -246,7 +268,8 @@ public final class BotService implements Listener {
         }
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
             if (player.isDead() && player.isOnline()) {
-                player.spigot().respawn();
+                ((CraftPlayer) player).getHandle().connection.handleClientCommand(
+                        new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
             }
         }, RESPAWN_DELAY_TICKS);
     }

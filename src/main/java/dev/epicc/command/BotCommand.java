@@ -2,6 +2,9 @@ package dev.epicc.command;
 
 import dev.epicc.bot.BotService;
 import dev.epicc.config.MessageService;
+import dev.epicc.minigame.ArenaTransitions;
+import dev.epicc.minigame.Minigame;
+import dev.epicc.minigame.MinigameManager;
 import dev.epicc.party.PartyManager;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -9,22 +12,26 @@ import org.bukkit.World;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 /** {@code /partyadmin bot}: spawn and remove bots by hand, for testing a game without other people. */
 final class BotCommand {
 
-    private static final List<String> ACTIONS = List.of("spawn", "remove", "list", "walk", "match");
+    private static final List<String> ACTIONS = List.of("spawn", "remove", "list", "walk", "match", "game");
 
     private final BotService bots;
     private final PartyManager parties;
+    private final MinigameManager minigames;
     private final MessageService messages;
 
-    BotCommand(BotService bots, PartyManager parties, MessageService messages) {
+    BotCommand(BotService bots, PartyManager parties, MinigameManager minigames, MessageService messages) {
         this.bots = bots;
         this.parties = parties;
+        this.minigames = minigames;
         this.messages = messages;
     }
 
@@ -35,6 +42,7 @@ final class BotCommand {
             case "remove" -> remove(sender, args);
             case "walk" -> walk(sender, args);
             case "match" -> match(sender, args);
+            case "game" -> game(sender, args);
             case "list" -> messages.send(sender, "admin.bot-list",
                     "names", bots.names().isEmpty() ? "-" : String.join(", ", bots.names()));
             default -> messages.send(sender, "admin.bot-usage");
@@ -90,6 +98,44 @@ final class BotCommand {
         }
     }
 
+    /**
+     * {@code game <id> [count]}: one minigame with that many bots, plus the sender if they are a player. The bots
+     * leave and the player returns before the arena is unloaded.
+     */
+    private void game(CommandSender sender, String[] args) {
+        Optional<Minigame> game = args.length >= 3 ? minigames.registry().get(args[2]) : Optional.empty();
+        if (game.isEmpty()) {
+            messages.send(sender, "admin.bot-usage");
+            return;
+        }
+        int count;
+        try {
+            count = args.length >= 4 ? Integer.parseInt(args[3]) : 3;
+        } catch (NumberFormatException e) {
+            messages.send(sender, "admin.bot-usage");
+            return;
+        }
+        Location home = sender instanceof Player player ? player.getLocation() : Bukkit.getWorlds().getFirst().getSpawnLocation();
+        List<Player> players = new ArrayList<>();
+        if (sender instanceof Player player) {
+            players.add(player);
+        }
+        for (int i = 0; i < count; i++) {
+            bots.spawn(bots.freeName(), home).ifPresent(players::add);
+        }
+        ArenaTransitions transitions = new ArenaTransitions(
+                arena -> players.forEach(player -> player.teleport(arena.playArea().spawn())),
+                () -> players.forEach(player -> {
+                    if (bots.isBot(player)) {
+                        bots.remove(player.getUniqueId());
+                    } else {
+                        player.teleport(home);
+                    }
+                }));
+        minigames.createRunner().run(game.get(), null, players, transitions,
+                result -> messages.send(sender, "admin.minigame-test-done", "player", game.get().displayName()));
+    }
+
     private void remove(CommandSender sender, String[] args) {
         if (args.length < 3) {
             messages.send(sender, "admin.bot-usage");
@@ -104,6 +150,9 @@ final class BotCommand {
     List<String> complete(String[] args) {
         if (args.length == 2) {
             return ACTIONS;
+        }
+        if (args.length == 3 && args[1].equalsIgnoreCase("game")) {
+            return minigames.registry().ids();
         }
         if (args.length == 3 && args[1].equalsIgnoreCase("remove")) {
             return Stream.concat(Stream.of("all"), bots.names().stream()).toList();

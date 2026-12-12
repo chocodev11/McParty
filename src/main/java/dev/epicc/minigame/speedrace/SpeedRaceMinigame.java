@@ -1,5 +1,6 @@
 package dev.epicc.minigame.speedrace;
 
+import dev.epicc.bot.BotCourse;
 import dev.epicc.config.MessageService;
 import dev.epicc.minigame.ArenaMap;
 import dev.epicc.minigame.CoinPickups;
@@ -148,6 +149,9 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
         }
         ticksLeft = settings.timeoutSeconds() * 20;
         scope.repeating(1L, 1L, this::tick);
+        scope.drive(() -> new BotCourse(
+                layout.poses().stream().map(pose -> new Vector(pose.x(), pose.y(), pose.z())).toList(),
+                race::step, true, null));
     }
 
     private void tick() {

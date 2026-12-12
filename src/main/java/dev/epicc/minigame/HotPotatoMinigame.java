@@ -1,6 +1,8 @@
 package dev.epicc.minigame;
 
+import dev.epicc.bot.BotRoamer;
 import dev.epicc.config.MessageService;
+import dev.epicc.containment.SlotBoundary;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -49,6 +51,7 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
     private MatchHud hud;
     private EliminationTracker elimination;
     private NamespacedKey potatoKey;
+    private SlotBoundary boundary;
 
     private UUID currentHolder;
     private int bombTimerTicks;
@@ -103,6 +106,7 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
         }
 
         scope.protectFromDamage();
+        boundary = context.arena().map(arena -> arena.playArea().boundary()).orElse(null);
         hud = MatchHud.attach(scope, displayName(), true);
         hud.rows(elimination);
         IntroSequence.run(scope, displayName(), this::go, "minigame.hot-potato-started");
@@ -112,6 +116,10 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
         givePotatoTo(elimination.randomAlive());
         bombTimerTicks = defaultBombSeconds * 20;
         scope.repeating(1L, 1L, this::tickBomb);
+        if (boundary != null) {
+            scope.drive(() -> new HotPotatoBot(scope, elimination::isAlive, () -> currentHolder,
+                    BotRoamer.within(boundary)));
+        }
     }
 
     @Override

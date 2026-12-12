@@ -212,6 +212,7 @@ public final class McPartyPlugin extends JavaPlugin {
                 minigameRegistry,
                 slimeWorldService,
                 minigameEvents,
+                botService,
                 config.minigameIntroSeconds(),
                 config.minigameEndSeconds()
         );

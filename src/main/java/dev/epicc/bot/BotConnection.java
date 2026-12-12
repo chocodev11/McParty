@@ -11,6 +11,7 @@ import net.minecraft.network.PacketListener;
 import net.minecraft.network.ProtocolInfo;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 
 import java.net.InetSocketAddress;
 
@@ -20,6 +21,9 @@ import java.net.InetSocketAddress;
  * sink, which keeps an {@link EmbeddedChannel} from buffering them forever.
  */
 final class BotConnection extends Connection {
+
+    /** Id of the last teleport the server asked this player to confirm, or -1. */
+    int teleportId = -1;
 
     BotConnection() {
         super(PacketFlow.SERVERBOUND);
@@ -35,6 +39,9 @@ final class BotConnection extends Connection {
 
     @Override
     public void send(Packet<?> packet, ChannelFutureListener listener, boolean flush) {
+        if (packet instanceof ClientboundPlayerPositionPacket position) {
+            teleportId = position.id();
+        }
     }
 
     @Override

@@ -1,5 +1,6 @@
 package dev.epicc.minigame.blockjump;
 
+
 import dev.epicc.config.MessageService;
 import dev.epicc.minigame.ArenaMap;
 import dev.epicc.minigame.IntroSequence;
@@ -216,6 +217,20 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
     private void go() {
         ticksLeft = settings.timeoutSeconds() * 20;
         scope.repeating(1L, 1L, this::tick);
+        scope.drive(() -> new BlockJumpBot(this::nextJump));
+    }
+
+    /** A racer's next jump once the block after theirs can be landed on. */
+    private BlockJumpBot.Leg nextJump(UUID id) {
+        Run run = runs.get(id);
+        if (run == null || !race.isRacing(id) || !run.targetReady) {
+            return null;
+        }
+        int index = race.step(id);
+        Cell from = run.chain.get(index);
+        Cell to = run.chain.get(index + 1);
+        return new BlockJumpBot.Leg(new Vector(from.x() + 0.5, from.y() + 1.0, from.z() + 0.5),
+                new Vector(to.x() + 0.5, to.y() + 1.0, to.z() + 0.5), run.half(index));
     }
 
     private void tick() {

@@ -149,6 +149,7 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
     private void go() {
         ticksLeft = settings.timeoutSeconds() * 20;
         scope.repeating(1L, 1L, this::tick);
+        scope.drive(() -> new HillBot(layout, tracker::stage));
     }
 
     private void tick() {

@@ -193,6 +193,13 @@ public final class ColorChaosMinigame implements Minigame, MinigameSession, Matc
         timeoutTicks = settings.timeoutSeconds() * 20;
         beginCall();
         scope.repeating(1L, 1L, this::tick);
+        scope.drive(() -> new ColorChaosBot(this::distanceAt, () -> phase != Phase.PAINT));
+    }
+
+    private int distanceAt(int blockX, int blockZ) {
+        int x = blockX - originX;
+        int z = blockZ - originZ;
+        return x < 0 || z < 0 || x >= size || z >= size ? Integer.MAX_VALUE : calledDistance[z * size + x];
     }
 
     private void tick() {

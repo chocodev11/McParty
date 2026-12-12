@@ -93,7 +93,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
         this.elytraCourses = elytraCourses;
         this.arenaMaps = arenaMaps;
         this.mapCommand = new ArenaMapCommand(plugin, arenaMaps, minigames, slime, messages);
-        this.botCommand = new BotCommand(bots, parties, messages);
+        this.botCommand = new BotCommand(bots, parties, minigames, messages);
     }
 
     @Override

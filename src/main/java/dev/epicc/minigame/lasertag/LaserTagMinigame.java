@@ -1,5 +1,6 @@
 package dev.epicc.minigame.lasertag;
 
+import dev.epicc.bot.BotRoamer;
 import dev.epicc.config.MessageService;
 import dev.epicc.containment.SlotBoundary;
 import dev.epicc.minigame.ArenaMap;
@@ -156,6 +157,7 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
     private void go() {
         ticksLeft = settings.durationSeconds() * 20;
         scope.repeating(1L, 1L, this::tick);
+        scope.drive(() -> new LaserTagBot(scope, this::taggable, settings.range(), BotRoamer.within(boundary)));
     }
 
     private void tick() {
