@@ -57,7 +57,7 @@ Path setup does not assign it (template is generated later). Empty field uses `s
 
 | Dependency | Scope | Notes |
 |------------|--------|--------|
-| `io.papermc.paper:paper-api:26.1.2.build.+` | `compileOnly` | Bukkit/Paper API |
+| `io.papermc.paperweight.userdev` `paperDevBundle("26.1.2.build.+")` | compile only | Paper API plus Mojang-mapped server internals, which only `bot/` uses. Plugin 2.0.0-beta.23; beta.24 needs Gradle 9.7.1 |
 | `com.infernalsuite.asp:api:4.2.0-SNAPSHOT` | `compileOnly` | ASP — server-provided |
 | `com.infernalsuite.asp:file-loader:4.2.0-SNAPSHOT` | `implementation` | Shaded into jar |
 | `packetevents-spigot` 2.7.0 | `compileOnly` | Soft-depend; not shaded — install PacketEvents on server for seamless world TP |
@@ -97,10 +97,11 @@ Output: `build/libs/McParty-1.0.0-SNAPSHOT.jar` (version may change).
 src/main/java/dev/epicc/
   McPartyPlugin.java          # Bootstrap: wire services, register commands/listeners
   board/                      # Board slots, path, turns, dice
+  bot/                        # Fake players (real ServerPlayers), their actions and shared movement
     dice/                     # Dice presenter (multi-die), hats, skins (standard/bronze/silver/gold/chaos)
     economy/                  # Coin payouts, placement bonus dice, prep phase + coin shop
     setup/                    # Path stick (blaze rod) builder (gold/yellow 3x3 pads)
-  command/                    # /party, /partyadmin, /hologram
+  command/                    # /party, /partyadmin, /partyadmin bot, /hologram
   config/PluginConfig.java    # Typed config from config.yml
   containment/                # Slot boundary clamp and packet-only board barriers
   minigame/                   # Minigame SPI, shared match engines, the first four games, manager
@@ -364,11 +365,30 @@ Rules:
 - Explosion damage cancelled by `protectFromDamage()` also skips vanilla knockback (Paper
   `lastDamageCancelled`); games that want blasts to push players apply their own velocity.
 
+### Bots
+
+A bot is a real `ServerPlayer` on a connection that drops every packet (`bot/BotConnection`), so it joins,
+takes damage, is spectated and quits like anyone else. `BotService` ticks it and does what a client would:
+it moves the bot through its input keys, raises `PlayerMoveEvent` and `PlayerJumpEvent`, confirms teleports
+and world loads, and respawns it. `BotBody` acts through the server's own packet handlers, so events, ranges
+and cooldowns apply. Stamp every hand-built click packet with `timestamp`, or Paper drops all after the ninth.
+
+- A game gives its bots a brain in `go()` with `scope.drive(() -> new XBot(...))`; all twelve games do. Brains
+  never tick while the scope is frozen or the bot is a spectator, and end with the scope.
+- Shared movement: `BotPath` (planned route), `BotCourse` (checkpoint races), `BotRoamer` (wander and flee),
+  `BotBridge` (lay blocks over gaps). Routes come from a zombie that is never added to the world (`BotRouter`).
+- Anything that shows players a screen, pack or prompt must skip bots. When the last human leaves a
+  party it is cleaned up, and its bots are removed rather than sent to the fallback world.
+- The brains are deliberately simple: Block Jump and Warden Escape bots often fail their course, and no bot
+  opens chests, buys, throws items or places TNT.
+
 ### Commands & permissions
 
 | Command | Permission | Role |
 |---------|------------|------|
 | `/party create\|join\|leave\|start\|list\|roll` | `mcparty.party` (default true) | Players |
+| `/party addbot [count]\|removebot [name]` | `mcparty.bots` (default op) | Host fills a waiting room with bots |
+| `/partyadmin bot spawn\|remove\|list\|walk\|match [count]\|game <id> [count]` | `mcparty.admin` | Test bots, an all-bot board match, or one minigame with bots |
 | `/party end [id]` | `mcparty.admin` | Force end |
 | `/partyadmin path\|slot\|minigame\|spleef\|colorchaos\|hotpotato\|greybox\|map\|reload` (alias `padmin`) | `mcparty.admin` | Board setup, minigame testing, Spleef / Color Chaos / Hot Potato / demo map template generation, minigame arena markers + config reload |
 | `/hologram ...` (alias `holo`) | `mcparty.admin.hologram` | Create, edit, reload, and remove packet holograms |
@@ -591,6 +611,7 @@ Design doc also allows load on create — if changing, keep one clear owner (`Pa
 | In-memory instance store | Done |
 | Redis / MySQL / Velocity multi-server | **Not implemented** |
 | Placement bonus dice + prep phase coin shop + items + `max-rounds` cap | Done |
+| Bots (NMS fake players) for the board and all 12 minigames | Done; tested with bots only on a scratch server, never next to human players |
 | Real minigames | All 12 of `minigamesv2.md` have code; differences from that spec are listed in its §0.4. The eight marker-driven ones are covered by unit tests of their pure logic only and were never played on a server |
 | Greybox demo maps | All 12 minigames; checked by unit tests only, not played on a server yet |
 | Stars | **Not implemented** |
