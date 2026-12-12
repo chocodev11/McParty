@@ -14,7 +14,7 @@ commands:
     permission: mcparty.party
   partyadmin:
     description: Board, minigame, and lobby parkour setup admin commands
-    usage: /partyadmin <path|slot|minigame|spleef|colorchaos|hotpotato|greybox|setlobby|parkour|elytra|reload>
+    usage: /partyadmin <path|slot|minigame|spleef|colorchaos|hotpotato|greybox|map|setlobby|parkour|elytra|reload>
     permission: mcparty.admin
     aliases: [padmin]
   hologram:

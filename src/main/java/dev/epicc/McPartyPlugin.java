@@ -72,6 +72,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
@@ -446,6 +447,11 @@ public final class McPartyPlugin extends JavaPlugin {
         factories.put(AntwarMinigame.ID, map -> AntwarLayout.parse(map)
                 .map(layout -> new AntwarMinigame(config.antwar(), map, layout, config.dummyCoinRewards())));
         return factories;
+    }
+
+    /** Every minigame that reads its arena from {@code minigame-maps.yml}. */
+    public Set<String> mapGameIds() {
+        return mapGameFactories().keySet();
     }
 
     private void registerMapGames(MinigameRegistry registry) {

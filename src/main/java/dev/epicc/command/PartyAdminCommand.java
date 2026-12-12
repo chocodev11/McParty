@@ -59,6 +59,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
     private final LobbyParkourService lobbyParkour;
     private final ElytraCourseStore elytraCourses;
     private final ArenaMapStore arenaMaps;
+    private final ArenaMapCommand mapCommand;
     private final Map<UUID, Location> elytraPos1 = new HashMap<>();
     private final Map<UUID, Location> elytraPos2 = new HashMap<>();
     private final Map<UUID, String> elytraPos1Course = new HashMap<>();
@@ -86,6 +87,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
         this.lobbyParkour = lobbyParkour;
         this.elytraCourses = elytraCourses;
         this.arenaMaps = arenaMaps;
+        this.mapCommand = new ArenaMapCommand(plugin, arenaMaps, minigames, slime, messages);
     }
 
     @Override
@@ -143,6 +145,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
             case "setlobby" -> setLobby(player);
             case "parkour" -> handleParkour(player, args);
             case "elytra" -> handleElytra(player, args);
+            case "map" -> mapCommand.handle(player, args);
             default -> help(player);
         }
         return true;
@@ -675,6 +678,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
         messages.send(sender, "admin.help-colorchaos");
         messages.send(sender, "admin.help-hotpotato");
         messages.send(sender, "admin.help-greybox");
+        messages.send(sender, "admin.help-map");
         messages.send(sender, "admin.help-setlobby");
         messages.send(sender, "admin.help-parkour");
         messages.send(sender, "admin.help-elytra");
@@ -684,7 +688,10 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
     @Override
     public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
         if (args.length == 1) {
-            return filter(List.of("slot", "path", "setlobby", "parkour", "elytra", "minigame", "spleef", "colorchaos", "hotpotato", "greybox", "reload"), args[0]);
+            return filter(List.of("slot", "path", "setlobby", "parkour", "elytra", "minigame", "spleef", "colorchaos", "hotpotato", "greybox", "map", "reload"), args[0]);
+        }
+        if (args.length >= 2 && args[0].equalsIgnoreCase("map")) {
+            return filter(mapCommand.complete(args), args[args.length - 1]);
         }
         if (args.length == 2) {
             String g = args[0].toLowerCase(Locale.ROOT);
