@@ -308,8 +308,11 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
 
     @Override
     public void onInteract(PlayerInteractEvent event) {
-        // Placing against a campfire or a trapdoor must not use it
-        event.setUseInteractedBlock(Event.Result.DENY);
+        // Placing against a campfire or a trapdoor must not use it; denying a plain block would cancel the placing too
+        Block clicked = event.getClickedBlock();
+        if (clicked != null && clicked.getType().isInteractable()) {
+            event.setUseInteractedBlock(Event.Result.DENY);
+        }
     }
 
     @Override

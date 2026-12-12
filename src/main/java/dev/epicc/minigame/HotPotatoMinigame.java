@@ -5,6 +5,7 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -185,7 +186,7 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
         World world = loc.getWorld();
         world.spawnParticle(Particle.EXPLOSION_EMITTER, loc, 5, 1.0, 1.0, 1.0, 0.1);
         world.spawnParticle(Particle.EXPLOSION, loc, 25, 1.5, 1.5, 1.5, 0.2);
-        world.spawnParticle(Particle.FLASH, loc, 3, 0.5, 0.5, 0.5, 0.0);
+        world.spawnParticle(Particle.FLASH, loc, 3, 0.5, 0.5, 0.5, 0.0, Color.WHITE);
         world.spawnParticle(Particle.LAVA, loc, 30, 0.8, 0.8, 0.8, 0.1);
         world.spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, loc, 20, 0.8, 0.8, 0.8, 0.05);
         world.playSound(loc, Sound.ENTITY_GENERIC_EXPLODE, 2.0f, 0.8f);
