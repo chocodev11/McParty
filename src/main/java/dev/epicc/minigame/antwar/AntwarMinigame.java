@@ -564,7 +564,11 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
             }
             return;
         }
-        event.setUseInteractedBlock(Event.Result.DENY);
+        // Placing TNT must not use the block behind it; denying a plain block would cancel the placing too
+        Block clicked = event.getClickedBlock();
+        if (clicked != null && clicked.getType().isInteractable()) {
+            event.setUseInteractedBlock(Event.Result.DENY);
+        }
         ItemStack item = event.getItem();
         if (event.getAction().isRightClick() && item != null && item.getType() == Material.AMETHYST_SHARD) {
             event.setCancelled(true);
