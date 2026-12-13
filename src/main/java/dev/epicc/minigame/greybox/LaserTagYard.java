@@ -6,889 +6,782 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Laser Tag stand-in, a modern downtown block: a 44x44 block in three levels, closed in by the ground floors of the
- * buildings round it. A glass tower stands in the middle; its podium terrace (+6) runs out over four glazed
- * skybridges to the roofs of two-storey annexes. Glass pavilions joined by footbridges make one loop over the roofs
- * (+3), and billboard pylons, a street tree and crate stacks break up a dirt plaza so that nobody sees further than the
- * laser reaches. An avenue with a centre line and a crossing runs round the inside of the facades beside a covered
- * arcade one storey high; on every side a lit lobby juts into it and a truck waits in a loading bay. One quadrant is
- * drawn four times. Outside the block a ring road runs between the facades and a second row of buildings: towers to
- * the north and west, mid-rise to the south and east, grey stone with a brick, a terracotta and a sandstone front among
- * them, so the four sides can be told apart while every view ends on a facade. A neon billboard hangs over the yard on
- * every side.
+ * Laser Tag stand-in, a neon city district at night, 80x80 and played on two levels. A pinwheel plan: a round plaza in
+ * the middle, four L-shaped podiums round it with an alley between each two, and a ten wide main street round those
+ * that jogs inwards on every side, so no street runs the length of the map. Each jog leaves room for an outer hall: a
+ * car park, an amusement arcade, a market and a metro station. Podiums and halls share one roof level at +5, joined by
+ * twelve bridges into an inner loop and four outer ones; eight stairs and eight jump pads lead up there.
+ * <p>
+ * One quarter is drawn four times, each with its own {@link Theme}: facades, neon colours, hall and skyline. Towers close
+ * the streets off, and a twisted skyscraper behind the north-west corner shows the way from everywhere.
  */
 public final class LaserTagYard {
 
     public static final String ID = "laser_tag";
     public static final String TEMPLATE = "laser_tag_arena";
 
-    /** Walking level of the ground lanes; the floor is the block below. */
+    /** Walking level of the streets; the floor is the block below. */
     static final int GROUND = 64;
-    /** Playable cells run from LOW to HIGH on both axes: 44 blocks. */
-    static final int LOW = -22;
-    static final int HIGH = 21;
-    /** Block rows of the pavilion roofs (walked at +3) and of the terrace and skybridges (walked at +6). */
-    private static final int ROOF = GROUND + 2;
-    private static final int CATWALK = GROUND + 5;
-    /** Top row of the lobbies against the facades: too high to jump onto from anywhere. */
-    private static final int WALL_TOP = GROUND + 6;
-    /** Ceiling row of the covered walk along the facades, one storey up. */
-    private static final int SOFFIT = GROUND + 5;
-    /** The arcade's beams and the pilasters under them repeat every BEAM blocks: two wide, then a bay of three. */
-    private static final int BEAM = 5;
-    /** Top row of the tower's shaft; a narrower crown stands on it. */
-    private static final int TOWER_TOP = GROUND + 29;
-    /** In one quarter's drawing the avenue takes the rows from LANE to HIGH along its south and east sides. */
-    private static final int LANE = 18;
-    /** Scenery reaches from -EDGE to EDGE - 1 on both axes. */
-    private static final int EDGE = 44;
-    /** Rows out from the facade planes: buildings of the block, then pavement, road, pavement and the far row. */
-    private static final int ROAD = 11;
-    private static final int FAR = 18;
+    /** Walking level of the podium roofs, terraces and bridges. */
+    static final int ROOF = GROUND + 5;
+    /** Playable cells run from LOW to HIGH on both axes. */
+    static final int LOW = -40;
+    static final int HIGH = 39;
 
-    /** Light stone: paving, kerbs, spandrels and the lightest of the frames. */
-    private static final String PAVING = "smooth_stone";
-    private static final String PIER = "stone_bricks";
-    private static final String BAND = "polished_andesite";
-    /** Road paint only. */
-    private static final String LINE = "white_concrete";
-    private static final String ASPHALT = "gray_concrete";
-    private static final String DARK = "polished_deepslate";
-    private static final String RED = "red_concrete";
+    /** Block row of the roofs, which is the fascia row of every low facade. */
+    private static final int DECK = ROOF - 1;
+    /** The plaza reaches from -PLAZA to PLAZA - 1. */
+    private static final int PLAZA = 10;
+    /** Back row of the buildings that close the streets off. */
+    private static final int BACK = LOW - 7;
+    private static final int SKY = GROUND + 108;
+    /** Middle of the skyscraper, on the diagonal behind the north-west corner. */
+    private static final int LANDMARK = -62;
+
+    private static final String DARK = "black_concrete";
+    private static final String FRAME = "polished_deepslate";
+    private static final String WHITE = "sea_lantern";
+    private static final String WARM = "ochre_froglight";
     private static final String GLASS = "gray_stained_glass";
-    private static final String SMOKED = "tinted_glass";
-    /** Behind glass: a warm lit room, an invisible light in front of it in deep buildings, or a dark room. */
-    private static final String INTERIOR = "smooth_sandstone";
-    private static final String LIGHT = "light[level=15]";
-    private static final String ROOM = "black_concrete";
-    private static final String LAMP = "pearlescent_froglight";
-    /** The only glowing accent beside the red: the tower crown, billboards, pylons and lobby bands. */
-    private static final String NEON = "sea_lantern";
-    /** Plain planks where two quarters draw the same cell: the deck pattern would differ between them. */
-    private static final String TIMBER = "spruce_planks";
-    private static final String LEAVES = "oak_leaves[persistent=true]";
-    private static final String HEDGE = "azalea_leaves[persistent=true]";
+    private static final String PANE = "gray_stained_glass_pane";
+    private static final String KERB = "polished_andesite";
+    private static final String PAINT = "white_concrete";
+    private static final String QUARTZ_SLAB = "smooth_quartz_slab";
+    private static final String CORBEL = "polished_deepslate_stairs";
 
-    /**
-     * A facade family: plinth, wall panels mixed in patches, pilasters, the band over the shops, glass, the sill slab,
-     * the pilaster spacing, the window width inside a bay and the storey height.
-     */
-    private record Style(String plinth, String[] panels, String frame, String trim, String glass, String sill, int bay,
-                         int pane, int storey) {
+    /** How a facade is cut: framed windows, window bands, glass between upright fins, or holes in a solid wall. */
+    private enum Cut { GRID, RIBBON, FINS, PUNCHED }
+
+    /** A facade family. {@code bay} is the pier spacing, {@code storey} the floor height. */
+    private record Style(Cut cut, String[] wall, String pier, String trim, String sill, String glass, int bay,
+                         int storey) {
     }
 
-    /** Plain stone wall without the tile border of smooth stone, which would draw a grid over a whole face. */
-    private static final String[] WALL = {"stone", "stone", "andesite", "cobblestone"};
-    private static final String SILL = "smooth_stone_slab";
-    /** Stone between brick pilasters under red bands, after the street the arena is modelled on. */
-    private static final Style STONE = new Style(BAND, WALL, PIER, RED, GLASS, SILL, 7, 3, 4);
-    /** The same stone with wide smoked windows and taller storeys. */
-    private static final Style PALE = new Style(BAND, WALL, PIER, RED, SMOKED, SILL, 8, 4, 5);
-    /** A warm brick building between the stone ones, under a stone band instead of a red one. */
-    private static final Style OFFICE = new Style(BAND, new String[]{"bricks", "bricks", "granite"}, PAVING, PAVING,
-            GLASS, SILL, 6, 2, 4);
-    /** Terracotta with brick patches, the second warm building. */
-    private static final Style TERRA = new Style(BAND, new String[]{"terracotta", "terracotta", "bricks"}, PIER,
-            PAVING, GLASS, SILL, 7, 3, 5);
-    /** Pale sandstone with smoked glass, the yellow building of the skyline. */
-    private static final Style SAND = new Style(BAND, new String[]{"smooth_sandstone", "smooth_sandstone",
-            "cut_sandstone"}, "cut_sandstone", RED, SMOKED, "smooth_sandstone_slab", 8, 4, 4);
-    /** Curtain wall: dark glass filling every bay between light pilasters. */
-    private static final Style CURTAIN = new Style(DARK, new String[]{BAND, "andesite"}, PAVING, RED, GLASS, SILL,
-            5, 3, 4);
-    /** Stone floor plates with ribbon windows. */
-    private static final Style RIBBON = new Style(DARK, WALL, PIER, RED, GLASS, SILL, 10, 8, 4);
-    /** Dark slate with lit glass, so the stone fronts have something to stand against. */
-    private static final Style GRAPHITE = new Style("deepslate_tiles", new String[]{DARK, DARK, "deepslate_bricks"},
-            "smooth_basalt", RED, GLASS, "polished_deepslate_slab", 6, 4, 5);
+    private static final Style SLATE = new Style(Cut.FINS, new String[]{"polished_deepslate", "polished_deepslate",
+            "deepslate_tiles"}, "polished_deepslate", "deepslate_tiles", "deepslate_tile_slab",
+            "light_blue_stained_glass", 3, 5);
+    private static final Style BRICK = new Style(Cut.PUNCHED, new String[]{"bricks", "bricks", "granite"},
+            "polished_granite", "stone_bricks", "brick_slab", GLASS, 5, 5);
+    private static final Style CHALK = new Style(Cut.RIBBON, new String[]{"smooth_quartz", "white_concrete", "calcite"},
+            "smooth_quartz", "light_gray_concrete", QUARTZ_SLAB, GLASS, 6, 5);
+    private static final Style TUFF = new Style(Cut.GRID, new String[]{"tuff_bricks", "tuff_bricks", "polished_tuff"},
+            "polished_tuff", "waxed_oxidized_cut_copper", "tuff_brick_slab", GLASS, 4, 5);
+    private static final Style STONE = new Style(Cut.GRID, new String[]{"stone", "andesite"}, "stone_bricks",
+            "smooth_stone", "smooth_stone_slab", GLASS, 5, 4);
+    private static final Style SAND = new Style(Cut.PUNCHED, new String[]{"smooth_sandstone", "smooth_sandstone",
+            "cut_sandstone"}, "cut_sandstone", "brown_terracotta", "smooth_sandstone_slab", GLASS, 4, 4);
+    private static final Style NIGHT = new Style(Cut.RIBBON, new String[]{"cyan_terracotta", "gray_concrete"},
+            "cyan_terracotta", "polished_basalt", "polished_blackstone_slab", GLASS, 7, 4);
 
-    private LaserTagYard() {
+    /**
+     * The look of one quarter. {@code neon} glass shines in front of a {@code core} light, {@code paint} is the same
+     * colour on the road. {@code tops} are the heights of the arcade houses west and east, the two towers over the
+     * hall, the house at the end of the street and the tower on the podium.
+     */
+    private record Theme(Style podium, Style tower, Style[] houses, String neon, String core, String paint,
+                         String second, String[] roof, String[] floor, String leaves, int[] tops) {
+    }
+
+    private static final List<Theme> THEMES = List.of(
+            new Theme(STONE, SLATE, new Style[]{CHALK, NIGHT, SLATE, TUFF, SAND}, "cyan_stained_glass", WHITE,
+                    "light_blue_concrete", "blue_stained_glass",
+                    new String[]{"polished_andesite", "andesite", "stone"},
+                    new String[]{"gray_concrete", "gray_concrete", "gray_concrete_powder"}, "azalea_leaves",
+                    new int[]{22, 31, 26, 17, 24, 27}),
+            new Theme(BRICK, BRICK, new Style[]{STONE, BRICK, CHALK, NIGHT, TUFF}, "magenta_stained_glass",
+                    "pearlescent_froglight", "magenta_concrete", "purple_stained_glass",
+                    new String[]{"spruce_planks", "spruce_planks", "stripped_spruce_wood"},
+                    new String[]{"gray_terracotta", "gray_terracotta", "black_terracotta"}, "cherry_leaves",
+                    new int[]{18, 25, 16, 23, 28, 21}),
+            new Theme(CHALK, CHALK, new Style[]{TUFF, SAND, NIGHT, CHALK, BRICK}, "orange_stained_glass", WARM,
+                    "orange_concrete", "red_stained_glass", new String[]{"calcite", "calcite", "smooth_quartz"},
+                    new String[]{"polished_diorite", "polished_diorite", "calcite"}, "oak_leaves",
+                    new int[]{25, 17, 20, 29, 19, 24}),
+            new Theme(TUFF, TUFF, new Style[]{NIGHT, STONE, SAND, BRICK, CHALK}, "lime_stained_glass",
+                    "verdant_froglight", "lime_concrete", "yellow_stained_glass",
+                    new String[]{"polished_tuff", "tuff", "tuff_bricks"},
+                    new String[]{"polished_tuff", "polished_tuff", "tuff_bricks"}, "flowering_azalea_leaves",
+                    new int[]{19, 27, 24, 18, 22, 30}));
+
+    /** Abstract neon shapes: {@code #} in the quarter's colour, {@code o} in its second one. */
+    private static final String[][] SIGNS = {
+            {".......", ".#####.", "#.....#", "#.ooo.#", "#.ooo.#", "#.....#", ".#####.", "......."},
+            {".........", ".#..#..#.", "..#..#..#", "...#..#..", "..o..o..o", ".o..o..o.", "........."},
+            {".........", ".......#.", "..o....#.", "..o..#.#.", ".#o..#.#.", ".#o#.#o#.", ".#o#.#o#.", "........."},
+            {"........", "....##..", "...##...", "..#####.", "....oo..", "...oo...", "..oo....", "........"}};
+
+    private final Voxels v;
+    private final Turn turn;
+    private final Theme theme;
+
+    private LaserTagYard(Voxels v, Turn turn) {
+        this.v = v;
+        this.turn = turn;
+        this.theme = THEMES.get(turn.quarters());
     }
 
     public static GreyboxMap build() {
-        Voxels v = new Voxels(-EDGE, GROUND - 2, -EDGE, EDGE - 1, GROUND + 40, EDGE - 1);
-        streets(v);
-        blocks(v);
-        v.quarters(-1, -1, LaserTagYard::paving);
-        v.quarters(-1, -1, turn -> {
-            tower(turn);
-            terrace(turn);
-            skybridge(turn);
-            annex(turn);
-            pavilion(turn, 15, 2, 17, 10, true);
-            pavilion(turn, 9, 14, 17, 16, true);
-            pavilion(turn, 5, 6, 6, 13, false);
-            footbridges(turn);
-            stairs(turn);
-            lobby(turn);
-            loadingBay(turn);
-            cover(turn);
-        });
-        v.quarters(-1, -1, turn -> arcade(v, turn));
-        v.quarters(-1, -1, turn -> lights(v, turn));
-        // in the lane below the tower, looking up it
-        MinigameArenaSpec arena = new MinigameArenaSpec(TEMPLATE, 3.5, GROUND, 10.5, 180.0f, -15.0f,
-                LOW - 1, GROUND - 2, LOW - 1, HIGH + 1, GROUND + 10, HIGH + 1);
-        return new GreyboxMap(ID, "Laser Tag", arena, v, markers(v));
+        Voxels v = new Voxels(LANDMARK - 13, GROUND - 3, LANDMARK - 13, -BACK + 2, SKY, -BACK + 2);
+        List<LaserTagYard> quarters = new ArrayList<>();
+        v.quarters(-1, -1, turn -> quarters.add(new LaserTagYard(v, turn)));
+        quarters.forEach(LaserTagYard::buildings);
+        ground(v);
+        quarters.forEach(LaserTagYard::street);
+        quarters.forEach(LaserTagYard::hall);
+        quarters.forEach(LaserTagYard::roofs);
+        plaza(v);
+        landmark(v);
+        MinigameArenaSpec arena = new MinigameArenaSpec(TEMPLATE, 0.0, GROUND, 8.0, 180.0f, -10.0f,
+                LOW - 1, GROUND - 2, LOW - 1, HIGH + 1, GROUND + 18, HIGH + 1);
+        return new GreyboxMap(ID, "Laser Tag", arena, v, markers(quarters));
     }
 
-    /** The ground of one quarter, x and z from 0 to HIGH, and the jump pad on its east side. */
-    private static void paving(Turn turn) {
-        for (int x = 0; x <= HIGH; x++) {
-            for (int z = 0; z <= HIGH; z++) {
-                turn.set(x, GROUND - 1, z, ground(x, z));
-            }
-        }
-        turn.fill(18, GROUND - 1, 5, 21, GROUND - 1, 8, "verdant_froglight");
-        turn.fill(19, GROUND - 1, 6, 20, GROUND - 1, 7, "lime_concrete");
-    }
-
-    /**
-     * The plaza, a trodden dirt yard inside a stone kerb round a paved square at the tower; outside it the avenue: a
-     * pavement along the facades, three rows of road with a dashed centre line, and a crossing where the road turns the
-     * corner.
-     */
-    private static String ground(int x, int z) {
-        if (x < LANE && z < LANE) {
-            if (x == LANE - 1 || z == LANE - 1) {
-                return BAND;
-            }
-            if (Math.max(x, z) < 5) {
-                // two-block flags in a chequer inside a brick border
-                return Math.max(x, z) == 4 ? PIER : (x / 2 + z / 2) % 2 == 0 ? BAND : "stone";
-            }
-            return Texture.mix(x, 0, z, 4, "coarse_dirt", "coarse_dirt", "dirt");
-        }
-        int out = HIGH - Math.max(x, z);
-        if (out == 0) {
-            // a lighter flag in front of every pilaster of the arcade; the south row is the next quarter's east row
-            int along = x == HIGH ? z : -1 - x;
-            return Math.floorMod(along, BEAM) < 2 ? BAND : PIER;
-        }
-        if (z >= LANE && x >= 15 && x <= 19) {
-            return x % 2 == 1 ? LINE : asphalt(x, z);
-        }
-        if (x >= LANE && z >= LANE) {
-            return asphalt(x, z);
-        }
-        int along = z >= LANE ? x : -1 - z;
-        return out == 2 && Math.floorMod(along, 4) < 2 ? LINE : asphalt(x, z);
-    }
-
-    /** Smooth stone with patches of andesite, for the frames, fascias and rims in the yard. */
-    private static String stone(int x, int y, int z) {
-        return Texture.mix(x, y, z, 3, PAVING, PAVING, "andesite");
-    }
-
-    /** Timber decking on the walkable roofs, planks in runs along x with a darker board here and there. */
-    private static String deck(int x, int z) {
-        return Texture.mix(x / 3, 0, z, 2, "spruce_planks", "spruce_planks", "stripped_spruce_wood");
-    }
-
-    private static String asphalt(int x, int z) {
-        return Texture.mix(x, 0, z, 3, ASPHALT, ASPHALT, "mud");
-    }
-
-    /**
-     * The one dark glass object in the stone city: smoked glass between dark floor bands and stone corners, a lit lobby
-     * under the terrace and a glowing crown that shows down every lane.
-     */
-    private static void tower(Turn turn) {
-        for (int x = 0; x <= 2; x++) {
-            for (int z = 0; z <= 2; z++) {
-                for (int y = GROUND; y <= TOWER_TOP; y++) {
-                    turn.set(x, y, z, towerCell(x, y, z));
-                }
-            }
-        }
-        // the crown, a lit ring under a stone band, and the mast: the four quarters' pieces stand together in the middle
-        turn.fill(0, TOWER_TOP + 1, 0, 1, TOWER_TOP + 2, 1, NEON);
-        turn.fill(0, TOWER_TOP + 3, 0, 1, TOWER_TOP + 3, 1, stone(0, TOWER_TOP + 3, 0));
-        turn.fill(0, TOWER_TOP + 4, 0, 0, TOWER_TOP + 7, 0, DARK);
-        turn.set(0, TOWER_TOP + 8, 0, "lightning_rod");
-    }
-
-    private static String towerCell(int x, int y, int z) {
-        int h = y - GROUND;
-        if (x < 2 && z < 2) {
-            // behind the glass: the lobby is lit, the offices here and there; a light hangs in the middle row of a lit
-            // storey, between solid rows, so that no room inside is tall enough to stand in
-            boolean lit = h >= 1 && h <= 3 || h >= 6 && Texture.noise(x + z, (h - 6) / 4, 7, 1) < 0.35;
-            if (y == TOWER_TOP || !lit) {
-                return ROOM;
-            }
-            boolean middle = h == 2 || h >= 6 && (h - 6) % 4 == 1;
-            return middle && x + z == 1 ? LIGHT : INTERIOR;
-        }
-        if (h == 0) {
-            return DARK;
-        }
-        if (x == 2 && z == 2) {
-            return BAND;
-        }
-        if (y == TOWER_TOP || h >= 4 && h <= 5) {
-            return stone(x, y, z);
-        }
-        return h > 3 && (h - 6) % 4 == 3 ? DARK : GLASS;
-    }
-
-    /** L2: the podium terrace round the tower on four legs with a ladder each. */
-    private static void terrace(Turn turn) {
-        for (int x = 0; x <= 4; x++) {
-            for (int z = 0; z <= 4; z++) {
-                if (Math.max(x, z) >= 3) {
-                    turn.set(x, CATWALK, z, Math.max(x, z) == 4 ? stone(x, CATWALK, z) : deck(x, z));
-                }
-            }
-        }
-        // the lit pad a pickup sits on
-        turn.set(1, CATWALK, 3, "sea_lantern");
-        turn.set(4, GROUND, 4, DARK);
-        for (int y = GROUND + 1; y < CATWALK; y++) {
-            turn.set(4, y, 4, stone(4, y, 4));
-        }
-        for (int y = GROUND; y <= CATWALK; y++) {
-            turn.set(4, y, 5, Blocks.ladder(turn.face(Facing.SOUTH)));
-        }
-    }
-
-    /** A glazed skybridge out to the annex: head high on the roofs, walked under on the ground, walked over on top. */
-    private static void skybridge(Turn turn) {
-        for (int x = 5; x <= 9; x++) {
-            for (int z = 3; z <= 4; z++) {
-                turn.set(x, ROOF, z, stone(x, ROOF, z));
-                for (int y = ROOF + 1; y <= ROOF + 2; y++) {
-                    turn.set(x, y, z, x == 5 || x == 9 ? stone(x, y, z) : SMOKED);
-                }
-                turn.set(x, CATWALK, z, deck(x, z));
-            }
-        }
-    }
-
-    /**
-     * A two-storey annex in grey stone whose roof the skybridge lands on: shop windows, a red band at the first floor,
-     * a row of offices under a stone cornice, and plant on the roof.
-     */
-    private static void annex(Turn turn) {
-        for (int x = 10; x <= 12; x++) {
-            for (int z = -2; z <= 9; z++) {
-                for (int y = GROUND; y <= CATWALK; y++) {
-                    turn.set(x, y, z, annexCell(x, y, z));
-                }
-            }
-        }
-        turn.fill(10, CATWALK + 1, -2, 12, CATWALK + 2, 2, DARK);
-        turn.fill(10, CATWALK + 1, 9, 12, CATWALK + 2, 9, DARK);
-        turn.fill(11, CATWALK + 1, 5, 11, CATWALK + 2, 5, DARK);
-    }
-
-    private static String annexCell(int x, int y, int z) {
-        int h = y - GROUND;
-        boolean inside = x == 11 && z > -2 && z < 9;
-        if (y == CATWALK) {
-            return deck(x, z);
-        }
-        if (h == 4) {
-            return inside ? ROOM : stone(x, y, z);
-        }
-        if (h == 2) {
-            return inside ? ROOM : RED;
-        }
-        if (inside) {
-            return h < 2 || Texture.noise(z / 3, 0, 3, 1) < 0.4 ? INTERIOR : ROOM;
-        }
-        boolean pier = x != 11 && (z == -2 || z == 2 || z == 5 || z == 9);
-        return pier ? Texture.mix(x, y, z, 3, "stone_bricks", "stone", "andesite") : GLASS;
-    }
-
-    /**
-     * A one-storey pavilion with a decked roof: shop glass between stone piers under a stone fascia; a narrow kiosk has
-     * smoked glass, dark piers and a red band.
-     */
-    private static void pavilion(Turn turn, int x0, int z0, int x1, int z1, boolean glazed) {
-        boolean alongX = x1 - x0 > z1 - z0;
-        int length = alongX ? x1 - x0 : z1 - z0;
-        for (int x = x0; x <= x1; x++) {
-            for (int z = z0; z <= z1; z++) {
-                boolean rim = x == x0 || x == x1 || z == z0 || z == z1;
-                boolean corner = (x == x0 || x == x1) && (z == z0 || z == z1);
-                boolean longFace = alongX ? z == z0 || z == z1 : x == x0 || x == x1;
-                int along = alongX ? x - x0 : z - z0;
-                boolean pier = corner || longFace && (along % 4 == 0 || along == length);
-                turn.set(x, ROOF, z, rim ? stone(x, ROOF, z) : deck(x, z));
-                String wall = !rim ? INTERIOR : pier ? (glazed ? PIER : DARK) : (glazed ? GLASS : SMOKED);
-                turn.set(x, GROUND, z, wall);
-                turn.set(x, GROUND + 1, z, !rim ? INTERIOR : glazed ? stone(x, GROUND + 1, z) : RED);
-            }
-        }
-    }
-
-    private static void footbridges(Turn turn) {
-        turn.fill(7, ROOF, 6, 9, ROOF, 9, TIMBER);
-        turn.fill(5, ROOF, 14, 8, ROOF, 15, TIMBER);
-        turn.fill(15, ROOF, 11, 17, ROOF, 13, TIMBER);
-        // across the open lane to the next quadrant's kiosk
-        turn.fill(15, ROOF, -6, 16, ROOF, 1, TIMBER);
-        turn.set(14, ROOF, -6, TIMBER);
-    }
-
-    private static void stairs(Turn turn) {
-        // ground to the roofs, up the side of the kiosk
-        for (int step = 0; step < 3; step++) {
-            if (step > 0) {
-                turn.fill(7, GROUND, 11 + step, 7, GROUND + step - 1, 11 + step, BAND);
-            }
-            turn.set(7, GROUND + step, 11 + step, Blocks.stairs("polished_andesite_stairs", turn.face(Facing.SOUTH), false));
-        }
-        // roofs to the top of the annex
-        for (int step = 0; step < 3; step++) {
-            if (step > 0) {
-                turn.fill(9, ROOF + 1, 9 - step, 9, ROOF + step, 9 - step, BAND);
-            }
-            turn.set(9, ROOF + 1 + step, 9 - step, Blocks.stairs("polished_andesite_stairs", turn.face(Facing.NORTH), false));
-        }
-    }
-
-    /**
-     * A lit glass lobby jutting from the facade across the avenue, under a lit band, so the outer lane never runs
-     * the length of the block.
-     */
-    private static void lobby(Turn turn) {
-        for (int x = 18; x <= 21; x++) {
-            for (int z = -2; z <= 0; z++) {
-                for (int y = GROUND; y <= WALL_TOP; y++) {
-                    int h = y - GROUND;
-                    boolean inside = x > 18 && z == -1;
-                    String block;
-                    if (inside) {
-                        block = h <= 3 ? INTERIOR : ROOM;
-                    } else if ((x == 18 || x == 21) && z != -1 || h >= 5) {
-                        block = stone(x, y, z);
-                    } else {
-                        block = h == 4 ? NEON : GLASS;
-                    }
-                    turn.set(x, y, z, block);
-                }
-            }
-        }
-    }
-
-    /**
-     * A box truck backed into a loading bay: a tall cargo box behind a low cab with a dark windscreen, black
-     * wheels on a mustard skirt, and over it a dark loading canopy with lamps up to the arcade, which closes the bay
-     * as high as the lobby.
-     */
-    private static void loadingBay(Turn turn) {
-        for (int x = 9; x <= 14; x++) {
-            for (int z = 19; z <= 21; z++) {
-                boolean cab = x >= 13;
-                boolean side = z != 20;
-                turn.set(x, GROUND, z, (x == 10 || x == 13) && side ? "black_concrete"
-                        : x == 14 ? PAVING : "yellow_terracotta");
-                turn.set(x, GROUND + 1, z, "yellow_concrete");
-                String upper = x == 9 ? "yellow_terracotta" : "yellow_concrete";
-                if (cab) {
-                    upper = x == 14 || side ? SMOKED : ROOM;
-                }
-                turn.set(x, GROUND + 2, z, upper);
-                turn.set(x, GROUND + 3, z, cab ? DARK : x == 9 ? "yellow_terracotta" : "yellow_concrete");
-                turn.set(x, GROUND + 4, z, z == 19 && (x == 10 || x == 13) ? LAMP : DARK);
-            }
-        }
-    }
-
-    /**
-     * Crate stacks, a parked car, rooftop planters and plant, billboard pylons and a tree. Every piece is there to cut a
-     * view: the tests say which.
-     */
-    private static void cover(Turn turn) {
-        crates(turn, 0, 3, 1, 4);
-        crates(turn, 3, 17, 4, 18);
-        car(turn, 19, 10, false, "light_gray_concrete", SILL);
-        // on the roofs: you can walk round them but not see down the loop
-        planter(turn, 8, ROOF + 1, 15, 8, 15);
-        planter(turn, 9, ROOF + 1, 15, 9, 16);
-        planter(turn, 12, ROOF + 1, 14, 12, 15);
-        plant(turn, 16, 5, 17, 5);
-        plant(turn, 17, 2, 17, 4);
-        pylon(turn, 8, 11, 3);
-        pylon(turn, 13, 12, 2);
-        tree(turn, 6, 16);
-    }
-
-    /** A stack of goods two blocks high: barrels under plank crates. */
-    private static void crates(Turn turn, int x0, int z0, int x1, int z1) {
-        turn.fill(x0, GROUND, z0, x1, GROUND, z1, "barrel[facing=up]");
-        turn.fill(x0, GROUND + 1, z0, x1, GROUND + 1, z1, TIMBER);
-    }
-
-    /** A box of grey stone two blocks high: the bottom row stone, the top row a clipped hedge. */
-    private static void planter(Turn turn, int x0, int y, int z0, int x1, int z1) {
-        turn.fill(x0, y, z0, x1, y, z1, BAND);
-        turn.fill(x0, y + 1, z0, x1, y + 1, z1, HEDGE);
-    }
-
-    /** Air handling units on a pavilion roof. */
-    private static void plant(Turn turn, int x0, int z0, int x1, int z1) {
-        turn.fill(x0, ROOF + 1, z0, x1, ROOF + 2, z1, BAND);
-    }
-
-    /**
-     * A screen pylon, tall cover in the plaza, two blocks wide along x: its west face is a black screen crossed by a
-     * lit line from one side and a red one from the other, like the billboards on the towers, in a plain dark case.
-     */
-    private static void pylon(Turn turn, int x, int z, int depth) {
-        int top = WALL_TOP + 2;
-        for (int dz = 0; dz < depth; dz++) {
-            for (int y = GROUND; y <= top; y++) {
-                int h = y - GROUND;
-                String screen = "black_concrete";
-                if (h == 4 && dz < Math.max(1, depth - 1)) {
-                    screen = NEON;
-                } else if (h == 6 && dz > 0) {
-                    screen = RED;
-                }
-                turn.set(x, y, z + dz, h <= 1 || y == top ? DARK : screen);
-                turn.set(x + 1, y, z + dz, DARK);
-            }
-        }
-    }
-
-    /**
-     * A plane tree on a thick trunk with two boughs, its crown a lumpy mass in two greens, all of it over head height
-     * on the roofs beside it.
-     */
-    private static void tree(Turn turn, int x, int z) {
-        turn.fill(x, GROUND, z, x + 1, WALL_TOP, z + 1, "dark_oak_wood");
-        int base = WALL_TOP + 1;
-        // kept off the pylon to the north; the crown overhangs the arcade to the south instead
-        for (int cx = x - 4; cx <= x + 5; cx++) {
-            for (int cz = z - 2; cz <= z + 4; cz++) {
-                for (int y = base; y <= base + 4; y++) {
-                    // distance from the crown's centre, pushed in and out by lumps of two sizes
-                    double dx = (cx - x - 0.5) / 3.6;
-                    double dz = (cz - z - 1.0) / 2.6;
-                    double dy = (y - base - 1.5) / 2.2;
-                    double lump = Texture.noise(cx, y, cz, 3) * 0.7 + Texture.noise(cx, y, cz, 2) * 0.5 - 0.6;
-                    if (dx * dx + dy * dy + dz * dz < 0.7 + lump) {
-                        turn.set(cx, y, cz, Texture.mix(cx, y, cz, 2, LEAVES, LEAVES, HEDGE));
-                    }
-                }
-            }
-        }
-        // the boughs start at the trunk's top row, so no bough is a floor at the height of the catwalks
-        turn.set(x - 1, WALL_TOP, z, Blocks.axis("dark_oak_log", 'x'));
-        turn.set(x - 2, WALL_TOP + 1, z, "dark_oak_wood");
-        turn.set(x + 2, WALL_TOP, z + 1, Blocks.axis("dark_oak_log", 'x'));
-        turn.set(x + 3, WALL_TOP + 1, z + 1, "dark_oak_wood");
-    }
-
-    /**
-     * The covered walk along one side, one storey high and three deep: a pale soffit with two red ceiling lights per
-     * bay either side of a lantern, under a red fascia and a slab cornice, ribbed by chamfered stone beams that land
-     * on two-wide pilasters set into the facade. Over the jump pad it keeps to the wall row, which leaves the pad its
-     * head room. Each quarter draws one side, its corner included.
-     */
-    private static void arcade(Voxels v, Turn turn) {
-        for (int z = LOW; z <= HIGH; z++) {
-            shopFront(turn, z);
-        }
-        for (int z = LOW + 3; z <= HIGH; z++) {
-            int front = z >= 5 && z <= 8 ? 21 : 19;
-            int bay = Math.floorMod(z, BEAM);
-            for (int x = front; x <= 21; x++) {
-                // none beside the notch over the pad, where the light would show on the soffit's edge
-                boolean lamp = x == 20 && (bay == 2 || bay == 4) && (z < 4 || z > 9);
-                turn.set(x, SOFFIT, z, lamp ? RED : PAVING);
-                turn.set(x, SOFFIT + 1, z, x == front ? RED : BAND);
-                turn.set(x, SOFFIT + 2, z, Blocks.slab(SILL, false));
-                if (!v.isAir(turn.x(x, z), SOFFIT - 1, turn.z(x, z))) {
-                    continue;
-                }
-                if (bay < 2) {
-                    // the two rows of a beam lean on each other, which chamfers its lower edges
-                    Facing lean = bay == 0 ? Facing.SOUTH : Facing.NORTH;
-                    turn.set(x, SOFFIT - 1, z, Blocks.stairs("stone_brick_stairs", turn.face(lean), true));
-                } else if (lamp) {
-                    turn.set(x, SOFFIT - 1, z, LIGHT);
-                } else if (bay == 3 && x == 20) {
-                    turn.set(x, SOFFIT - 1, z, Blocks.hanging("lantern"));
-                }
-            }
-        }
-    }
-
-    /**
-     * The ground floor of the facade behind the arcade, in the building's first rows: a two-wide brick pilaster under
-     * every beam and between them a lit shop window, or a plain pale panel in every other bay. Its foot stays flush
-     * with the pilasters, so there is no sill to hop onto; above the glass the bay steps back into a shadow line.
-     */
-    private static void shopFront(Turn turn, int z) {
-        boolean pilaster = Math.floorMod(z, BEAM) < 2;
-        boolean shop = Math.floorMod(Math.floorDiv(z, BEAM), 2) == 0;
-        for (int y = GROUND; y <= SOFFIT + 1; y++) {
-            int h = y - GROUND;
-            if (pilaster || h > 4) {
-                turn.set(22, y, z, pilaster && h <= 4 ? PIER : PAVING);
-            } else if (h == 0) {
-                turn.set(22, y, z, BAND);
-            } else if (h == 4) {
-                turn.set(22, y, z, Voxels.AIR);
-                turn.set(23, y, z, DARK);
-            } else if (shop) {
-                turn.set(22, y, z, GLASS);
-                turn.set(23, y, z, LIGHT);
-                turn.set(24, y, z, INTERIOR);
-            } else {
-                turn.set(22, y, z, PAVING);
-            }
-        }
-    }
-
-    /**
-     * Invisible lights so the block is not pitch black at night, dim enough to leave the lit shop fronts and the tower
-     * brighter: on a grid, in the first free row of 2, 5 or 8 above the ground, which is always over somebody's head
-     * and under the next walking level.
-     */
-    private static void lights(Voxels v, Turn turn) {
-        for (int x = 2; x <= HIGH; x += 6) {
-            for (int z = 2; z <= HIGH; z += 6) {
-                for (int y = GROUND + 2; y <= GROUND + 8; y += 3) {
-                    if (v.isAir(turn.x(x, z), y, turn.z(x, z))) {
-                        turn.set(x, y, z, "light[level=11]");
-                        break;
-                    }
-                }
-            }
-        }
-    }
-
-    /** Four of every kind. Spawns are listed spot by spot, so consecutive players land in different quadrants. */
-    private static List<Marker> markers(Voxels v) {
+    /** Spots from the middle outwards and opposite quarters first, so a small party starts apart but not at the far ends. */
+    private static List<Marker> markers(List<LaserTagYard> quarters) {
         List<Marker> markers = new ArrayList<>();
-        // x, z and the yaw down the open lane, so that nobody appears facing the wall beside them. No spot sees
-        // any part of a player on another: a tag from a standing start would be free.
-        for (int[] spot : new int[][]{{20, 15, 127}, {5, 19, 180}, {14, 6, 180}, {6, 3, 180}}) {
-            double x = spot[0] + 0.5;
-            double z = spot[1] + 0.5;
-            float yaw = (float) spot[2];
-            v.quarters(-1, -1, turn -> markers.add(turn.marker("spawn", x, GROUND, z, yaw)));
+        for (int[] spot : new int[][]{{-10, -14, 0}, {8, -34, 90}, {-16, -38, 270}, {-38, -34, 270}}) {
+            for (int quarter : new int[]{0, 2, 1, 3}) {
+                markers.add(quarters.get(quarter).turn.marker("spawn", spot[0] + 0.5, GROUND, spot[1] + 0.5, spot[2]));
+            }
         }
-        // a pad faces the roof it throws the player onto, two blocks ahead and three up
-        v.quarters(-1, -1, turn -> markers.add(turn.marker("jump_pad", 20.0, GROUND, 7.0, 90.0f)));
-        v.quarters(-1, -1, turn -> markers.add(turn.marker("pickup", 1.5, CATWALK + 1.0, 3.5, 0.0f)));
+        for (LaserTagYard quarter : quarters) {
+            // on their plinths, two blocks before the edge of the roof they face
+            markers.add(quarter.turn.marker("jump_pad", 11.0, GROUND + 1, -26.0, 180.0f));
+            markers.add(quarter.turn.marker("jump_pad", -2.0, GROUND + 1, -20.0, 0.0f));
+        }
         return markers;
     }
 
-    /** Rows out from the nearest facade plane of the block, negative inside it. */
-    private static int out(int c) {
-        return c > HIGH ? c - HIGH - 1 : LOW - 1 - c;
+    private void set(int x, int y, int z, String block) {
+        turn.set(x, y, z, block);
     }
 
-    /** Foundations and the street ring round the block: pavements, a road with a centre line, crossings at corners. */
-    private static void streets(Voxels v) {
-        for (int x = -EDGE; x < EDGE; x++) {
-            for (int z = -EDGE; z < EDGE; z++) {
-                v.set(x, GROUND - 2, z, "stone");
-                v.set(x, GROUND - 1, z, street(x, z));
+    private void fill(int x0, int y0, int z0, int x1, int y1, int z1, String block) {
+        turn.fill(x0, y0, z0, x1, y1, z1, block);
+    }
+
+    private boolean isAir(int x, int y, int z) {
+        return v.isAir(turn.x(x, z), y, turn.z(x, z));
+    }
+
+    private String stairs(String id, Facing ascent, boolean upsideDown) {
+        return Blocks.stairs(id, turn.face(ascent), upsideDown);
+    }
+
+    // ---- buildings ----
+
+    private void buildings() {
+        int[] tops = theme.tops();
+        Style[] houses = theme.houses();
+        // the hall with its terrace, under two towers
+        podium(2, LOW, 27, -29);
+        tower(2, BACK, 27, LOW - 1, GROUND, DECK, theme.podium());
+        tower(2, BACK, 13, -35, ROOF, GROUND + tops[2], houses[2]);
+        tower(14, BACK, 27, -35, ROOF, GROUND + tops[3], houses[3]);
+        // two houses on the arcade of the outer street, and the one the street ends on
+        tower(LOW, BACK, 1, LOW - 1, GROUND, DECK, STONE);
+        tower(LOW, BACK, -20, -37, ROOF, GROUND + tops[0], houses[0]);
+        tower(-19, BACK, 1, -37, ROOF, GROUND + tops[1], houses[1]);
+        arcade();
+        tower(BACK, BACK, LOW - 1, -29, GROUND, GROUND + tops[4], houses[4]);
+        // the L-shaped podium, its passage and its tower
+        podium(-18, -28, -9, -19);
+        podium(-18, -18, 3, -11);
+        passage();
+        tower(-13, -23, -9, -16, ROOF, GROUND + tops[5], theme.tower());
+        stairs();
+        bridge(4, -16, 9, -13, true);
+        bridge(20, -28, 23, -19, false);
+        skewBridge();
+    }
+
+    /** A one-storey block with a walkable roof: shop windows between piers under a lit fascia. */
+    private void podium(int x0, int z0, int x1, int z1) {
+        for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+                boolean rim = x == x0 || x == x1 || z == z0 || z == z1;
+                set(x, GROUND - 1, z, Texture.mix(x, 0, z, 3, theme.floor()));
+                boolean strip = x == x0 + 1 || x == x1 - 1 || z == z0 + 1 || z == z1 - 1;
+                // lights behind the glass edge, in dashes so they do not outshine it
+                set(x, DECK, z, rim ? theme.neon() : strip && Math.floorMod(x + z, 4) < 2 ? theme.core() : roof(x, z));
+                if (!rim) {
+                    continue;
+                }
+                int along = z == z0 || z == z1 ? x - x0 : z - z0;
+                int length = z == z0 || z == z1 ? x1 - x0 : z1 - z0;
+                boolean pier = along % 5 == 0 || along == length;
+                for (int y = GROUND; y < DECK; y++) {
+                    int h = y - GROUND;
+                    set(x, y, z, pier ? theme.podium().pier() : h == 0 ? wall(theme.podium(), x, y, z)
+                            : h == 3 ? theme.podium().trim() : PANE);
+                }
             }
         }
     }
 
-    private static String street(int x, int z) {
-        int px = out(x);
-        int pz = out(z);
-        int ring = Math.max(px, pz);
-        int across = Math.min(px, pz);
-        if (ring < ROAD || ring > ROAD + 4) {
-            return ring == ROAD - 1 || ring == ROAD + 5 ? BAND : Texture.mix(x, 0, z, 3, PIER, PIER, "stone");
-        }
-        if (across >= ROAD) {
-            return asphalt(x, z);
-        }
-        if (across >= ROAD - 4 && across <= ROAD - 2) {
-            return (ring - ROAD) % 2 == 0 ? LINE : asphalt(x, z);
-        }
-        int along = px >= pz ? z : x;
-        return ring == ROAD + 2 && Math.floorMod(along, 4) < 2 ? LINE : asphalt(x, z);
+    private String roof(int x, int z) {
+        return Texture.mix(x, 0, z, 3, theme.roof());
     }
 
-    /** The buildings of the block round the yard and the far row across the ring road, then street furniture. */
-    private static void blocks(Voxels v) {
-        int in = LOW - 1;
-        int out = HIGH + 1;
-        int back = ROAD - 3;
-        // towers to the north and west, mid-rise to the south and east, so the sides can be told apart while every
-        // view out of the yard still ends on a facade
-        building(v, -31, -31, -9, in, GROUND + 30, CURTAIN);
-        building(v, -8, -31, 9, in, GROUND + 21, STONE);
-        building(v, 10, -31, 30, in, GROUND + 25, GRAPHITE);
-        building(v, -31, LOW, in, -3, GROUND + 18, PALE);
-        building(v, -31, -2, in, HIGH, GROUND + 24, RIBBON);
-        building(v, -31, out, -10, out + back, GROUND + 14, TERRA);
-        building(v, -9, out, 8, out + back, GROUND + 19, PALE);
-        building(v, 9, out, 30, out + back, GROUND + 17, OFFICE);
-        building(v, out, LOW, out + back, -1, GROUND + 15, GRAPHITE);
-        building(v, out, 0, out + back, HIGH, GROUND + 18, SAND);
-        int near = HIGH + 1 + FAR;
-        int far = LOW - 1 - FAR;
-        int[][] north = {{-44, -27, 16}, {-26, -11, 22}, {-10, 5, 13}, {6, 23, 19}, {24, 43, 15}};
-        int[][] west = {{-40, -21, 20}, {-20, -3, 14}, {-2, 15, 18}, {16, 39, 12}};
-        int[][] south = {{-44, -21, 18}, {-20, -1, 24}, {0, 19, 20}, {20, 43, 22}};
-        int[][] east = {{-40, -17, 21}, {-16, 5, 17}, {6, 23, 25}, {24, 39, 19}};
-        Style[] styles = {STONE, CURTAIN, SAND, GRAPHITE, RIBBON, OFFICE, PALE, TERRA};
-        for (int i = 0; i < north.length; i++) {
-            building(v, north[i][0], -EDGE, north[i][1], far, GROUND + north[i][2], styles[i % styles.length]);
+    private static String wall(Style style, int x, int y, int z) {
+        return Texture.mix(x, y, z, 4, style.wall());
+    }
+
+    /** Clears a doorway four high in one wall row and frames it. */
+    private void doorway(int x0, int z0, int x1, int z1) {
+        boolean alongX = z0 == z1;
+        fill(x0 - (alongX ? 1 : 0), GROUND, z0 - (alongX ? 0 : 1), x1 + (alongX ? 1 : 0), DECK - 1,
+                z1 + (alongX ? 0 : 1), theme.podium().trim());
+        turn.clear(x0, GROUND, z0, x1, DECK - 1, z1);
+    }
+
+    /** A solid block one storey high with a band of neon round it. */
+    private void lightBox(int x0, int z0, int x1, int z1, String glass) {
+        fill(x0, GROUND, z0, x1, DECK - 1, z1, FRAME);
+        fill(x0, GROUND + 1, z0, x1, GROUND + 2, z1, glass);
+        fill(x0 + 1, GROUND + 1, z0 + 1, x1 - 1, GROUND + 2, z1 - 1, theme.core());
+    }
+
+    /** The way through the podium, round the foot of its tower: four doorways, four wide inside. */
+    private void passage() {
+        turn.clear(-17, GROUND, -27, -10, DECK - 1, -12);
+        turn.clear(-9, GROUND, -15, -8, DECK - 1, -12);
+        lightBox(-13, -23, -9, -16, theme.neon());
+        // the rest of the ground floor is a shop nobody can enter, lit behind its panes
+        fill(-7, GROUND, -17, 2, DECK - 1, -12, DARK);
+        for (int x = -7; x <= 2; x++) {
+            fill(x, GROUND + 1, -17, x, GROUND + 2, -17, x % 3 == 0 ? DARK : theme.core());
+            fill(x, GROUND + 1, -12, x, GROUND + 2, -12, x % 3 == 0 ? DARK : theme.core());
         }
-        for (int i = 0; i < west.length; i++) {
-            building(v, -EDGE, west[i][0], far, west[i][1], GROUND + west[i][2], styles[(i + 2) % styles.length]);
+        doorway(-16, -28, -13, -28);
+        doorway(-18, -25, -18, -22);
+        doorway(-16, -11, -13, -11);
+        doorway(-10, -11, -8, -11);
+        for (int[] lamp : new int[][]{{-15, -26}, {-11, -26}, {-15, -20}, {-15, -14}, {-11, -14}}) {
+            fill(lamp[0], DECK, lamp[1], lamp[0] + 1, DECK, lamp[1], WHITE);
         }
-        for (int i = 0; i < south.length; i++) {
-            building(v, south[i][0], near, south[i][1], EDGE - 1, GROUND + south[i][2], styles[(i + 5) % styles.length]);
+    }
+
+    /** A wide flight out of the plaza onto the podium, and one beside the hall up to its terrace. */
+    private void stairs() {
+        // the shop must not show in the side walls of the cut
+        fill(-7, GROUND, -15, -2, DECK - 1, -13, theme.podium().trim());
+        for (int step = 0; step < 5; step++) {
+            int y = GROUND + step;
+            int z = -11 - step;
+            fill(-6, GROUND, z, -3, y, z, "smooth_stone");
+            turn.clear(-6, y + 1, z, -3, ROOF, z);
+            fill(-6, y, z, -3, y, z, stairs("stone_brick_stairs", Facing.NORTH, false));
+            int hall = -36 + step;
+            fill(28, GROUND, hall, 30, y, hall, "smooth_stone");
+            fill(28, y, hall, 30, y, hall, stairs("stone_brick_stairs", Facing.SOUTH, false));
         }
-        for (int i = 0; i < east.length; i++) {
-            building(v, near, east[i][0], EDGE - 1, east[i][1], GROUND + east[i][2], styles[(i + 3) % styles.length]);
+        lightBox(28, -31, 30, -29, theme.second());
+        bridge(28, -31, 30, -29, true);
+    }
+
+    /** A deck at roof level with lit edges along its run and no rail, so it can be shot and jumped from. */
+    private void bridge(int x0, int z0, int x1, int z1, boolean alongX) {
+        for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+                boolean rim = alongX ? z == z0 || z == z1 : x == x0 || x == x1;
+                set(x, DECK, z, rim ? theme.neon() : "smooth_stone");
+            }
         }
-        // a screen over the yard on every side, so each view from the terrace ends on a lit point
-        billboard(v, true, in, -6, 7, GROUND + 9, GROUND + 16);
-        billboard(v, false, in, 4, 15, GROUND + 10, GROUND + 17);
-        billboard(v, true, out, 10, 19, GROUND + 10, GROUND + 15);
-        billboard(v, false, out, 6, 15, GROUND + 10, GROUND + 15);
-        furniture(v);
     }
 
     /**
-     * A shell with a facade on every face and a flat roof with plant on it. Up to the first floor every face is flush,
-     * so the faces that close the yard have no ledge; above it the walls of deep buildings step back between two-wide
-     * pilasters under a flush crown, and the outer faces of shallow ones carry a slab ledge on every storey.
+     * From the terrace across the crossing to the corner of the podium, which lies five rows further south. Its pier
+     * stands where the street jogs, so nobody looks from one half of the street down the other.
      */
-    private static void building(Voxels v, int x0, int z0, int x1, int z1, int top, Style style) {
-        boolean deep = Math.min(x1 - x0, z1 - z0) >= 6;
-        for (int y = GROUND; y < top; y++) {
-            for (int x = x0; x <= x1; x++) {
-                facade(v, x, y, z0, 0, 1, x - x0, x1 - x0, top, style, deep);
-                facade(v, x, y, z1, 0, -1, x - x0, x1 - x0, top, style, deep);
-            }
-            for (int z = z0 + 1; z < z1; z++) {
-                facade(v, x0, y, z, 1, 0, z - z0, z1 - z0, top, style, deep);
-                facade(v, x1, y, z, -1, 0, z - z0, z1 - z0, top, style, deep);
-            }
+    private void skewBridge() {
+        lightBox(-5, -31, -2, -26, theme.neon());
+        for (int x = -8; x <= 1; x++) {
+            int z = -33 + Math.round((1 - x) * 5 / 9.0f);
+            bridge(x, z, x, z + 3, true);
         }
-        if (!deep) {
-            // a ledge at every sill from the second storey up; shallow buildings only stand outside the yard
-            String ledge = Blocks.slab(style.sill(), false);
-            for (int y = GROUND + 7 + style.storey(); y < top - 1; y += style.storey()) {
-                for (int x = x0 - 1; x <= x1 + 1; x++) {
-                    for (int z = z0 - 1; z <= z1 + 1; z++) {
-                        boolean rim = x < x0 || x > x1 || z < z0 || z > z1;
-                        if (rim && v.contains(x, y, z) && v.isAir(x, y, z)) {
-                            v.set(x, y, z, ledge);
-                        }
-                    }
+    }
+
+    /**
+     * A building with a facade on every side and something on its roof. The first rows over a walkable roof stay flush,
+     * so there is no sill to hop onto.
+     */
+    private void tower(int x0, int z0, int x1, int z1, int y0, int y1, Style style) {
+        for (Facing side : Facing.values()) {
+            boolean alongX = side.dx() == 0;
+            int length = alongX ? x1 - x0 : z1 - z0;
+            for (int u = 0; u <= length; u++) {
+                int x = alongX ? x0 + u : side.dx() > 0 ? x1 : x0;
+                int z = alongX ? side.dz() > 0 ? z1 : z0 : z0 + u;
+                for (int y = y0; y < y1; y++) {
+                    facade(x, y, z, side, u, length, y - y0, y1 - y0, style);
                 }
             }
         }
         for (int x = x0; x <= x1; x++) {
             for (int z = z0; z <= z1; z++) {
                 boolean rim = x == x0 || x == x1 || z == z0 || z == z1;
-                v.set(x, top, z, rim ? style.frame() : Texture.mix(x, top, z, 5, DARK, DARK, "deepslate_bricks"));
+                set(x, y1, z, rim ? style.trim() : Texture.mix(x, 0, z, 3, "gray_concrete", "gray_concrete", "gray_wool"));
                 if (rim) {
-                    v.set(x, top + 1, z, Blocks.slab(SILL, false));
+                    set(x, y1 + 1, z, Blocks.slab(style.sill(), false));
                 }
             }
         }
-        if (deep) {
-            roof(v, x0, z0, x1, z1, top);
+        if (x1 - x0 > 12 && y1 - y0 > 15) {
+            // the big ones step back once more
+            tower(x0 + 4, z0 + 2, x1 - 3, z1 - 3, y1 + 1, y1 + 6, style);
+        } else {
+            plant((x0 + x1) / 2, y1 + 1, (z0 + z1) / 2, x1 - x0 < 6 ? 2 : Math.floorMod(x0 + y1, 3));
         }
     }
 
-    /**
-     * What stands on a deep building's roof, picked per building so no two neighbours match: a plant room with air
-     * handling units, a timber water tank on legs, a radio mast, or a lit sign over planters.
-     */
-    private static void roof(Voxels v, int x0, int z0, int x1, int z1, int top) {
-        int cx = Math.clamp((x0 + x1) / 2 + Math.floorMod(x0 * 7 + z0 * 3, 7) - 3, x0 + 4, x1 - 4);
-        int cz = Math.clamp((z0 + z1) / 2 + Math.floorMod(x0 + z0, 3) - 1, z0 + 2, z1 - 2);
-        int kind = Math.floorMod(x0 * 5 + z0 * 3 + top, 4);
+    /** One cell of a facade; {@code u} runs along it to {@code length}, {@code h} up it to {@code height}. */
+    private void facade(int x, int y, int z, Facing out, int u, int length, int h, int height, Style style) {
+        int m = Math.floorMod(u - length % style.bay() / 2, style.bay());
+        int row = h % style.storey();
+        boolean edge = u == 0 || u == length;
+        boolean last = h >= height - 1;
+        boolean pier = edge || m == 0 && style.cut() != Cut.PUNCHED && style.cut() != Cut.RIBBON;
+        boolean window = !last && !pier && switch (style.cut()) {
+            case GRID, FINS -> row > 0;
+            case RIBBON -> row > 1;
+            case PUNCHED -> row > 0 && row < style.storey() - 1 && m >= 2;
+        };
+        if (pier) {
+            set(x, y, z, style.pier());
+            return;
+        }
+        boolean flush = h < 3;
+        int px = x - out.dx();
+        int pz = z - out.dz();
+        if (!window) {
+            boolean spandrel = style.cut() == Cut.FINS && !last && !flush;
+            set(spandrel ? px : x, y, spandrel ? pz : z,
+                    last || row == 0 && style.cut() != Cut.PUNCHED ? style.trim() : wall(style, x, y, z));
+            return;
+        }
+        int bay = Math.floorDiv(u - length % style.bay() / 2, style.bay());
+        boolean lit = Texture.noise(bay * 5 + length * 3, h / style.storey() * 3, out.ordinal() * 7 + height, 1) < 0.35;
+        boolean mullion = style.cut() == Cut.RIBBON && m == 0;
+        int depth = flush ? 0 : 1;
+        set(x - out.dx() * depth, y, z - out.dz() * depth, mullion ? style.pier()
+                : lit ? "white_stained_glass" : style.glass());
+        if (!flush && row == (style.cut() == Cut.RIBBON ? 2 : 1) && style.cut() != Cut.FINS) {
+            set(x, y, z, Blocks.slab(style.sill(), false));
+        }
+        int bx = x - out.dx() * (depth + 1);
+        int bz = z - out.dz() * (depth + 1);
+        if (isAir(bx, y, bz)) {
+            set(bx, y, bz, lit ? WARM : DARK);
+        }
+    }
+
+    /** What stands on a roof: air handling units, a garden or a mast. */
+    private void plant(int x, int y, int z, int kind) {
         if (kind == 0) {
-            v.fill(cx - 3, top + 1, cz - 1, cx, top + 2, cz + 1, BAND);
-            v.fill(cx - 3, top + 3, cz - 1, cx, top + 3, cz + 1, Blocks.slab(SILL, false));
-            for (int x = cx + 2; x <= Math.min(x1 - 2, cx + 6); x += 2) {
-                v.set(x, top + 1, cz, "iron_block");
-                v.set(x, top + 1, cz + 1, "iron_block");
+            for (int dx = -4; dx <= 2; dx += 3) {
+                vent(x + dx, y, z, 2);
             }
         } else if (kind == 1) {
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    if (dx != 0 && dz != 0) {
-                        v.fill(cx + dx, top + 1, cz + dz, cx + dx, top + 2, cz + dz, "iron_bars");
-                    }
-                    String stave = dx != 0 && dz != 0 ? Voxels.AIR : Blocks.axis("stripped_spruce_log", 'y');
-                    v.fill(cx + dx, top + 3, cz + dz, cx + dx, top + 6, cz + dz, dx == 0 && dz == 0 ? TIMBER : stave);
-                }
-            }
-            v.fill(cx - 1, top + 3, cz - 1, cx + 1, top + 3, cz + 1, TIMBER);
-            v.fill(cx - 1, top + 7, cz, cx + 1, top + 7, cz, Blocks.slab("spruce_slab", false));
-            v.fill(cx, top + 7, cz - 1, cx, top + 7, cz + 1, Blocks.slab("spruce_slab", false));
-            v.fill(cx + 3, top + 1, cz - 1, cx + 4, top + 2, cz, BAND);
-        } else if (kind == 2) {
-            v.fill(cx, top + 1, cz, cx + 1, top + 2, cz + 1, DARK);
-            int tip = Math.min(top + 11, v.maxY());
-            v.fill(cx, top + 3, cz, cx, tip - 1, cz, "iron_bars");
-            v.set(cx, tip, cz, "lightning_rod");
-            v.set(cx, top + 8, cz + 1, RED);
-            v.fill(cx - 4, top + 1, cz - 1, cx - 2, top + 2, cz + 1, BAND);
-            v.fill(cx - 4, top + 3, cz - 1, cx - 2, top + 3, cz + 1, Blocks.slab(SILL, false));
+            fill(x - 3, y, z - 1, x + 3, y, z + 1, "moss_block");
+            tree(x - 1, y, z, 2, 1.9);
         } else {
-            boolean alongX = x1 - x0 >= z1 - z0;
-            int from = alongX ? cx - 3 : Math.max(z0 + 1, cz - 3);
-            int plane = alongX ? z0 + 1 : x0 + 1;
-            for (int i = from; i <= from + 6; i += 3) {
-                v.set(alongX ? i : plane, top + 1, alongX ? plane : i, "iron_bars");
+            fill(x, y, z, x + 1, y + 1, z + 1, FRAME);
+            fill(x, y + 2, z, x, y + 7, z, "iron_bars");
+            set(x, y + 8, z, theme.core());
+        }
+    }
+
+    /** The covered walk of the outer street, three deep behind its columns, with lit shops along the back. */
+    private void arcade() {
+        for (int x = LOW; x <= 1; x++) {
+            int m = Math.floorMod(x - LOW, 6);
+            boolean column = m == 3;
+            for (int z = LOW; z <= -37; z++) {
+                set(x, GROUND - 1, z, z == -37 ? KERB
+                        : Texture.mix(x, 0, z, 2, "polished_tuff", "polished_tuff", "stone_bricks"));
+                set(x, DECK, z, z == -37 ? theme.neon() : m == 0 && z == -39 ? WHITE : "smooth_stone");
             }
-            billboard(v, alongX, plane, from, from + 6, top + 2, top + 5);
-            for (int i = from; i <= from + 6; i += 4) {
-                int px = alongX ? i : cx + 1;
-                int pz = alongX ? cz : i;
-                v.fill(px, top + 1, pz, px + 2, top + 1, pz + 1, BAND);
-                v.fill(px, top + 2, pz, px + 2, top + 2, pz + 1, HEDGE);
+            set(x, DECK, -38, theme.core());
+            for (int y = GROUND; y <= DECK; y++) {
+                int h = y - GROUND;
+                boolean shop = !column && h > 0 && h < 3;
+                set(x, y, LOW - 1, column ? "stone_bricks" : shop ? GLASS : h == 3 ? FRAME : "polished_deepslate");
+                set(x, y, LOW - 2, shop && Math.floorMod(Math.floorDiv(x - LOW - 3, 6), 3) != 1 ? WARM : DARK);
             }
         }
     }
 
-    /**
-     * One cell of a face; {@code inX, inZ} point into the building, {@code u} runs along the face to {@code length}.
-     * Shops and bands are flush to the first floor. Above it a deep building's wall steps a block back between the
-     * pilasters, its windows a block further behind a sill slab and now and then a whole bay glazed as a loggia
-     * behind a rail, and the storey under the roof closes in a flush crown.
-     */
-    private static void facade(Voxels v, int x, int y, int z, int inX, int inZ, int u, int length, int top,
-                               Style style, boolean deep) {
-        int h = y - GROUND;
-        int m = Math.floorMod(u - length / 2, style.bay());
-        boolean pier = u <= 1 || u >= length - 1 || m < 2;
-        String panel = Texture.mix(x, y, z, 4, style.panels());
-        if (h == 0) {
-            v.set(x, y, z, pier ? style.frame() : style.plinth());
-            return;
-        }
-        if (h <= 2) {
-            v.set(x, y, z, pier ? style.frame() : style.glass());
-            if (!pier) {
-                inside(v, x + inX, y, z + inZ, LIGHT);
-                inside(v, x + 2 * inX, y, z + 2 * inZ, INTERIOR);
-            }
-            return;
-        }
-        if (h == 4) {
-            v.set(x, y, z, style.trim());
-            return;
-        }
-        if (h < 7 || y == top - 1 || pier) {
-            v.set(x, y, z, h < 7 ? panel : style.frame());
-            return;
-        }
-        int s = (h - 7) % style.storey();
-        int floor = (h - 7) / style.storey();
-        int bay = Math.floorDiv(u - length / 2, style.bay());
-        int margin = (style.bay() - 2 - style.pane()) / 2;
-        boolean window = s > 0 && s < style.storey() - 1 && m - 2 >= margin && m - 2 < margin + style.pane();
-        int plane = inX != 0 ? x : z;
-        boolean loggia = deep && s > 0 && s < style.storey() - 1 && y < top - style.storey()
-                && Texture.noise(bay * 7 + plane * 3, floor, inX * 2 + inZ, 1) < 0.1;
-        boolean lit = Texture.noise(bay * 5 + plane * 3, floor, inX * 2 + inZ + 9, 1) < 0.3;
-        int glass = deep ? 2 : 0;
-        if (deep && !loggia) {
-            v.set(x + inX, y, z + inZ, window ? Voxels.AIR : panel);
-            if (s == 0) {
-                v.set(x, y, z, Blocks.slab(style.sill(), false));
-            }
-        } else if (loggia && s == 1) {
-            v.set(x + inX, y, z + inZ, "iron_bars");
-        }
-        if (!window && !loggia) {
-            if (!deep) {
-                v.set(x, y, z, panel);
-            }
-            return;
-        }
-        v.set(x + inX * glass, y, z + inZ * glass, style.glass());
-        inside(v, x + inX * (glass + 1), y, z + inZ * (glass + 1), lit ? LIGHT : ROOM);
-        if (lit) {
-            inside(v, x + inX * (glass + 2), y, z + inZ * (glass + 2), INTERIOR);
-        }
-    }
+    // ---- ground ----
 
-    /** Fills the room behind a window only where the shell is still open, so it never punches a hole in a face. */
-    private static void inside(Voxels v, int x, int y, int z, String block) {
-        if (v.isAir(x, y, z)) {
-            v.set(x, y, z, block);
-        }
-    }
-
-    /**
-     * A screen set into a facade plane of the yard, along x or z at {@code plane}: a dark frame round a black panel
-     * crossed by two beams, a lit one from the left and a red one from the right.
-     */
-    private static void billboard(Voxels v, boolean alongX, int plane, int from, int to, int y0, int y1) {
-        int reach = (to - from) * 2 / 3;
-        for (int i = from; i <= to; i++) {
-            for (int y = y0; y <= y1; y++) {
-                boolean frame = i == from || i == to || y == y0 || y == y1;
-                String block = frame ? DARK : "black_concrete";
-                if (y == y0 + 2 && i - from <= reach) {
-                    block = NEON;
-                } else if (y == y1 - 2 && to - i <= reach) {
-                    block = RED;
+    /** Pavement and kerb follow the buildings; what is further out is road. */
+    private static void ground(Voxels v) {
+        for (int x = BACK; x < -BACK; x++) {
+            for (int z = BACK; z < -BACK; z++) {
+                v.set(x, GROUND - 2, z, "stone");
+                if (!v.isAir(x, GROUND - 1, z)) {
+                    continue;
                 }
-                v.set(alongX ? i : plane, y, alongX ? plane : i, block);
+                boolean plaza = Math.max(Math.abs(x + 0.5), Math.abs(z + 0.5)) < PLAZA;
+                v.set(x, GROUND - 1, z, plaza ? flag(x, z)
+                        : wallWithin(v, x, z, 1) ? Texture.mix(x, 0, z, 3, "smooth_stone", "stone", "andesite")
+                        : wallWithin(v, x, z, 2) ? KERB
+                        : Texture.mix(x, 0, z, 4, "gray_concrete", "gray_concrete", "gray_concrete_powder"));
             }
         }
     }
 
-    /** Street lamps along the block's pavement, trees and parked cars along the far one. */
-    private static void furniture(Voxels v) {
-        int lamp = HIGH + ROAD;
-        int tree = HIGH + ROAD + 6;
-        for (int i = -36; i <= 36; i += 12) {
-            int at = i;
-            v.quarters(-1, -1, turn -> {
-                streetLamp(turn, at, lamp);
-                streetTree(turn, at + 6, tree);
-            });
+    private static boolean wallWithin(Voxels v, int x, int z, int reach) {
+        for (int dx = -reach; dx <= reach; dx++) {
+            for (int dz = -reach; dz <= reach; dz++) {
+                if (!v.isAir(x + dx, GROUND, z + dz)) {
+                    return true;
+                }
+            }
         }
-        v.quarters(-1, -1, turn -> {
-            car(turn, -14, HIGH + ROAD + 1, true, "yellow_concrete", "smooth_sandstone_slab");
-            car(turn, 8, HIGH + ROAD + 1, true, RED, "red_nether_brick_slab");
-            car(turn, 26, HIGH + ROAD + 5, true, "polished_blackstone", "polished_blackstone_slab");
-        });
+        return false;
     }
 
-    private static void streetLamp(Turn turn, int x, int z) {
-        turn.fill(x, GROUND, z, x, GROUND + 3, z, "iron_bars");
-        turn.set(x, GROUND + 4, z, LAMP);
-        turn.set(x, GROUND + 5, z, Blocks.slab("smooth_stone_slab", false));
+    /** Rings of pale and dark flags round the middle of the plaza. */
+    private static String flag(int x, int z) {
+        double r = Math.hypot(x + 0.5, z + 0.5);
+        if (r > 9.0 && r < 10.0 || r > 5.0 && r < 5.9) {
+            return "polished_deepslate";
+        }
+        return Texture.mix(x, 0, z, 2, r < 9.5 ? new String[]{"smooth_stone", "polished_andesite", "smooth_stone"}
+                : new String[]{"stone_bricks", "andesite"});
     }
 
-    private static void streetTree(Turn turn, int x, int z) {
-        turn.fill(x, GROUND, z, x, GROUND + 2, z, "oak_log");
-        turn.fill(x - 1, GROUND + 3, z - 1, x + 1, GROUND + 4, z + 1, LEAVES);
-        turn.set(x, GROUND + 5, z, LEAVES);
+    // ---- street furniture ----
+
+    private void street() {
+        alley();
+        for (int x = LOW + 3; x <= 1; x += 6) {
+            fill(x, GROUND, -37, x, DECK - 1, -37, FRAME);
+            set(x, DECK - 1, -38, stairs(CORBEL, Facing.SOUTH, true));
+        }
+        for (int x = -27; x < 35; x += 5) {
+            fill(x, GROUND - 1, x < 2 ? -33 : -24, x + 2, GROUND - 1, x < 2 ? -33 : -24, PAINT);
+        }
+        for (int z = -26; z <= -21; z += 2) {
+            fill(4, GROUND - 1, z, 8, GROUND - 1, z, PAINT);
+        }
+        pad(11, -26, -1);
+        pad(-2, -20, 1);
+        lamp(-11, -29, Facing.NORTH);
+        lamp(-19, -27, Facing.WEST);
+        lamp(14, -19, Facing.NORTH);
+        lamp(26, -19, Facing.NORTH);
+        adColumn(-27, -33);
+        adColumn(-11, -33);
+        vehicle(13, -24, 10, true, theme.paint());
+        vehicle(-21, -36, 6, false, "white_concrete");
+        tree(26, GROUND, -26, 8, 3.2);
+        tree(3, GROUND, -24, 8, 3.2);
+        sign(-30, GROUND + 8, -37, Facing.SOUTH, 0);
+        sign(-9, GROUND + 9, -37, Facing.SOUTH, 1);
+        sign(8, GROUND + 9, -35, Facing.SOUTH, 2);
+        sign(LOW - 1, GROUND + 6, -35, Facing.EAST, 3);
+    }
+
+    /** Dark paving with a light line down the middle: the short way from the street to the plaza. */
+    private void alley() {
+        for (int x = 4; x <= 9; x++) {
+            for (int z = -18; z <= -11; z++) {
+                boolean line = x == 6 || x == 7;
+                set(x, GROUND - 1, z, line && Math.floorMod(z, 4) != 0 ? theme.neon()
+                        : Texture.mix(x, 0, z, 2, "polished_deepslate", "deepslate_tiles"));
+                if (line) {
+                    set(x, GROUND - 2, z, theme.core());
+                }
+            }
+        }
+    }
+
+    /** A 2x2 jump pad on a plinth: the block it stands higher gets players onto the roof with room to spare. */
+    private void pad(int x, int z, int toRoof) {
+        fill(x - 2, GROUND, z - 2, x + 1, GROUND, z + 1, Blocks.slab("smooth_stone_slab", false));
+        fill(x - 1, GROUND, z - 1, x, GROUND, z, WHITE);
+        // a painted run-up on the road
+        int near = toRoof < 0 ? z + 2 : z - 3;
+        fill(x - 1, GROUND - 1, near, x, GROUND - 1, near - 2 * toRoof, theme.paint());
+    }
+
+    /** A lamp post close to the wall, whose arm reaches over the road. */
+    private void lamp(int x, int z, Facing arm) {
+        fill(x, GROUND, z, x, GROUND + 5, z, "polished_deepslate_wall");
+        set(x, GROUND + 6, z, FRAME);
+        set(x + arm.dx(), GROUND + 6, z + arm.dz(), Blocks.slab("polished_deepslate_slab", true));
+        set(x + 2 * arm.dx(), GROUND + 6, z + 2 * arm.dz(), WHITE);
+    }
+
+    /** A round pillar with lit posters, tall enough to stand behind. */
+    private void adColumn(int x, int z) {
+        for (int y = GROUND; y <= GROUND + 6; y++) {
+            boolean band = (y - GROUND) % 3 == 0;
+            fill(x - 1, y, z, x + 1, y, z, band ? FRAME : theme.neon());
+            fill(x, y, z - 1, x, y, z + 1, band ? FRAME : theme.second());
+            set(x, y, z, band ? FRAME : theme.core());
+        }
     }
 
     /**
-     * A parked car four long and two wide from its corner at (x, z): bumpers in the body colour at the ends and four
-     * wheels between them, the cabin between a bonnet and a boot above.
+     * A car three wide, its nose to the west; as a coach, which is a bus or a railway carriage, it has two rows of
+     * lit windows over its whole length.
      */
-    private static void car(Turn turn, int x, int z, boolean alongX, String body, String slab) {
-        for (int along = 0; along < 4; along++) {
-            boolean end = along == 0 || along == 3;
-            for (int side = 0; side < 2; side++) {
-                int cx = alongX ? x + along : x + side;
-                int cz = alongX ? z + side : z + along;
-                turn.set(cx, GROUND, cz, end ? body : "black_concrete");
-                turn.set(cx, GROUND + 1, cz, end ? Blocks.slab(slab, false) : SMOKED);
+    private void vehicle(int x, int z, int length, boolean coach, String body) {
+        for (int i = 0; i < length; i++) {
+            for (int j = 0; j < 3; j++) {
+                int cx = x + i;
+                int cz = z + j;
+                boolean side = j != 1;
+                boolean end = i == 0 || i == length - 1;
+                boolean wheel = i == 1 || i == length - 2;
+                set(cx, GROUND, cz, !side ? body : wheel ? DARK : i == 0 ? WHITE : end ? "red_concrete" : body);
+                if (coach) {
+                    fill(cx, GROUND + 1, cz, cx, GROUND + 2, cz, side && i % 3 == 0 && !end ? "smooth_quartz"
+                            : side || end ? GLASS : WARM);
+                } else if (!end) {
+                    set(cx, GROUND + 1, cz, "tinted_glass");
+                }
+                if (coach || !end && !wheel) {
+                    set(cx, GROUND + (coach ? 3 : 2), cz, Blocks.slab(QUARTZ_SLAB, false));
+                }
             }
         }
+    }
+
+    private void tree(int x, int y, int z, int height, double radius) {
+        fill(x, y, z, x, y + height - 1, z, "spruce_log");
+        crown(v, turn.x(x, z), y + height, turn.z(x, z), radius, theme.leaves());
+    }
+
+    /** A lumpy ball of leaves. */
+    private static void crown(Voxels v, int cx, int cy, int cz, double radius, String leaves) {
+        int reach = (int) Math.ceil(radius) + 1;
+        for (int x = cx - reach; x <= cx + reach; x++) {
+            for (int y = cy - reach + 1; y <= cy + reach; y++) {
+                for (int z = cz - reach; z <= cz + reach; z++) {
+                    double lump = Texture.noise(x, y, z, 2) * 1.6 - 0.8;
+                    if (Math.hypot(Math.hypot(x - cx, z - cz), (y - cy) * 1.3) < radius + lump && v.isAir(x, y, z)) {
+                        v.set(x, y, z, leaves + "[persistent=true]");
+                    }
+                }
+            }
+        }
+    }
+
+    /** A dark board with a neon shape, set into a facade; x or z is its middle, y its lowest row. */
+    private void sign(int x, int y, int z, Facing out, int shape) {
+        String[] rows = SIGNS[shape];
+        int width = rows[0].length();
+        for (int row = 0; row < rows.length; row++) {
+            for (int i = 0; i < width; i++) {
+                char c = rows[rows.length - 1 - row].charAt(i);
+                int sx = x + (out.dx() == 0 ? i - width / 2 : 0);
+                int sz = z + (out.dx() == 0 ? 0 : width / 2 - i);
+                set(sx, y + row, sz, c == '.' ? DARK : c == '#' ? theme.neon() : theme.second());
+                set(sx - out.dx(), y + row, sz - out.dz(), c == '.' ? DARK : theme.core());
+            }
+        }
+    }
+
+    // ---- halls ----
+
+    /**
+     * The hall under the terrace, six doorways round a pillar that keeps the two end doors out of each other's sight.
+     * What stands along the back wall tells the four apart.
+     */
+    private void hall() {
+        turn.clear(3, GROUND, LOW + 1, 26, DECK - 1, -30);
+        doorway(2, -34, 2, -30);
+        doorway(27, -39, 27, -37);
+        doorway(4, -29, 7, -29);
+        doorway(15, -29, 19, -29);
+        doorway(22, -29, 25, -29);
+        lightBox(12, -36, 14, -34, theme.second());
+        for (int x = 4; x <= 25; x += 3) {
+            fill(x, DECK, -38, x + 1, DECK, -38, WHITE);
+            fill(x, DECK, -32, x + 1, DECK, -32, WHITE);
+        }
+        for (int x : new int[]{3, 18}) {
+            switch (turn.quarters()) {
+                case 0 -> vehicle(x, -39, 6, false, x == 3 ? "cyan_concrete" : "white_concrete");
+                case 1 -> machines(x);
+                case 2 -> stall(x);
+                default -> vehicle(x, -39, 6, true, theme.paint());
+            }
+            // a parking bay, a shop front or a platform edge
+            fill(x, GROUND - 1, -36, x + 5, GROUND - 1, -36, turn.quarters() == 3 ? "yellow_concrete" : theme.paint());
+        }
+    }
+
+    /** Arcade machines along the wall and a dance floor of light. */
+    private void machines(int x) {
+        for (int i = 0; i < 6; i++) {
+            String screen = i % 2 == 0 ? theme.neon() : theme.second();
+            set(x + i, GROUND, -39, DARK);
+            set(x + i, GROUND + 1, -39, theme.core());
+            set(x + i, GROUND + 2, -39, DARK);
+            set(x + i, GROUND, -38, stairs(CORBEL, Facing.NORTH, true));
+            set(x + i, GROUND + 1, -38, screen);
+            set(x + i, GROUND + 2, -38, stairs(CORBEL, Facing.NORTH, false));
+            for (int z = -33; z <= -31; z++) {
+                set(x + i, GROUND - 2, z, theme.core());
+                set(x + i, GROUND - 1, z, (x + i + z) % 2 == 0 ? theme.neon() : theme.second());
+            }
+        }
+    }
+
+    /** A market stall: crates of goods round a counter under a striped awning. */
+    private void stall(int x) {
+        String[] goods = {"pumpkin", "melon", "hay_block", "honeycomb_block", "red_mushroom_block", "melon"};
+        for (int i = 0; i < 6; i++) {
+            set(x + i, GROUND, -37, "barrel[facing=up]");
+            set(x + i, GROUND, -39, "barrel[facing=up]");
+            set(x + i, GROUND + 1, -39, goods[i]);
+            for (int z = -39; z <= -37; z++) {
+                set(x + i, DECK - 1, z, i % 2 == 0 ? "orange_wool" : "white_wool");
+            }
+        }
+        fill(x, GROUND, -38, x, GROUND, -38, "barrel[facing=up]");
+        for (int post : new int[]{x, x + 5}) {
+            fill(post, GROUND + 1, -37, post, GROUND + 2, -37, "dark_oak_fence");
+        }
+    }
+
+    // ---- roofs ----
+
+    /** Waist-high and head-high pieces, staggered so that three blocks stay free beside each. */
+    private void roofs() {
+        planter(6, -34, 7, -32);
+        planter(16, -31, 17, -29);
+        planter(-12, -25, -11, -24);
+        planter(-1, -12, 0, -11);
+        vent(25, ROOF, -34, 1);
+        vent(-15, ROOF, -20, 1);
+        vent(-8, ROOF, -14, 1);
+        board(0, -20, 10, -20, Facing.SOUTH);
+        board(-8, -20, -6, -20, Facing.SOUTH);
+        board(-20, -19, -20, -12, Facing.EAST);
+        // a line of light up every side of the tower
+        int top = GROUND + theme.tops()[5];
+        for (int y = ROOF + 4; y < top; y++) {
+            boolean gap = (y - ROOF) % 7 == 0;
+            for (int[] line : new int[][]{{-11, -23, -11, -22}, {-11, -16, -11, -17}, {-13, -20, -12, -20},
+                    {-9, -20, -10, -20}}) {
+                set(line[0], y, line[1], gap ? FRAME : theme.neon());
+                set(line[2], y, line[3], theme.core());
+            }
+        }
+    }
+
+    private void planter(int x0, int z0, int x1, int z1) {
+        fill(x0, ROOF, z0, x1, ROOF, z1, "smooth_quartz");
+        fill(x0, ROOF + 1, z0, x1, ROOF + 1, z1, theme.leaves() + "[persistent=true]");
+        tree(x0, ROOF + 1, z1, 3, 1.9);
+    }
+
+    /**
+     * A neon board hung in front of a roof edge, {@code back} its unlit side. It hides the plaza from the terrace
+     * across the street, so nobody looks over the whole map, and leaves the roof its full width.
+     */
+    private void board(int x0, int z0, int x1, int z1, Facing back) {
+        fill(x0, DECK, z0, x1 + back.dx(), ROOF + 4, z1 + back.dz(), FRAME);
+        int length = Math.max(x1 - x0, z1 - z0);
+        for (int u = 1; u < length; u++) {
+            for (int h = 1; h <= 3; h++) {
+                int x = x1 > x0 ? x0 + u : x0;
+                int z = z1 > z0 ? z0 + u : z0;
+                boolean arrow = Math.floorMod(u + Math.abs(h - 2), 4) < 2;
+                set(x, ROOF + h, z, arrow ? theme.second() : DARK);
+                set(x + back.dx(), ROOF + h, z + back.dz(), arrow ? theme.core() : FRAME);
+            }
+        }
+    }
+
+    private void vent(int x, int y, int z, int height) {
+        fill(x, y, z, x + 1, y + height - 1, z + 1, "light_gray_concrete");
+        fill(x, y + height, z, x + 1, y + height, z + 1, "iron_trapdoor");
+    }
+
+    // ---- plaza and landmark ----
+
+    /** The globe on its pillar, two cherry trees and low walls between them, three blocks or more apart. */
+    private static void plaza(Voxels v) {
+        for (int x = -PLAZA; x < PLAZA; x++) {
+            for (int z = -PLAZA; z < PLAZA; z++) {
+                double px = x + 0.5;
+                double pz = z + 0.5;
+                double r = Math.hypot(px, pz);
+                if (r < 2.2) {
+                    v.fill(x, GROUND, z, x, GROUND + (r < 1 ? 3 : 0), z, "smooth_quartz");
+                }
+                // the low walls are arcs across the two other diagonals
+                if (r > 6.4 && r < 7.5 && px * pz > 0 && Math.abs(Math.abs(px) - Math.abs(pz)) < 5) {
+                    v.set(x, GROUND, z, "smooth_quartz");
+                    if (Math.abs(Math.abs(px) - Math.abs(pz)) < 3) {
+                        v.set(x, GROUND + 1, z, Blocks.slab(QUARTZ_SLAB, false));
+                    }
+                }
+                for (int y = GROUND + 3; y <= GROUND + 12; y++) {
+                    globe(v, x, y, z, px, y - GROUND - 6.5, pz);
+                }
+            }
+        }
+        for (int[] tree : new int[][]{{5, -5}, {-5, 5}}) {
+            int cx = tree[0];
+            int cz = tree[1];
+            for (int x = cx - 2; x < cx + 2; x++) {
+                for (int z = cz - 2; z < cz + 2; z++) {
+                    if (Math.hypot(x + 0.5 - cx, z + 0.5 - cz) < 2) {
+                        boolean inner = Math.hypot(x + 0.5 - cx, z + 0.5 - cz) < 1;
+                        v.set(x, GROUND, z, inner ? "moss_block" : "smooth_quartz");
+                    }
+                }
+            }
+            v.fill(cx, GROUND + 1, cz, cx, GROUND + 7, cz, "cherry_log");
+            crown(v, cx, GROUND + 8, cz, 3.6, "cherry_leaves");
+        }
+    }
+
+    /** A hologram of a planet: pale continents on a blue ball, in a tilted ring. */
+    private static void globe(Voxels v, int x, int y, int z, double px, double py, double pz) {
+        double d = Math.hypot(Math.hypot(px, pz), py);
+        double tilt = py * 0.94 - px * 0.34;
+        if (d < 2.9) {
+            v.set(x, y, z, WHITE);
+        } else if (d < 4.1) {
+            v.set(x, y, z, Texture.mix(x, y, z, 3, "blue_stained_glass", "light_blue_stained_glass",
+                    "blue_stained_glass", "cyan_stained_glass"));
+        } else if (d > 5.2 && d < 6.3 && Math.abs(tilt) < 0.55) {
+            v.set(x, y, z, "pearlescent_froglight");
+        }
+    }
+
+    /** A square tower that turns a quarter on its way up, with a seam of light on each corner. */
+    private static void landmark(Voxels v) {
+        v.cylinder(LANDMARK, GROUND - 1, GROUND - 1, LANDMARK, 13, "stone_bricks");
+        int height = SKY - GROUND - 10;
+        for (int h = 0; h <= height; h++) {
+            double half = 8.5 - 3.5 * h / height;
+            double angle = Math.PI / 2 * h / height;
+            for (int x = LANDMARK - 12; x <= LANDMARK + 12; x++) {
+                for (int z = LANDMARK - 12; z <= LANDMARK + 12; z++) {
+                    double a = Math.abs((x - LANDMARK) * Math.cos(angle) + (z - LANDMARK) * Math.sin(angle));
+                    double b = Math.abs((z - LANDMARK) * Math.cos(angle) - (x - LANDMARK) * Math.sin(angle));
+                    double in = half - Math.max(a, b);
+                    if (in < 0 || in > 2 && h < height) {
+                        continue;
+                    }
+                    boolean seam = half - Math.min(a, b) < 2.4;
+                    boolean lit = Texture.noise(x, h / 5 * 5, z, 3) > 0.62;
+                    v.set(x, GROUND + h, z, seam ? in < 1 ? "light_blue_stained_glass" : WHITE
+                            : h % 5 == 0 ? "light_gray_concrete" : in < 1 ? GLASS : lit ? WARM : DARK);
+                }
+            }
+        }
+        v.fill(LANDMARK, SKY - 9, LANDMARK, LANDMARK, SKY - 1, LANDMARK, "iron_bars");
+        v.set(LANDMARK, SKY, LANDMARK, "redstone_block");
     }
 }

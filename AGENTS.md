@@ -60,6 +60,7 @@ Path setup does not assign it (template is generated later). Empty field uses `s
 | `io.papermc.paperweight.userdev` `paperDevBundle("26.1.2.build.+")` | compile only | Paper API plus Mojang-mapped server internals, which only `bot/` uses. Plugin 2.0.0-beta.23; beta.24 needs Gradle 9.7.1 |
 | `com.infernalsuite.asp:api:4.2.0-SNAPSHOT` | `compileOnly` | ASP — server-provided |
 | `com.infernalsuite.asp:file-loader:4.2.0-SNAPSHOT` | `implementation` | Shaded into jar |
+| `org.xerial:sqlite-jdbc` | `testRuntimeOnly` | The server ships the driver (`libraries/org/xerial/sqlite-jdbc`, 3.49.1.0 on 26.1.2); not shaded |
 | `packetevents-spigot` 2.7.0 | `compileOnly` | Soft-depend; not shaded — install PacketEvents on server for seamless world TP |
 
 Repositories: Maven Central, PaperMC, InfernalSuite, CodeMC releases.
@@ -120,7 +121,8 @@ src/main/resources/
   config.yml
 
 resourcepack/                 # Dice models bundled into the plugin JAR
-datapack/                     # `mcparty:mcparty_sky` biome (NOT bundled; copied into the level world by hand)
+datapack/                     # `mcparty:mcparty_sky*` biomes (NOT bundled; copied into the level world by hand)
+deploy/                       # Config templates for several game nodes behind Velocity
 ```
 
 Persistent data at runtime:
@@ -266,7 +268,7 @@ Admin setup:
 
 - `SlotBoundary` — axis-aligned box; `isInside` / `clampInside`.
 - `BoundaryListener` — clamps moves/teleports outside boundary during STARTING/PLAYING/ENDING (unless `mcparty.admin.bypass`); hops keep X/Z contained while allowing their apex Y.
-- `PacketBarrierService` — sends per-player fake `BARRIER` blocks around each path point's 7×7 outer ring, only over real air, and restores actual block data before board players leave or worlds unload. It reapplies after chunk delivery and respawn; the server world is never modified.
+- `PacketBarrierService` — sends per-player fake `BARRIER` blocks around each path point's 7×7 outer ring, only over real air, and restores actual block data before board players leave to the lobby or worlds unload (the seamless change keeps old chunks on the client; entering an arena does not, so nothing is restored there). The blocks of a board are computed once, grouped by chunk and shared by every party on it. It skips bots and reapplies after chunk delivery and respawn; the server world is never modified.
 
 ### Minigames
 
@@ -285,7 +287,7 @@ public interface MinigameSession {
 - `MinigameRegistry` holds immutable game definitions; `pickRandom()` selects a real game. `DummyMinigame`
   entries only feed the reveal roulette names and are picked when no real game is registered.
 - Arena-dependent games expose `MinigameArenaSpec` (template, spawn, mandatory AABB). The runner
-  loads the arena clone while `PartyManager` owns permit-protected board↔arena transitions; sessions
+  loads the arena clone, and during the reveal the chunks in view of its spawn, while `PartyManager` owns permit-protected board↔arena transitions; sessions
   receive an optional runtime `MinigameArena` and never manage worlds themselves.
 - Each `BoardTurnController` owns a `MinigameRunner`, which creates one fresh `MinigameSession` for its party and cancels only that session.
 
@@ -327,7 +329,8 @@ Rules:
 - `scope.hold(id, ticks)` pins one player on their X/Z (respawn penalty). `scope.allowFallDamage()` opts a match
   out of `SlimeFallDamageListener`, which cancels fall damage in every slime world.
 - Entities spawned away from the players vanish once their chunk unloads, because clones are never saved: call
-  `scope.keepLoaded(location)` before spawning them (`CoinPickups`, Elytra rings and the Wardens do).
+  `scope.keepLoaded(location, spawn)` and spawn them in the callback (`CoinPickups` and the Elytra rings do). Plain
+  `scope.keepLoaded(location)` blocks the tick until the chunk is there.
 - `MatchHud.hideNameTags()` for games where a name tag would give a position away.
 - Block-modifying games run on a disposable per-party arena clone, so their changes die with the
   world and nothing is restored. Spleef's snow layers are baked once into the template with
@@ -458,7 +461,8 @@ Config keys under `slime:` — see `config.yml` and `PluginConfig`.
 
 Datapacks are registry-wide, so a biome defined in `<level-name>/datapacks/`
 resolves inside slime worlds too. `datapack/` holds `mcparty:mcparty_sky`
-(`minecraft:visual/sky_color` = `#70dbff`). Paint the template world with
+(`minecraft:visual/sky_color` = `#70dbff`) and `mcparty:mcparty_sky_orc` for board `orc`. A server
+without the biome of its board logs about 3000 lines per party. Paint the template world with
 `/fillbiome` **before** exporting the `.slime` — the biome is stored in the
 slime file, so clones inherit it for free. Do not repaint at world load;
 `World#setBiome` is per 4×4×4 cell and would cost tens of thousands of calls
@@ -488,7 +492,7 @@ Add player-facing text only through `MessageService` + default `messages.yml` to
 
 ### UI refresh and pack hosting
 
-Tab-list text refreshes periodically but re-renders only when a viewer's inputs change, and sends a list name only when it differs (each one reaches every online player); visibility updates only for players whose membership changed. Hologram visibility scans use a world index, invalidated by definition/scope changes. Local resource-pack downloads use virtual threads, and shutdown closes their executor; external hosting remains available for network deployments.
+Tab-list text refreshes periodically but re-renders only when a viewer's inputs change (the online count is an input only if a template shows `<online>`), and sends a list name only when it differs (each one reaches every online player); visibility updates only for players whose membership changed. Hologram visibility scans use a world index, invalidated by definition/scope changes. Local resource-pack downloads use virtual threads, and shutdown closes their executor; external hosting remains available for network deployments.
 
 ### Seamless world change
 

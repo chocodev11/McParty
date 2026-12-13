@@ -304,15 +304,10 @@ public final class MiniSkywarsMinigame implements Minigame, MinigameSession, Mat
             return;
         }
         eliminate(player);
-        player.teleport(new Location(world, layout.centerX(), layout.groundY() + 12, layout.centerZ(),
-                player.getLocation().getYaw(), 45.0f));
     }
 
     private void eliminate(Player victim) {
-        victim.setFireTicks(0);
-        victim.closeInventory();
-        scope.spectate(victim.getUniqueId());
-        victim.playSound(victim, Sound.ENTITY_PLAYER_DEATH, 0.8f, 0.9f);
+        scope.eliminate(victim.getUniqueId());
         remove(victim);
     }
 

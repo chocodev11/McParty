@@ -17,7 +17,7 @@ final class LaserTagLayoutTest {
         LaserTagLayout layout = LaserTagLayout.parse(map).orElseThrow();
 
         assertEquals(16, layout.spawns().size());
-        assertEquals(4, layout.jumpPads().size());
+        assertEquals(8, layout.jumpPads().size());
         assertTrue(layout.spawns().stream().allMatch(spawn -> map.arena().minX() <= spawn.x()
                 && spawn.x() <= map.arena().maxX() + 1 && map.arena().minZ() <= spawn.z()
                 && spawn.z() <= map.arena().maxZ() + 1), "spawns inside the arena");

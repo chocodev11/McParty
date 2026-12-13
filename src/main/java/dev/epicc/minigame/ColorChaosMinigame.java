@@ -4,6 +4,7 @@ import dev.epicc.config.MessageService;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -25,6 +26,7 @@ import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -73,6 +75,8 @@ public final class ColorChaosMinigame implements Minigame, MinigameSession, Matc
 
     private static final Paint[] PALETTE = Paint.values();
     private static final byte AIR = -1;
+    private static final Title.Times CALL_TIMES =
+            Title.Times.times(Duration.ZERO, Duration.ofMillis(900), Duration.ofMillis(200));
     /** Feet this far under the floor block mean the player fell through. */
     private static final double FALL_DEPTH = 1.5;
     /** A colour is only called when everybody could stand on it. */
@@ -274,6 +278,8 @@ public final class ColorChaosMinigame implements Minigame, MinigameSession, Matc
             Player player = Bukkit.getPlayer(id);
             if (player != null) {
                 player.getInventory().setItem(0, sample.clone());
+                player.showTitle(Title.title(Component.empty(),
+                        messages.get("minigame.color-chaos-call", MessageService.ph("called", calledLabel)), CALL_TIMES));
             }
         }
         showCall();
@@ -284,16 +290,6 @@ public final class ColorChaosMinigame implements Minigame, MinigameSession, Matc
     private void showCall() {
         if (phaseTicks % 2 == 0) {
             hud.bar(calledLabel, (float) phaseTicks / callTicks, called.bar);
-        }
-        // Action bars fade after about two seconds
-        if ((callTicks - phaseTicks) % 20 == 0) {
-            Component line = messages.get("minigame.color-chaos-call", MessageService.ph("called", calledLabel));
-            for (UUID id : elimination.alive()) {
-                Player player = Bukkit.getPlayer(id);
-                if (player != null) {
-                    player.sendActionBar(line);
-                }
-            }
         }
     }
 
@@ -506,7 +502,7 @@ public final class ColorChaosMinigame implements Minigame, MinigameSession, Matc
         }
         survived.put(id, round - 1);
         refreshHud();
-        scope.spectate(id);
+        scope.eliminate(id);
         scope.broadcast(
                 "minigame.color-chaos-eliminated",
                 MessageService.ph("player", player.getName()),

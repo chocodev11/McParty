@@ -5,7 +5,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -51,37 +50,19 @@ class WardenAncientCityTest {
         assertEquals(List.of(-2, -1, 0, 1, 2), mouth);
     }
 
-    /**
-     * Gaps a Warden cannot jump keep each one on its own rock: A on the gallery, C (from seven players on) in the
-     * ice vault, B at the gate. Each walks its loop of four points there and never reaches the start.
-     */
+    /** The Warden climbs out behind the start and has a clear way to it. */
     @Test
-    void eachWardenPatrolsItsOwnRock() {
-        List<Marker> wardens = map.markers("warden");
-        assertEquals(3, wardens.size());
-        String[] names = {"a", "b", "c"};
-        List<Set<Long>> districts = new ArrayList<>();
-        for (int i = 0; i < wardens.size(); i++) {
-            Set<Long> district = district(wardens.get(i));
-            List<Marker> loop = map.markers("patrol_" + names[i]);
-            assertEquals(4, loop.size(), names[i]);
-            double length = 0;
-            for (int p = 0; p < loop.size(); p++) {
-                assertTrue(district.contains(key(loop.get(p))), "Warden " + names[i] + " cannot walk to " + loop.get(p));
-                length += distance(loop.get(p), loop.get((p + 1) % loop.size()));
-            }
-            assertTrue(length >= 40, "Warden " + names[i] + " only walks " + length);
-            for (Marker spawn : map.markers("spawn")) {
-                assertFalse(district.contains(key(spawn)), "Warden " + names[i] + " walks to the start");
-            }
-            for (Set<Long> other : districts) {
-                assertTrue(Collections.disjoint(other, district), "Warden " + names[i] + " shares its rock");
-            }
-            districts.add(district);
+    void theDenLiesOpenBehindTheStart() {
+        Marker den = one("den");
+        assertTrue(reach(v, 1).contains(key(den)), "nothing leads from the den to the start");
+        for (Marker spawn : map.markers("spawn")) {
+            assertTrue(spawn.z() - den.z() >= 8, "the den is next to " + spawn);
         }
-        assertTrue(wardens.get(0).z() < wardens.get(2).z() && wardens.get(2).z() < wardens.get(1).z(),
-                "the Wardens wake out of course order");
-        assertTrue(districts.get(1).contains(key(one("finish"))), "Warden B does not guard the gate");
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                assertTrue(empty(floor(den.x()) + dx, floor(den.z()) + dz, FEET, FEET + 8), "no room for the Warden");
+            }
+        }
     }
 
     @Test
@@ -100,32 +81,11 @@ class WardenAncientCityTest {
     }
 
     @Test
-    void checkpointsAndFinishAreReachedWithoutAGapOverTwo() {
+    void theFinishIsReachedWithoutAGapOverTwo() {
         Set<Long> reach = reach(v, 2);
-        List<Marker> checkpoints = map.markers("checkpoint");
-        assertEquals(5, checkpoints.size());
-        for (int i = 0; i < checkpoints.size(); i++) {
-            assertTrue(reach.contains(key(checkpoints.get(i))), "checkpoint " + i);
-        }
         assertTrue(reach.contains(key(one("finish"))), "finish");
         for (Marker point : map.markers("route")) {
             assertTrue(reach.contains(key(point)), "the racing line leaves the course at " + point);
-        }
-    }
-
-    /** Closing only the arch must close the course, even to a runner who can jump a gap of 4. */
-    @Test
-    void nothingWalkableSkipsACheckpoint() {
-        List<Marker> checkpoints = map.markers("checkpoint");
-        for (int i = 0; i < checkpoints.size(); i++) {
-            Marker gate = checkpoints.get(i);
-            assertTrue(i == 0 || gate.z() > checkpoints.get(i - 1).z(), "checkpoints out of order");
-            Voxels walled = walled(floor(gate.x()) - 4, floor(gate.x()) + 4, floor(gate.z()));
-            Set<Long> reach = reach(walled, 4);
-            assertFalse(reach.contains(key(one("finish"))), "checkpoint " + i + " can be walked around");
-            for (Marker later : checkpoints.subList(i + 1, checkpoints.size())) {
-                assertFalse(reach.contains(key(later)), "checkpoint " + i + " can be walked around");
-            }
         }
     }
 
@@ -149,12 +109,9 @@ class WardenAncientCityTest {
         }
     }
 
-    /**
-     * Wool dampens steps, so the racing line is also the quiet one: every block underfoot along it is wool, carpet
-     * or a step, and no sensor or shrieker sits on it.
-     */
+    /** The wool runner shows the way: every block underfoot along the racing line is wool, carpet or a step. */
     @Test
-    void theRacingLineIsTheQuietLine() {
+    void woolMarksTheRacingLine() {
         List<Marker> line = map.markers("route");
         int samples = 0;
         for (int i = 1; i < line.size(); i++) {
@@ -172,7 +129,7 @@ class WardenAncientCityTest {
                         String at = v.get(x, y, z);
                         samples++;
                         assertTrue(under.endsWith("_wool") || at.endsWith("_carpet") || under.contains("_stairs["),
-                                "loud " + under + " on the racing line at " + x + " " + y + " " + z);
+                                under + " on the racing line at " + x + " " + y + " " + z);
                         break;
                     }
                 }
@@ -266,9 +223,9 @@ class WardenAncientCityTest {
         }
     }
 
-    /** No crawl space for a runner to sit in where a Warden cannot follow, and plenty of roof over the course. */
+    /** No crawl space that stops a sprint jump, and plenty of roof over the course. */
     @Test
-    void everyRoofLeavesFourBlocksForTheWarden() {
+    void everyRoofLeavesFourBlocks() {
         int roofed = 0;
         for (long cell : reach(v, 3)) {
             int x = x(cell);
@@ -396,12 +353,12 @@ class WardenAncientCityTest {
         }
     }
 
-    /** The frame is in view from the last checkpoint, and the exit beacon's beam over the rocks from the start. */
+    /** The frame is in view from the last arch, and the exit beacon's beam over the rocks from the start. */
     @Test
     void theGateAndItsBeaconShowTheWayOut() {
         Marker finish = one("finish");
         assertEquals("minecraft:reinforced_deepslate", v.get(6, floor(finish.y()), floor(finish.z())));
-        Marker last = map.markers("checkpoint").getLast();
+        Marker last = map.markers("route").stream().filter(point -> point.z() < 262).toList().getLast();
         double[] lastEye = {last.x(), last.y() + EYE, last.z()};
         boolean frame = false;
         for (int x = -8; x <= 8 && !frame; x++) {
@@ -410,7 +367,7 @@ class WardenAncientCityTest {
                         && sees(lastEye, x, y, floor(finish.z()) - 1);
             }
         }
-        assertTrue(frame, "the gate is hidden from the last checkpoint");
+        assertTrue(frame, "the gate is hidden from the last arch");
 
         List<int[]> beacons = new ArrayList<>();
         v.forEach((x, y, z, state) -> {
@@ -458,44 +415,6 @@ class WardenAncientCityTest {
         MinigameArenaSpec arena = map.arena();
         return x >= arena.minX() && x <= arena.maxX() && y >= arena.minY() && y <= arena.maxY()
                 && z >= arena.minZ() && z <= arena.maxZ();
-    }
-
-    /** Where a Warden walks from {@code start}: three blocks of head room, one block up, three down, no jumps. */
-    private Set<Long> district(Marker start) {
-        int sx = floor(start.x());
-        int sy = floor(start.y());
-        int sz = floor(start.z());
-        assertTrue(wardenFits(sx, sy, sz), "no room for the Warden at " + start);
-        Set<Long> seen = new HashSet<>(Set.of(Walk.key(sx, sy, sz)));
-        ArrayDeque<int[]> queue = new ArrayDeque<>(List.of(new int[]{sx, sy, sz}));
-        while (!queue.isEmpty()) {
-            int[] at = queue.poll();
-            for (Facing side : Facing.values()) {
-                int x = at[0] + side.dx();
-                int z = at[2] + side.dz();
-                int y = at[1];
-                int next = Integer.MIN_VALUE;
-                if (Walk.passable(v, x, y, z) && Walk.passable(v, x, y + 1, z) && Walk.passable(v, x, y + 2, z)) {
-                    for (int ny = y; ny >= y - 3 && Walk.passable(v, x, ny, z); ny--) {
-                        if (wardenFits(x, ny, z)) {
-                            next = ny;
-                            break;
-                        }
-                    }
-                } else if (Walk.passable(v, at[0], y + 3, at[2]) && wardenFits(x, y + 1, z)) {
-                    next = y + 1;
-                }
-                if (next != Integer.MIN_VALUE && seen.add(Walk.key(x, next, z))) {
-                    queue.add(new int[]{x, next, z});
-                }
-            }
-        }
-        return seen;
-    }
-
-    /** The Warden is 0.9 wide and 2.9 tall. */
-    private boolean wardenFits(int x, int y, int z) {
-        return Walk.standable(v, x, y, z) && Walk.passable(v, x, y + 2, z);
     }
 
     private boolean sees(double[] eye, int tx, int ty, int tz) {

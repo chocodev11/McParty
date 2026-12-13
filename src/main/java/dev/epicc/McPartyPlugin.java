@@ -189,11 +189,8 @@ public final class McPartyPlugin extends JavaPlugin {
             minigameRegistry.register(dummyMinigames.get(i));
         }
 
-        if (config.hotPotatoArena().isValid()) {
-            minigameRegistry.register(new HotPotatoMinigame(
-                    config.hotPotatoBombSeconds(), config.hotPotatoThrowVelocity(),
-                    config.hotPotatoArena(), config.dummyCoinRewards()
-            ));
+        if (config.hotPotato().arena().isValid()) {
+            minigameRegistry.register(new HotPotatoMinigame(config.hotPotato(), config.dummyCoinRewards()));
         } else {
             getLogger().severe("Hot Potato is disabled: minigame.hot_potato.arena requires a template, spawn, and valid boundary.");
         }
@@ -369,11 +366,8 @@ public final class McPartyPlugin extends JavaPlugin {
         }
         minigames.reconfigure(config.minigameIntroSeconds(), config.minigameEndSeconds());
         minigames.registry().unregister("hot_potato");
-        if (config.hotPotatoArena().isValid()) {
-            minigames.registry().register(new HotPotatoMinigame(
-                    config.hotPotatoBombSeconds(), config.hotPotatoThrowVelocity(),
-                    config.hotPotatoArena(), config.dummyCoinRewards()
-            ));
+        if (config.hotPotato().arena().isValid()) {
+            minigames.registry().register(new HotPotatoMinigame(config.hotPotato(), config.dummyCoinRewards()));
         } else {
             getLogger().severe("Hot Potato remains disabled: minigame.hot_potato.arena is invalid or missing.");
         }
@@ -398,12 +392,7 @@ public final class McPartyPlugin extends JavaPlugin {
         registry.unregister("elytra_race");
         ElytraCourse course = elytraCourses.get(config.elytraCourseId()).orElse(null);
         if (course != null && course.isReady()) {
-            registry.register(new ElytraMinigame(
-                    course,
-                    config.elytraTimeoutSeconds(),
-                    config.elytraCenterBonusCoins(),
-                    config.dummyCoinRewards()
-            ));
+            registry.register(new ElytraMinigame(course, config.elytra(), config.dummyCoinRewards()));
         } else {
             getLogger().warning("Elytra Race is disabled: configure a ready course named '"
                     + config.elytraCourseId() + "' in elytra-courses.yml.");

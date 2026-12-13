@@ -14,104 +14,107 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Greybox Hot Potato arena baked into the template by {@code /partyadmin hotpotato generate}: a lantern festival
- * square at night, 37 blocks across, centred on the arena spawn. The spawn is the dry stage of a round fountain
- * under a lantern pavilion; rim, water and rim around it make the juke loop. Two stalls, a cherry tree between
- * stone lanterns, barrels and lamps per quarter cut the plaza into short lanes, and a lantern tower stands in each
- * corner. Shop houses close it in: an arcade on the ground and a gallery at +4 over it, reached by two flights per
- * side and joined in front of each gate tower by a two wide bridge, so the upper level is one loop. Outside, a
- * street and a lake run round the houses, a hedge lines the far shore, and a landmark rises over the roofs on every
- * side: a pagoda, a weeping cherry, a torii and a Ferris wheel. One quarter of the square is drawn four times. The
- * blueprint is drawn around the spawn column with 0 the walking level; {@link #map} moves it onto the configured
- * spawn.
+ * Greybox Hot Potato arena baked into the template by {@code /partyadmin hotpotato generate}: a lantern festival on
+ * an island town. The field is 61 blocks across and open, with a flat medallion in the middle where everybody
+ * starts. Each quarter holds four props to juke round, a parasol mast, a tree, a showpiece and something low to hop
+ * over, always on the same cells but with a theme of its own, and never less than five blocks apart. A deck at +4
+ * runs round the field as one loop: over the arcade of the shop houses, and as a red bridge over the water gate in
+ * the middle of every side. Eight flights lead straight up to it from the field and its inner edge is open, so it can
+ * be left anywhere. Through the water gates one sees the lake with a landmark on every side: a pagoda, a weeping
+ * cherry, a torii and a Ferris wheel. The blueprint is drawn around the spawn column with 0 the walking level;
+ * {@link #map} moves it onto the configured spawn.
  */
 public final class HotPotatoPlaza {
 
     static final String ID = "hot_potato";
 
-    /** Walkable cells run from -PLAY to PLAY on both axes around the spawn column: 37 blocks. */
-    static final int PLAY = 18;
-    /** fits() wants this square, the plaza and the house fronts, and the rows FLOOR_Y to WALL_TOP_Y in the box. */
-    static final int WALL_OUTER = 20;
-    static final int FLOOR_Y = -1;
-    static final int WALL_TOP_Y = 9;
-    /** Row of the upper level's planks: players stand on it at +4. */
-    static final int DECK = 3;
-    /** Rings (Chebyshev distance from the spawn column) of the open plaza and the gallery over the arcade. */
-    static final int OPEN = 12;
-    static final int GALLERY = 16;
+    /** The open field runs from -FIELD to FIELD on both axes around the spawn column: 61 blocks. */
+    private static final int FIELD = 30;
+    /** Rings (Chebyshev distance from the spawn column) of the deck over the arcade: six blocks wide. */
+    private static final int DECK_IN = FIELD + 1;
+    private static final int DECK_OUT = FIELD + 6;
+    /** Ring of the house fronts and of the rail on the water; behind it lie the lit rooms and the lake. */
+    private static final int FRONT = DECK_OUT + 1;
+    private static final int BACK = 45;
+    private static final int QUAY = 47;
+    /** The corners of the field are cut by the deck, those of the town by the lake: |x| + |z| from here on. */
+    private static final int DECK_CUT = 56;
+    private static final int TOWN_CUT = 87;
 
-    /** Rings of the house fronts, the roof ridge and the back walls. */
-    private static final int FRONT = 19;
-    private static final int RIDGE = 21;
-    private static final int BACK = 26;
-    /** Distance from the middle of a side of the plaster firewall that parts two houses across the roof. */
-    private static final int FIREWALL = 12;
-    /** Outside the houses a street runs round to this ring; a lake lies between it and the stone shore. */
-    private static final int STREET = 29;
-    private static final int SCENERY = 40;
-    /** The blueprint reaches from -SCENERY to SCENERY on both axes and from the lake bed up to SKY. */
-    private static final int LAKE_BED = -3;
-    private static final int SKY = 34;
-    /** Squared distances from the spawn column: the fountain's stage, inner rim, water and outer rim. */
-    private static final int STAGE = 2;
-    private static final int INNER_RIM = 5;
-    private static final int POOL = 13;
-    private static final int OUTER_RIM = 20;
-    /** The pale ring path round the fountain, as a squared distance. */
-    private static final int JUKE_PATH = 42;
+    private static final int FLOOR_Y = -1;
+    private static final int LAKE_BED = -2;
+    /** Row of the deck's planks: players stand on it at +4, and one higher on the crown of a bridge. */
+    private static final int DECK = 3;
+    /** Rows the arena box must leave free over the field: eight above a player on a bridge. */
+    private static final int AIR_TOP = DECK + 10;
 
-    /** Spawn cells of one side, x and z from the spawn column: about eleven blocks out, all facing the fountain. */
-    private static final int[][] SPAWNS = {{0, -11}, {5, -10}, {10, -5}};
-    /** Every landmark stands this far out from the spawn column and this far left of the middle of its side. */
-    private static final int LANDMARK_OUT = 34;
-    private static final int LANDMARK_LEFT = 14;
-    /**
-     * Lanterns afloat on the lake along one side and round its corner. The landmarks stand on turned copies of one
-     * spot, so on every side they keep clear of x -25 to -3 here.
-     */
-    private static final int[][] RAFTS = {{4, -35}, {12, -33}, {20, -35}, {28, -33}, {34, -34}, {-28, -35}};
-    /** Lily pads near both shores of the lake along one side, clear of the landmarks too. */
-    private static final int[][] LILY_PADS = {{15, -38}, {16, -38}, {16, -37}, {18, -39}, {-32, -31}, {-31, -31}, {-31, -30}};
+    /** Half the width of the water gate in the middle of each side, and the towers and flights beside it. */
+    private static final int GATE = 8;
+    private static final int TOWER = 12;
+    private static final int MEDALLION = 9;
+    /** Inner radius of the round track. */
+    private static final double TRACK = 22.5;
 
-    private static final String RIM = "quartz_bricks";
+    /** The blueprint reaches from -EDGE to EDGE on both axes and from the lake bed up to SKY. */
+    private static final int EDGE = 73;
+    private static final int SKY = 44;
+    private static final int LANDMARK_OUT = 54;
+    /** Row of the chains that carry the paper lanterns. */
+    private static final int STRING = 13;
+
+    /** Cells of the starts and of the lanterns afloat on one side, x and z from the spawn column. */
+    private static final int[][] SPAWNS = {{1, -11}, {9, -7}, {5, -10}, {11, -3}};
+    private static final int[][] RAFTS = {
+            {-4, -42}, {5, -44}, {-11, -50}, {12, -53}, {-14, -57}, {20, -51}, {-24, -53}, {31, -50}, {37, -47}};
+
     private static final String PAVING = "mud_bricks";
-    private static final String PATH = "polished_andesite";
     private static final String STONE = "stone_bricks";
+    private static final String KERB = "polished_deepslate";
+    private static final String MOSS = "moss_block";
     private static final String PLASTER = "calcite";
     private static final String TIMBER = "dark_oak_planks";
     private static final String POST = "stripped_dark_oak_log[axis=y]";
-    private static final String RAIL = "dark_oak_fence";
+    private static final String LATTICE = "dark_oak_fence";
     private static final String PLANKS = "spruce_planks";
     private static final String RED = "mangrove_planks";
     private static final String RED_POST = "stripped_mangrove_log[axis=y]";
-    private static final String RED_RAIL = "mangrove_fence";
     private static final String TILES = "deepslate_tiles";
     private static final String TILE_STAIRS = "deepslate_tile_stairs";
-    private static final String KERB = "polished_deepslate";
-    private static final String CHERRY_LOG = "cherry_log";
-    private static final String CHERRY_LEAVES = "cherry_leaves[persistent=true]";
-    private static final String BARREL = "barrel[facing=up]";
-    private static final String GOLD = "gold_block";
+    private static final String COPPER = "oxidized_cut_copper";
+    private static final String COPPER_STAIRS = "oxidized_cut_copper_stairs";
     private static final String VERMILION = "red_concrete";
-    private static final String HEDGE = "azalea_leaves[persistent=true]";
-    /** A raft afloat on the water, just proud of its surface, for a lantern to stand on. */
-    private static final String RAFT = "bamboo_mosaic_slab[type=top,waterlogged=true]";
+    private static final String CHERRY_LEAVES = "cherry_leaves[persistent=true]";
+    private static final String AZALEA_LEAVES = "azalea_leaves[persistent=true]";
+    private static final String PINE_LEAVES = "spruce_leaves[persistent=true]";
+    private static final String GOLD = "gold_block";
+    private static final String WARM = "ochre_froglight";
     private static final String LANTERN = "lantern";
     private static final String HANGING = Blocks.hanging(LANTERN);
-    /** Floor tile under a power-up spot. */
-    private static final String PAD = "ochre_froglight";
-    /** Window lights of the house fronts, one per bay in turn. */
-    private static final String[] WINDOWS = {"ochre_froglight", "shroomlight"};
 
-    /** The plaza and the house fronts round it must sit inside the arena box; roofs and scenery may reach past it. */
+    /** A shop house on one side: its first and last column, the row of its eaves, the turn of its roof, its walls. */
+    private record House(int from, int to, int eaves, boolean gable, String wall, String cloth) {
+    }
+
+    /** The houses of the four sides, north, east, south, west, each between the towers and the corners. */
+    private static final House[][] HOUSES = {
+            {new House(-36, -27, 8, true, PLASTER, "red"), new House(-26, -16, 8, false, "mud_bricks", "orange"),
+                    new House(16, 23, 10, false, PLASTER, "light_blue"), new House(24, 36, 8, false, PLANKS, "white")},
+            {new House(-36, -24, 8, false, PLASTER, "orange"), new House(-23, -16, 10, true, "red_terracotta", "white"),
+                    new House(16, 26, 8, true, PLASTER, "red"), new House(27, 36, 9, false, "mud_bricks", "yellow")},
+            {new House(-36, -28, 10, false, "red_terracotta", "white"), new House(-27, -16, 8, false, PLASTER, "pink"),
+                    new House(16, 25, 8, true, PLANKS, "orange"), new House(26, 36, 9, false, PLASTER, "red")},
+            {new House(-36, -25, 9, false, PLASTER, "light_blue"), new House(-24, -16, 8, true, "mud_bricks", "red"),
+                    new House(16, 24, 9, false, PLASTER, "yellow"), new House(25, 36, 8, true, "red_terracotta", "white")},
+    };
+
+    /** The field, the deck and the house fronts must sit inside the arena box; roofs and scenery may reach past it. */
     public static boolean fits(MinigameArenaSpec arena) {
         int centerX = (int) Math.floor(arena.spawnX());
         int centerZ = (int) Math.floor(arena.spawnZ());
         int walkY = (int) Math.floor(arena.spawnY());
-        return centerX - WALL_OUTER >= arena.minX() && centerX + WALL_OUTER <= arena.maxX()
-                && centerZ - WALL_OUTER >= arena.minZ() && centerZ + WALL_OUTER <= arena.maxZ()
-                && walkY + FLOOR_Y >= arena.minY() && walkY + WALL_TOP_Y <= arena.maxY();
+        return centerX - FRONT >= arena.minX() && centerX + FRONT <= arena.maxX()
+                && centerZ - FRONT >= arena.minZ() && centerZ + FRONT <= arena.maxZ()
+                && walkY + FLOOR_Y >= arena.minY() && walkY + AIR_TOP <= arena.maxY();
     }
 
     /** Main thread. */
@@ -127,15 +130,7 @@ public final class HotPotatoPlaza {
         Voxels plan = blueprint();
         Voxels v = new Voxels(plan.minX() + cx, plan.minY() + cy, plan.minZ() + cz,
                 plan.maxX() + cx, plan.maxY() + cy, plan.maxZ() + cz);
-        for (int y = plan.minY(); y <= plan.maxY(); y++) {
-            for (int z = plan.minZ(); z <= plan.maxZ(); z++) {
-                for (int x = plan.minX(); x <= plan.maxX(); x++) {
-                    if (!plan.isAir(x, y, z)) {
-                        v.set(x + cx, y + cy, z + cz, plan.get(x, y, z));
-                    }
-                }
-            }
-        }
+        plan.forEach((x, y, z, state) -> v.set(x + cx, y + cy, z + cz, state));
         List<Marker> markers = new ArrayList<>();
         for (Marker m : markers(plan)) {
             markers.add(new Marker(m.kind(), m.x() + cx, m.y() + cy, m.z() + cz, m.yaw()));
@@ -144,638 +139,602 @@ public final class HotPotatoPlaza {
     }
 
     private static Voxels blueprint() {
-        Voxels v = new Voxels(-SCENERY, LAKE_BED, -SCENERY, SCENERY, SKY, SCENERY);
-        for (int x = -SCENERY; x <= SCENERY; x++) {
-            for (int z = -SCENERY; z <= SCENERY; z++) {
-                int ring = ring(x, z);
-                if (ring == STREET || ring == SCENERY) {
-                    v.fill(x, LAKE_BED, z, x, FLOOR_Y, z, STONE);
-                }
-                if (ring <= STREET) {
-                    v.set(x, FLOOR_Y, z, paving(x, z));
-                } else if (ring < SCENERY) {
-                    v.set(x, LAKE_BED, z, "mud");
-                    v.set(x, LAKE_BED + 1, z, "water");
-                } else {
-                    // the far shore: a grass bank under a low hedge
-                    v.set(x, FLOOR_Y, z, "grass_block");
-                    v.set(x, 0, z, HEDGE);
-                }
-            }
-        }
-        houses(v);
-        facadeTrim(v);
+        Voxels v = new Voxels(-EDGE, LAKE_BED, -EDGE, EDGE, SKY, EDGE);
+        land(v);
+        deck(v);
         v.quarters(0, 0, turn -> {
-            gate(turn);
+            House[] houses = HOUSES[turn.quarters()];
+            for (House house : houses) {
+                house(turn, house);
+            }
             bridge(turn);
-            flights(turn);
-            market(turn);
-            string(turn);
+            for (int side : new int[]{-1, 1}) {
+                flight(turn, side * TOWER);
+                stall(turn, side * 22, houses[side < 0 ? 1 : 2].cloth(), turn.quarters() + side + 1);
+                tower(v, turn.x(side * TOWER, -40), turn.z(side * TOWER, -40), new int[]{3, 2}, 1, COPPER, COPPER_STAIRS);
+            }
+            tower(v, turn.x(41, -41), turn.z(41, -41), new int[]{4, 3}, 1, TILES, TILE_STAIRS);
+            props(v, turn);
+            string(turn, TOWER, -DECK_OUT, 0, 1, DECK_OUT - TOWER);
+            string(turn, TOWER, -TOWER, 1, 0, DECK_OUT - TOWER);
+            string(turn, -TOWER, -TOWER, 1, 0, 2 * TOWER);
         });
-        fountain(v);
-        skyline(v);
+        islet(v, 0, -LANDMARK_OUT, 8);
+        tower(v, 0, -LANDMARK_OUT, new int[]{4, 3, 3, 2, 2}, 2, COPPER, COPPER_STAIRS);
+        islet(v, LANDMARK_OUT, 0, 7);
+        weepingCherry(v, LANDMARK_OUT, 0);
+        torii(v, 0, LANDMARK_OUT - 4);
+        wheel(v, -LANDMARK_OUT, 0);
+        lakeAndHills(v);
+        plants(v);
         texture(v);
         return v;
     }
 
-    /**
-     * Mixes blocks of one tone into the large surfaces. The choice is made in the coordinates of the north side, so
-     * the four turned copies of the square keep matching.
-     */
-    private static void texture(Voxels v) {
-        for (int y = v.minY(); y <= v.maxY(); y++) {
-            for (int z = v.minZ(); z <= v.maxZ(); z++) {
-                for (int x = v.minX(); x <= v.maxX(); x++) {
-                    if (v.isAir(x, y, z)) {
-                        continue;
-                    }
-                    int a = x;
-                    int b = z;
-                    while ((a != 0 || b != 0) && (a < b || a >= -b)) {
-                        int turned = a;
-                        a = -b;
-                        b = turned;
-                    }
-                    v.set(x, y, z, textured(v.get(x, y, z), a, y, b));
+    // ---- ground ----
+
+    private static void land(Voxels v) {
+        for (int x = -EDGE; x <= EDGE; x++) {
+            for (int z = -EDGE; z <= EDGE; z++) {
+                int ring = ring(x, z);
+                int along = along(x, z);
+                // distance in a metric between circle and square, so that the lake runs round the town evenly
+                double out = Math.pow(Math.pow(x, 4) + Math.pow(z, 4), 0.25);
+                double shore = 60 + 4 * Texture.noise(x, 0, z, 9);
+                double end = 70 + 3 * Texture.noise(x, 5, z, 7);
+                if (ring < FRONT || ring <= QUAY && along > GATE && ring + along <= TOWN_CUT) {
+                    v.set(x, FLOOR_Y, z, paving(x, z));
+                } else if (out < shore) {
+                    v.set(x, LAKE_BED, z, "mud");
+                    v.set(x, FLOOR_Y, z, "water");
+                } else if (out < end) {
+                    // hills behind the lake, highest halfway to the rim of the map
+                    double rise = Math.sin(Math.PI * (out - shore) / (end - shore));
+                    int top = (int) Math.round(rise * (2 + 8 * Texture.noise(x, 9, z, 13))) - 1;
+                    v.fill(x, LAKE_BED, z, x, top, z, MOSS);
                 }
             }
         }
     }
 
-    /** The block to put in place of {@code state}; floors that are played on get the quietest mixes. */
-    private static String textured(String state, int x, int y, int z) {
-        int bracket = state.indexOf('[');
-        String id = state.substring(state.indexOf(':') + 1, bracket < 0 ? state.length() : bracket);
-        return switch (id) {
-            case TILES -> Texture.mix(x, y, z, 2, TILES, TILES, TILES, "cracked_deepslate_tiles", "deepslate_bricks");
-            case TILE_STAIRS -> Texture.mix(x, y, z, 2, TILE_STAIRS, TILE_STAIRS, TILE_STAIRS, "deepslate_brick_stairs")
-                    + state.substring(bracket);
-            case STONE -> Texture.mix(x, y, z, 3, STONE, STONE, STONE, STONE, "cracked_stone_bricks", "andesite");
-            case KERB -> Texture.mix(x, y, z, 3, KERB, KERB, "deepslate_bricks", "cracked_deepslate_bricks");
-            case PAVING -> Texture.mix(x, y, z, 3, PAVING, PAVING, PAVING, "packed_mud");
-            case PATH -> Texture.mix(x, y, z, 2, PATH, PATH, PATH, PATH, "andesite");
-            case VERMILION -> Texture.gradient(x, y, z, 0, SKY, VERMILION, VERMILION, "red_wool");
-            case "azalea_leaves" -> Texture.mix(x, y, z, 3, HEDGE, HEDGE, "flowering_azalea_leaves[persistent=true]");
-            default -> state;
-        };
-    }
-
     /**
-     * A pale ring round the fountain and pale lanes out to the bridges over warm brick; stone under the houses and
-     * along the street outside, with a darker kerb on the lake.
+     * A round track runs past all the props, pale lanes lead from the medallion to the bridges, and the four fields
+     * between them carry the floor of their quarter: moss, raked sand, a wooden stage and straw mats.
      */
     private static String paving(int x, int z) {
-        if (ring(x, z) == STREET) {
+        int ring = ring(x, z);
+        int along = along(x, z);
+        double r = Math.sqrt(x * x + z * z);
+        if (ring > FIELD) {
+            return ring == QUAY || ring == DECK_IN ? KERB : STONE;
+        }
+        if (r < MEDALLION + 1.5) {
+            return medallion(x, z, r);
+        }
+        if (r >= TRACK && r < TRACK + 4.5) {
+            return PAVING;
+        }
+        if (along <= 3) {
+            return along == 0 ? "smooth_stone" : along < 3 ? "polished_andesite" : ring % 5 == 4 ? WARM : KERB;
+        }
+        if (r >= TRACK - 1 && r < TRACK + 5.5) {
             return KERB;
         }
-        if (ring(x, z) > OPEN) {
-            return STONE;
+        if (r > TRACK) {
+            boolean bed = Math.hypot(Math.abs(x) - 20.5, Math.abs(z) - 20.5) < 5 + 4 * Texture.noise(x, 2, z, 4);
+            return bed ? MOSS : STONE;
         }
-        if (x * x + z * z <= JUKE_PATH || Math.min(Math.abs(x), Math.abs(z)) <= 1) {
-            return PATH;
+        if (z < 0) {
+            return x > 0 ? MOSS : Math.floorMod(x, 4) == 0 || Math.floorMod(z, 6) == 0 ? "bamboo_planks" : "bamboo_mosaic";
         }
-        return PAVING;
+        if (x < 0) {
+            return PLANKS;
+        }
+        // furrows raked round the rocks and straight everywhere else
+        double rocks = Math.hypot(x - 20, z - 6);
+        boolean furrow = rocks < 6 ? (int) Math.round(rocks) % 2 == 0 : Math.floorMod(x + z, 3) == 0;
+        return furrow ? "end_stone" : "smooth_sandstone";
     }
 
-    /**
-     * The round fountain: a dry stage for the spawn, a rim, glowing water and an outer rim, all one block high, so
-     * that it can be run round or vaulted. A pavilion on four posts roofs the stage and carries the lantern mast.
-     */
-    private static void fountain(Voxels v) {
-        for (int x = -5; x <= 5; x++) {
-            for (int z = -5; z <= 5; z++) {
-                int d = x * x + z * z;
-                if (d <= STAGE) {
-                    v.set(x, FLOOR_Y, z, d == 0 ? "chiseled_quartz_block" : "smooth_quartz");
-                } else if (d <= INNER_RIM || d > POOL && d <= OUTER_RIM) {
-                    v.fill(x, FLOOR_Y, z, x, 0, z, x == 0 || z == 0 ? "chiseled_quartz_block" : RIM);
-                } else if (d <= POOL) {
-                    v.set(x, FLOOR_Y, z, "sea_lantern");
-                    v.set(x, 0, z, "water");
+    /** An inlaid flower of two times eight petals round a glowing heart, flush with the floor. */
+    private static String medallion(int x, int z, double r) {
+        if (r >= MEDALLION + 0.5) {
+            return KERB;
+        }
+        if (r < 1.5) {
+            return x == 0 && z == 0 ? GOLD : WARM;
+        }
+        double angle = 4 * Math.atan2(z, x);
+        if (r <= 2.6 + 2.2 * Math.abs(Math.sin(angle))) {
+            return "orange_terracotta";
+        }
+        return r <= 5.2 + 3.6 * Math.abs(Math.cos(angle)) ? "red_terracotta" : "smooth_sandstone";
+    }
+
+    // ---- deck ----
+
+    /** Planks over the arcade and across the corners of the field; a few glowing tiles light both levels. */
+    private static void deck(Voxels v) {
+        for (int x = -DECK_OUT; x <= DECK_OUT; x++) {
+            for (int z = -DECK_OUT; z <= DECK_OUT; z++) {
+                int ring = ring(x, z);
+                int along = along(x, z);
+                boolean corner = ring < DECK_IN;
+                if (corner && ring + along < DECK_CUT || along <= GATE) {
+                    continue;
+                }
+                boolean edge = ring == DECK_IN && ring + along < DECK_CUT + 2 || corner && ring + along == DECK_CUT;
+                v.set(x, DECK, z, edge ? RED : ring == 34 && along % 6 == 0 ? WARM : along % 6 == 3 ? TIMBER : PLANKS);
+                // posts under the edge only: the flights carry it between 10 and 14
+                if (ring == DECK_IN && (along == 9 || along == 22) || ring == FIELD && along == FIELD) {
+                    v.fill(x, 0, z, x, DECK - 1, z, POST);
                 }
             }
         }
         v.quarters(0, 0, turn -> {
-            turn.fill(0, 1, -2, 0, 4, -2, RED_POST);
-            turn.set(0, 1, -2, "chiseled_stone_bricks");
-            turn.set(1, 4, -1, HANGING);
-            turn.set(3, 4, -3, HANGING);
+            // benches and shrubs against the houses leave five blocks of the deck free
+            for (int x : new int[]{-30, -19, 20, 31}) {
+                turn.fill(x - 1, DECK + 1, -DECK_OUT, x + 1, DECK + 1, -DECK_OUT,
+                        Blocks.stairs("spruce_stairs", turn.face(Facing.NORTH), false));
+                turn.set(x, DECK + 1, -DECK_OUT, MOSS);
+                turn.set(x, DECK + 2, -DECK_OUT, "flowering_azalea");
+            }
+            // a bed of azaleas rounds off the far corner of the arcade
+            turn.fill(DECK_OUT - 1, 0, -DECK_OUT, DECK_OUT, 0, 1 - DECK_OUT, MOSS);
+            turn.fill(DECK_OUT - 1, 1, -DECK_OUT, DECK_OUT, 2, 1 - DECK_OUT, AZALEA_LEAVES);
         });
-        // hipped roof: eaves over the water, rising to the mast
-        for (int half = 3; half >= 1; half--) {
-            int y = 8 - half;
-            int level = half;
-            v.quarters(0, 0, turn -> {
-                for (int x = 1 - level; x < level; x++) {
-                    turn.set(x, y, -level, Blocks.stairs(TILE_STAIRS, turn.face(Facing.SOUTH), false));
-                }
-                turn.set(level, y, -level, TILES);
-            });
-            v.fill(1 - half, y, 1 - half, half - 1, y, half - 1, TILES);
-        }
-        v.set(0, 7, 0, GOLD);
-        v.fill(0, 8, 0, 0, 10, 0, RED_POST);
-        v.set(0, 11, 0, LANTERN);
     }
 
     /**
-     * The ring of shop houses: arcade, gallery and house front under one roof, hipped at the corners and parted by a
-     * brick firewall in each half of a side.
-     */
-    private static void houses(Voxels v) {
-        for (int x = -BACK; x <= BACK; x++) {
-            for (int z = -BACK; z <= BACK; z++) {
-                int ring = ring(x, z);
-                if (ring < GALLERY) {
-                    continue;
-                }
-                int along = Math.abs(Math.abs(z) >= Math.abs(x) ? x : z);
-                if (along > 3 || ring > RIDGE) {
-                    roof(v, x, z, ring, along);
-                }
-                if (ring <= PLAY && along > 3) {
-                    gallery(v, x, z, ring, along);
-                } else if (ring == FRONT && along > 3) {
-                    front(v, x, z, along);
-                } else if (ring == BACK) {
-                    back(v, x, z, along);
-                }
-            }
-        }
-    }
-
-    private static void roof(Voxels v, int x, int z, int ring, int along) {
-        int y = 7 + RIDGE - GALLERY - Math.abs(ring - RIDGE);
-        if (along == FIREWALL && ring > GALLERY && ring < BACK) {
-            v.set(x, y + 1, z, "deepslate_bricks");
-            v.set(x, y + 2, z, Blocks.slab("deepslate_tile_slab", false));
-        }
-        if (Math.abs(x) == Math.abs(z) || ring == RIDGE) {
-            v.set(x, y, z, TILES);
-            return;
-        }
-        Facing out = Math.abs(z) > Math.abs(x) ? (z < 0 ? Facing.NORTH : Facing.SOUTH) : (x < 0 ? Facing.WEST : Facing.EAST);
-        v.set(x, y, z, Blocks.stairs(TILE_STAIRS, ring < RIDGE ? out : out.opposite(), false));
-    }
-
-    /**
-     * Planks at deck height over the arcade and a post every four blocks. The inner edge is open to jump down from,
-     * except for a railing where a flight runs alongside, over the slot between flight and gallery.
-     */
-    private static void gallery(Voxels v, int x, int z, int ring, int along) {
-        v.set(x, DECK, z, PLANKS);
-        if (ring == GALLERY) {
-            // no post next to the gate tower, where it would shut the corner behind it
-            if (along % 4 == 0 && along > 4) {
-                v.fill(x, 0, z, x, 6, z, POST);
-            } else if (along > 8 && along < 12) {
-                v.set(x, DECK + 1, z, RAIL);
-            }
-            if (along % 4 == 2) {
-                v.set(x, 6, z, HANGING);
-            }
-        } else if (ring == GALLERY + 1 && along % 4 == 2) {
-            v.set(x, DECK - 1, z, HANGING);
-        }
-    }
-
-    /** Shop windows behind the arcade, rooms behind the gallery, a post in line with every gallery post. */
-    private static void front(Voxels v, int x, int z, int along) {
-        if (along % 4 == 0 || along == FRONT) {
-            v.fill(x, 0, z, x, 9, z, POST);
-            return;
-        }
-        String light = WINDOWS[along / 4 % WINDOWS.length];
-        boolean middle = along % 4 == 2;
-        v.fill(x, 0, z, x, 9, z, PLASTER);
-        v.set(x, 0, z, TIMBER);
-        v.set(x, 1, z, middle ? TIMBER : light);
-        v.set(x, 2, z, TIMBER);
-        v.set(x, DECK, z, TIMBER);
-        v.set(x, 5, z, middle ? TIMBER : light);
-        if (middle) {
-            v.set(x, 4, z, TIMBER);
-        }
-        v.set(x, 7, z, TIMBER);
-    }
-
-    /** The street side of the houses: stone plinth, boarded foot, a post every four blocks, a window on each floor. */
-    private static void back(Voxels v, int x, int z, int along) {
-        v.set(x, 0, z, STONE);
-        if (along % 4 == 0 || along == BACK) {
-            v.fill(x, 1, z, x, 6, z, POST);
-            return;
-        }
-        v.fill(x, 1, z, x, 6, z, PLASTER);
-        v.set(x, 1, z, TIMBER);
-        v.set(x, DECK, z, TIMBER);
-        v.set(x, 6, z, TIMBER);
-        if (along % 4 == 2) {
-            v.set(x, 2, z, WINDOWS[along / 4 % WINDOWS.length]);
-            v.set(x, 5, z, WINDOWS[(along / 4 + 1) % WINDOWS.length]);
-        }
-    }
-
-    /**
-     * Depth for the street side, one cell out from the back walls: a sloped plinth, a tiled pent roof between the
-     * floors, the roof's overhanging eaves and open shutters beside every window.
-     */
-    private static void facadeTrim(Voxels v) {
-        int out = BACK + 1;
-        for (int x = -out; x <= out; x++) {
-            for (int z = -out; z <= out; z++) {
-                if (ring(x, z) != out) {
-                    continue;
-                }
-                if (Math.abs(x) == Math.abs(z)) {
-                    v.set(x, 0, z, Blocks.slab("stone_brick_slab", false));
-                    v.set(x, DECK, z, Blocks.slab("deepslate_tile_slab", false));
-                    v.set(x, 6, z, TILES);
-                    continue;
-                }
-                Facing face = Math.abs(z) > Math.abs(x) ? (z < 0 ? Facing.NORTH : Facing.SOUTH) : (x < 0 ? Facing.WEST : Facing.EAST);
-                int along = Math.min(Math.abs(x), Math.abs(z));
-                v.set(x, 0, z, Blocks.stairs("stone_brick_stairs", face.opposite(), false));
-                v.set(x, DECK, z, Blocks.stairs(TILE_STAIRS, face.opposite(), false));
-                v.set(x, 6, z, Blocks.stairs(TILE_STAIRS, face.opposite(), false));
-                if (along % 2 == 1 && along < BACK - 1) {
-                    String shutter = "spruce_trapdoor[facing=" + face.id() + ",half=bottom,open=true]";
-                    v.set(x, 2, z, shutter);
-                    v.set(x, 5, z, shutter);
-                }
-            }
-        }
-    }
-
-    /** A red gate tower in the middle of each side, rising over the roofs to a lantern. */
-    private static void gate(Turn turn) {
-        turn.fill(-3, 0, -15, 3, 11, -21, PLASTER);
-        for (int t : new int[]{-3, 3}) {
-            turn.fill(t, 0, -15, t, 11, -15, RED_POST);
-            turn.fill(t, 0, -21, t, 11, -21, RED_POST);
-        }
-        turn.fill(-2, 0, -15, 2, 2, -15, "red_terracotta");
-        turn.fill(-1, 0, -15, 1, 1, -15, TIMBER);
-        turn.fill(-2, DECK, -15, 2, DECK, -15, TIMBER);
-        turn.fill(-2, 4, -15, 2, 6, -15, "red_terracotta");
-        turn.fill(-1, 4, -15, 1, 6, -15, "shroomlight");
-        turn.fill(-2, 7, -15, 2, 7, -15, TIMBER);
-        turn.fill(-1, 9, -15, 1, 9, -15, WINDOWS[0]);
-        // the flanks close the arcade and the gallery: framed like the house fronts, with a window on each floor
-        for (int t : new int[]{-3, 3}) {
-            for (int y : new int[]{0, DECK, 7}) {
-                turn.fill(t, y, -16, t, y, -20, TIMBER);
-            }
-            turn.fill(t, 0, -18, t, 10, -18, POST);
-            turn.set(t, 1, -17, WINDOWS[1]);
-            turn.set(t, DECK + 2, -17, WINDOWS[1]);
-        }
-        turn.fill(-3, 9, -17, -3, 9, -19, WINDOWS[0]);
-        turn.fill(3, 9, -17, 3, 9, -19, WINDOWS[0]);
-        // a timber top plate and brackets that carry the eaves
-        turn.fill(-2, 11, -15, 2, 11, -15, TIMBER);
-        turn.fill(-3, 11, -16, -3, 11, -20, TIMBER);
-        turn.fill(3, 11, -16, 3, 11, -20, TIMBER);
-        for (int t : new int[]{-3, 0, 3}) {
-            turn.set(t, 11, -14, Blocks.stairs("dark_oak_stairs", turn.face(Facing.NORTH), true));
-        }
-        for (int d : new int[]{15, 18, 21}) {
-            turn.set(-4, 11, -d, Blocks.stairs("dark_oak_stairs", turn.face(Facing.EAST), true));
-            turn.set(4, 11, -d, Blocks.stairs("dark_oak_stairs", turn.face(Facing.WEST), true));
-        }
-        for (int half = 4; half >= 0; half--) {
-            int y = 16 - half;
-            for (int t = -half; t <= half; t++) {
-                for (int d = 18 - half; d <= 18 + half; d++) {
-                    boolean side = Math.abs(t) == half;
-                    boolean end = Math.abs(d - 18) == half;
-                    if (half == 0 || side && end || !side && !end) {
-                        turn.set(t, y, -d, TILES);
-                    } else if (side) {
-                        turn.set(t, y, -d, Blocks.stairs(TILE_STAIRS, turn.face(t < 0 ? Facing.EAST : Facing.WEST), false));
-                    } else {
-                        turn.set(t, y, -d, Blocks.stairs(TILE_STAIRS, turn.face(d < 18 ? Facing.NORTH : Facing.SOUTH), false));
-                    }
-                }
-            }
-        }
-        turn.set(0, 17, -18, GOLD);
-        turn.set(0, 18, -18, LANTERN);
-    }
-
-    /**
-     * The bridge across the front of the gate tower and the landings at both ends, at deck height: two blocks to
-     * walk on behind a red railing that leaves a gap in the middle to jump down from.
+     * The red bridge over the water gate: it rises half a block and another half to its crown. The rail on the lake
+     * side goes on as invisible barriers, down to the rail of chains on the water, so that nobody ends in the lake.
      */
     private static void bridge(Turn turn) {
-        turn.fill(-7, DECK, -12, 7, DECK, -14, RED);
-        turn.fill(-7, DECK, -15, -4, DECK, -15, RED);
-        turn.fill(4, DECK, -15, 7, DECK, -15, RED);
-        // the corner between landing, gallery and the top step of the flight
-        turn.set(-8, DECK, -15, PLANKS);
-        turn.set(8, DECK, -15, PLANKS);
-        for (int t : new int[]{-7, -5, 5, 7}) {
-            turn.fill(t, 0, -12, t, DECK - 1, -12, RED_POST);
-            turn.fill(t, DECK + 1, -12, t, DECK + 2, -12, RED_RAIL);
-            turn.set(t, DECK + 3, -12, LANTERN);
+        for (int x = -GATE; x <= GATE; x++) {
+            int out = Math.abs(x);
+            int top = out <= 4 ? DECK + 1 : DECK;
+            turn.fill(x, top, -DECK_OUT, x, top, -DECK_IN, RED);
+            if (out == 5 || out == 6) {
+                turn.fill(x, DECK + 1, -DECK_OUT, x, DECK + 1, -DECK_IN, Blocks.slab("mangrove_slab", false));
+            }
+            turn.fill(x, 1, -FRONT, x, AIR_TOP, -FRONT, "barrier");
+            if (out % 4 == 0) {
+                turn.set(x, top + 1, -DECK_OUT, RED_POST);
+                turn.set(x, top + 2, -DECK_OUT, LANTERN);
+                turn.set(x, 0, -FRONT, "chiseled_stone_bricks");
+                turn.set(x, 1, -FRONT, LANTERN);
+            } else {
+                turn.set(x, top + 1, -DECK_OUT, "mangrove_fence");
+                turn.set(x, 0, -FRONT, Blocks.axis("iron_chain", turn.axis('x')));
+            }
         }
-        turn.fill(-6, DECK + 1, -12, -2, DECK + 1, -12, RED_RAIL);
-        turn.fill(2, DECK + 1, -12, 6, DECK + 1, -12, RED_RAIL);
-        turn.set(0, DECK, -14, PAD);
-        turn.set(0, DECK - 1, -13, HANGING);
-        turn.set(-5, DECK - 1, -14, HANGING);
-        turn.set(5, DECK - 1, -14, HANGING);
+        for (int z : new int[]{-DECK_OUT, -DECK_IN}) {
+            turn.set(-4, DECK, z, Blocks.stairs("mangrove_stairs", turn.face(Facing.WEST), true));
+            turn.set(4, DECK, z, Blocks.stairs("mangrove_stairs", turn.face(Facing.EAST), true));
+        }
     }
 
-    /** Two flights per side in front of the house fronts, climbing towards the landings. */
-    private static void flights(Turn turn) {
-        for (int side : new int[]{-1, 1}) {
-            String stair = Blocks.stairs("spruce_stairs", turn.face(side > 0 ? Facing.WEST : Facing.EAST), false);
-            for (int step = 0; step <= DECK; step++) {
-                int t = side * (11 - step);
-                if (step > 0) {
-                    turn.fill(t, 0, -13, t, step - 1, -14, PLANKS);
-                }
-                turn.fill(t, step, -13, t, step, -14, stair);
+    /** Five wide and straight up from the field, so that a sprint carries on over the steps. */
+    private static void flight(Turn turn, int x) {
+        for (int step = 0; step <= DECK; step++) {
+            int z = DECK - FIELD - step;
+            turn.fill(x - 2, 0, z, x + 2, step, z, STONE);
+            turn.fill(x - 2, step, z, x + 2, step, z, Blocks.stairs("stone_brick_stairs", turn.face(Facing.NORTH), false));
+            turn.fill(x - 1, step, z, x + 1, step, z, Blocks.stairs("mangrove_stairs", turn.face(Facing.NORTH), false));
+        }
+    }
+
+    /** A stall with its back to the arcade: a counter with wares under a striped roof level with the deck. */
+    private static void stall(Turn turn, int x, String cloth, int kind) {
+        String wares = List.of("melon", "jack_o_lantern[facing=" + turn.face(Facing.SOUTH).id() + "]", "hay_block",
+                "dried_kelp_block", "pumpkin", "honeycomb_block").get(kind);
+        int front = 1 - FIELD;
+        turn.fill(x - 2, 0, -FIELD, x + 2, 2, -FIELD, TIMBER);
+        turn.fill(x - 2, 0, front, x + 2, 0, front, PLANKS);
+        turn.fill(x - 1, 1, front, x + 1, 1, front, wares);
+        turn.set(x, 1, front, LANTERN);
+        for (int i = -2; i <= 2; i++) {
+            String stripe = i % 2 == 0 ? cloth : cloth.equals("white") ? "red" : "white";
+            turn.fill(x + i, DECK, -FIELD, x + i, DECK, front, stripe + "_wool");
+            if (Math.abs(i) == 2) {
+                turn.fill(x + i, 1, front, x + i, 2, front, LATTICE);
             }
         }
     }
 
+    // ---- town ----
+
     /**
-     * One quarter of the market, mirrored across its diagonal: two stalls, a cherry tree between two stone lanterns
-     * with sake barrels and straw behind it, barrels and lamps, each free on all sides so that it can be run round,
-     * and a lantern tower in the corner.
+     * A house on the north side: a front of posts and beams with its rooms set one block back, shops behind the
+     * arcade and windows behind the deck, under a roof whose ridge runs along the side or, as a gable, out of it.
      */
-    private static void market(Turn turn) {
-        stall(turn, 2, -11, 3, -9, Facing.WEST, "red", "jack_o_lantern[facing=" + turn.face(Facing.WEST).id() + "]");
-        stall(turn, 9, -3, 11, -2, Facing.SOUTH, "orange", "melon");
-        cherry(turn, 6, -6);
-        lamp(turn, 2, -7);
-        lamp(turn, 7, -2);
-        stoneLantern(turn, 4, -6);
-        stoneLantern(turn, 6, -4);
-        turn.fill(8, 0, -5, 8, 1, -5, BARREL);
-        turn.fill(5, 0, -8, 5, 1, -8, BARREL);
-        turn.fill(8, 0, -8, 8, 1, -8, BARREL);
-        turn.set(8, 2, -8, LANTERN);
-        turn.set(9, 0, -8, Blocks.axis("hay_block", turn.axis('x')));
-        turn.set(8, 0, -9, Blocks.axis("hay_block", turn.axis('z')));
-        lanternTower(turn, 13, -14);
-        // power-up spot on the lane to the bridge
-        turn.set(0, FLOOR_Y, -8, PAD);
+    private static void house(Turn turn, House h) {
+        int from = h.from();
+        int to = h.to();
+        int eaves = h.eaves();
+        turn.fill(from, 0, -FRONT - 1, to, eaves + 1, -FRONT - 1, h.wall());
+        turn.fill(from, 0, -BACK, to, eaves, -BACK, h.wall());
+        turn.fill(from, 0, -FRONT - 1, from, eaves, -BACK, h.wall());
+        turn.fill(to, 0, -FRONT - 1, to, eaves, -BACK, h.wall());
+        turn.fill(from, eaves - 1, -FRONT, to, eaves + 1, -FRONT, h.wall());
+        for (int y : new int[]{DECK, 7, eaves - 1}) {
+            turn.fill(from, y, -FRONT, to, y, -FRONT, TIMBER);
+            turn.fill(from, y, -BACK, to, y, -BACK, TIMBER);
+        }
+        int bays = Math.round((to - from) / 4.0f);
+        for (int bay = 0; bay < bays; bay++) {
+            int a = from + bay * (to - from) / bays;
+            int b = from + (bay + 1) * (to - from) / bays;
+            int kind = Math.floorMod(from + bay * 2 + eaves, 3);
+            bay(turn, a + 1, b - 1, 0, kind, h);
+            bay(turn, a + 1, b - 1, DECK + 1, (kind + bay + 1) % 3, h);
+            for (int x : new int[]{a, b}) {
+                turn.fill(x, 0, -FRONT, x, eaves, -FRONT, POST);
+                turn.fill(x, 0, -BACK, x, eaves, -BACK, POST);
+            }
+            turn.set((a + b) / 2, 5, -BACK, WARM);
+        }
+        if (h.gable()) {
+            gableRoof(turn, h);
+        } else {
+            longRoof(turn, h);
+        }
+    }
+
+    /** What fills the front between two posts on the storey from {@code row} up; none of it is a nook to hide in. */
+    private static void bay(Turn turn, int a, int b, int row, int kind, House h) {
+        turn.fill(a, row, -FRONT, b, row, -FRONT, kind == 1 ? PLANKS : TIMBER);
+        if (kind == 0) {
+            // paper window behind a lattice
+            turn.fill(a, row + 1, -FRONT, b, row + 2, -FRONT, LATTICE);
+            turn.fill(a, row + 1, -FRONT - 1, b, row + 2, -FRONT - 1, WARM);
+        } else if (kind == 1) {
+            // lit counter under a short curtain
+            turn.fill(a, row + 1, -FRONT - 1, b, row + 1, -FRONT - 1, "shroomlight");
+            turn.fill(a, row + 2, -FRONT, b, row + 2, -FRONT, h.cloth() + "_wool");
+            turn.set(a, row + 1, -FRONT, "potted_bamboo");
+        } else {
+            // sliding door below a lamp
+            int door = (a + b) / 2;
+            turn.fill(a, row, -FRONT, b, row + 2, -FRONT, h.wall());
+            turn.fill(door, row, -FRONT, door, row + 1, -FRONT, "bamboo_planks");
+            turn.set(door, row + 2, -FRONT, "shroomlight");
+        }
+    }
+
+    private static void longRoof(Turn turn, House h) {
+        int ridge = (FRONT + BACK) / 2;
+        int top = h.eaves() + ridge - FRONT + 2;
+        for (int out = FRONT - 2; out <= BACK + 2; out++) {
+            int y = top - Math.abs(out - ridge);
+            turn.fill(h.from(), y, -out, h.to(), y, -out, out == ridge ? TILES
+                    : Blocks.stairs(TILE_STAIRS, turn.face(out < ridge ? Facing.NORTH : Facing.SOUTH), false));
+            if (out > FRONT && out < BACK) {
+                turn.fill(h.from(), h.eaves(), -out, h.from(), y - 1, -out, h.wall());
+                turn.fill(h.to(), h.eaves(), -out, h.to(), y - 1, -out, h.wall());
+            }
+        }
+        turn.fill(h.from(), top + 1, -ridge, h.to(), top + 1, -ridge, Blocks.slab("deepslate_tile_slab", false));
+        for (int x = h.from() + 1; x < h.to(); x += 3) {
+            turn.set(x, h.eaves() - 1, 2 - FRONT, HANGING);
+        }
+    }
+
+    private static void gableRoof(Turn turn, House h) {
+        int from = h.from() - 1;
+        int to = h.to() + 1;
+        for (int x = from; x <= to; x++) {
+            int in = Math.min(x - from, to - x);
+            int y = h.eaves() + in;
+            turn.fill(x, y, 2 - FRONT, x, y, -BACK - 1, 2 * x == from + to ? TILES
+                    : Blocks.stairs(TILE_STAIRS, turn.face(2 * x < from + to ? Facing.EAST : Facing.WEST), false));
+            if (in > 0) {
+                turn.fill(x, h.eaves(), -FRONT, x, y - 1, -FRONT, in > 2 ? h.wall() : TIMBER);
+                turn.fill(x, h.eaves(), -BACK, x, y - 1, -BACK, h.wall());
+            }
+        }
+        turn.fill(Math.floorDiv(from + to, 2), h.eaves() + 1, -FRONT, Math.ceilDiv(from + to, 2), h.eaves() + 2, -FRONT, WARM);
     }
 
     /**
-     * A market stall, two deep and three long: shelves of barrels at the back, a counter with its wares between two
-     * posts at the front, a lantern over the wares and a striped roof. The roof is as high as the deck, so a player
-     * on it is no higher than upstairs. {@code front} is the side the counter faces.
+     * A tower of square tiers, each {@code halves[i]} blocks to every side of the middle and one storey high, the
+     * lowest two, with a skirt of roof over every tier and a lantern on the last.
      */
-    private static void stall(Turn turn, int x0, int z0, int x1, int z1, Facing front, String stripe, String wares) {
-        String shelf = "barrel[facing=" + turn.face(front).id() + "]";
-        int last = front.dx() != 0 ? z1 - z0 : x1 - x0;
-        for (int x = x0; x <= x1; x++) {
-            for (int z = z0; z <= z1; z++) {
-                boolean counter = front.dx() != 0 ? x == (front.dx() > 0 ? x1 : x0) : z == (front.dz() > 0 ? z1 : z0);
-                int across = front.dx() != 0 ? z - z0 : x - x0;
-                boolean post = across == 0 || across == last;
-                if (!counter) {
-                    turn.fill(x, 0, z, x, 1, z, shelf);
-                    turn.set(x, 2, z, stripe + "_wool");
-                } else if (post) {
-                    turn.set(x, 0, z, PLANKS);
-                    turn.fill(x, 1, z, x, 2, z, RAIL);
-                } else {
-                    turn.set(x, 0, z, PLANKS);
-                    turn.set(x, 1, z, wares);
-                    turn.set(x, 2, z, HANGING);
+    private static void tower(Voxels v, int cx, int cz, int[] halves, int overhang, String roof, String roofStairs) {
+        int y = 0;
+        for (int i = 0; i < halves.length; i++) {
+            boolean last = i == halves.length - 1;
+            int half = halves[i];
+            int next = last ? 0 : halves[i + 1];
+            int eave = half + overhang + (last ? 1 : 0);
+            int floor = y;
+            int top = y + (i == 0 ? 7 : 3);
+            v.quarters(2 * cx, 2 * cz, turn -> {
+                int z = cz - half;
+                int window = half - 2;
+                // up to the corner post that the next quarter turn draws
+                turn.fill(cx - half, floor, z, cx + half - 1, top, z, PLASTER);
+                for (int row = floor; row <= top; row += 4) {
+                    turn.fill(cx - half, row, z, cx + half - 1, row, z, RED);
+                    turn.fill(cx - half, row + 3, z, cx + half - 1, row + 3, z, TIMBER);
+                    turn.fill(cx - window, row + 1, z, cx + window, row + 2, z, LATTICE);
+                    turn.fill(cx - window, row + 1, z + 1, cx + window, row + 2, z + 1, WARM);
                 }
-                turn.set(x, 3, z, (across % 2 == 0 ? stripe : "white") + "_wool");
+                turn.fill(cx - half, floor, z, cx - half, top, z, RED_POST);
+                for (int out = eave; out > next; out--) {
+                    int row = top + 1 + eave - out;
+                    turn.fill(cx - out + 1, row, cz - out, cx + out - 1, row, cz - out,
+                            Blocks.stairs(roofStairs, turn.face(Facing.SOUTH), false));
+                    turn.fill(cx - out + 1, row, cz - out + 1, cx + out - 1, row, cz - out + 1, roof);
+                    turn.set(cx - out, row, cz - out, roof);
+                }
+            });
+            y = top + 1 + eave - next;
+        }
+        v.set(cx, y, cz, GOLD);
+        v.set(cx, y + 1, cz, LANTERN);
+    }
+
+    // ---- field ----
+
+    /**
+     * The four props of a quarter: a mast, a tree by the corner of the deck, a showpiece taller than a player to run
+     * round and something low to hop over. They cover the same cells in every quarter, so no corner of the field is
+     * better than another.
+     */
+    private static void props(Voxels v, Turn turn) {
+        mast(turn, TOWER, -TOWER, List.of("red", "light_blue", "orange", "pink").get(turn.quarters()));
+        turn.fill(19, 0, -21, 22, 0, -20, "mossy_stone_bricks");
+        turn.fill(20, 0, -22, 21, 0, -19, "mossy_stone_bricks");
+        switch (turn.quarters()) {
+            case 0 -> {
+                tree(v, turn, "cherry_log", CHERRY_LEAVES, 5.2, 2.8);
+                paperLantern(turn, 20, -6);
+                square(turn, 6, 0, -20, 0, RED);
+                square(turn, 6, 1, -20, 1, "red_carpet");
+                turn.set(6, 1, -20, LANTERN);
+            }
+            case 1 -> {
+                tree(v, turn, "spruce_log", PINE_LEAVES, 3.6, 1.3);
+                stoneLantern(turn, 20, -6);
+                square(turn, 6, 0, -20, 0, "andesite");
+                turn.fill(6, 1, -20, 7, 1, -20, "andesite");
+                turn.set(5, 1, -19, Blocks.slab("andesite_slab", false));
+            }
+            case 2 -> {
+                tree(v, turn, "oak_log", AZALEA_LEAVES, 5.0, 2.6);
+                drum(turn, 20, -6);
+                square(turn, 6, 0, -20, 0, RED);
+                square(turn, 6, 1, -20, 1, "white_carpet");
+                turn.set(6, 1, -20, "black_carpet");
+            }
+            default -> {
+                tree(v, turn, "cherry_log", CHERRY_LEAVES, 5.2, 2.8);
+                barrels(turn, 20, -6);
+                square(turn, 6, 0, -20, 0, "hay_block");
+                turn.fill(5, 0, -21, 5, 0, -20, "melon");
+                turn.set(7, 0, -19, "pumpkin");
             }
         }
     }
 
-    /**
-     * A cherry tree in a bed of moss strewn with petals. Branches and crown start four above the ground, clear of
-     * every head, and two lanterns hang from the branches. Blossom hangs from the rim of the crown, each block with
-     * another over it, so the crown has no step to climb on.
-     */
-    private static void cherry(Turn turn, int x, int z) {
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dz = -1; dz <= 1; dz++) {
-                turn.set(x + dx, FLOOR_Y, z + dz, "moss_block");
-                if (dx != 0 || dz != 0) {
-                    Facing facing = Facing.values()[Math.floorMod(dx * 3 + dz, 4)];
-                    turn.set(x + dx, 0, z + dz, "pink_petals[facing=" + turn.face(facing).id() + ",flower_amount="
-                            + (2 + Math.abs(dx + dz) % 3) + "]");
+    /** A red mast on a step under a paper parasol, high enough to run and jump below. */
+    private static void mast(Turn turn, int x, int z, String color) {
+        square(turn, x, 0, z, 0, "chiseled_stone_bricks");
+        for (int dx = -5; dx <= 5; dx++) {
+            for (int dz = -5; dz <= 5; dz++) {
+                double r = Math.sqrt(dx * dx + dz * dz);
+                if (r < 5.5) {
+                    boolean band = r >= 2.6 && r < 3.6 || r >= 4.7;
+                    turn.set(x + dx, STRING - 1 - (int) Math.round(r / 2.2), z + dz, (band ? "white" : color) + "_wool");
                 }
             }
         }
-        turn.fill(x, 0, z, x, 4, z, Blocks.axis(CHERRY_LOG, 'y'));
-        // the long branches reach away from the fountain
-        turn.fill(x - 1, 4, z, x + 2, 4, z, Blocks.axis(CHERRY_LOG, turn.axis('x')));
-        turn.fill(x, 4, z - 2, x, 4, z + 1, Blocks.axis(CHERRY_LOG, turn.axis('z')));
-        for (int dx = -3; dx <= 3; dx++) {
-            for (int dz = -3; dz <= 3; dz++) {
-                int d = dx * dx + dz * dz;
-                boolean rim = d == 9 || d == 10;
-                for (int y = 3; y <= 7; y++) {
-                    boolean crown = switch (y) {
-                        case 3 -> d == 9;
-                        case 4 -> rim || d <= 5 && dx != 0 && dz != 0;
-                        case 5 -> d <= 6 || rim;
-                        case 6 -> d <= 4;
-                        default -> d <= 1;
-                    };
-                    if (crown) {
-                        turn.set(x + dx, y, z + dz, CHERRY_LEAVES);
+        turn.fill(x, 0, z, x, STRING + 1, z, RED_POST);
+        turn.set(x, STRING + 2, z, GOLD);
+        for (int d : new int[]{-2, 2}) {
+            turn.set(x + d, STRING - 3, z, HANGING);
+            turn.set(x, STRING - 3, z + d, HANGING);
+        }
+    }
+
+    /** A level chain of {@code length} blocks with paper lanterns under it, whose drops follow a sagging line. */
+    private static void string(Turn turn, int x0, int z0, int dx, int dz, int length) {
+        String[] lights = {HANGING, WARM, HANGING, "shroomlight", HANGING, "pearlescent_froglight"};
+        for (int i = 1; i < length; i++) {
+            int x = x0 + i * dx;
+            int z = z0 + i * dz;
+            turn.set(x, STRING, z, Blocks.axis("iron_chain", turn.axis(dx != 0 ? 'x' : 'z')));
+            // none inside the parasols at the ends
+            if (i % 3 == 0 && i >= 6 && i <= length - 6) {
+                int low = STRING - 1 - Math.round(12.0f * i * (length - i) / (length * length));
+                turn.fill(x, low, z, x, STRING - 1, z, Blocks.axis("iron_chain", 'y'));
+                turn.set(x, low, z, lights[i / 3 % lights.length]);
+            }
+        }
+    }
+
+    /** A tree on a trunk two by two whose crown starts six above the floor. Flat crowns grow in separate pads. */
+    private static void tree(Voxels v, Turn turn, String log, String leaves, double spread, double depth) {
+        turn.fill(20, 0, -21, 21, 7, -20, Blocks.axis(log, 'y'));
+        turn.fill(20, 8, -21, 20, 11, -21, Blocks.axis(log, 'y'));
+        turn.fill(22, 7, -20, 23, 7, -20, Blocks.axis(log, turn.axis('x')));
+        turn.fill(18, 8, -21, 19, 8, -21, Blocks.axis(log, turn.axis('x')));
+        turn.fill(20, 9, -23, 20, 9, -22, Blocks.axis(log, turn.axis('z')));
+        for (int[] clump : new int[][]{{20, 9, -21}, {24, 8, -19}, {17, 10, -21}, {21, 11, -24}, {20, 13, -20}}) {
+            boolean middle = clump[1] == 9 && depth > 2;
+            crown(v, turn.x(clump[0], clump[2]), clump[1], turn.z(clump[0], clump[2]),
+                    middle ? spread : spread - 1.3, middle ? depth : depth - 0.2, leaves);
+        }
+    }
+
+    /** A clump of leaves with a ragged edge, put only where nothing else is. */
+    private static void crown(Voxels v, int cx, int cy, int cz, double radius, double depth, String leaves) {
+        int r = (int) Math.ceil(radius);
+        int d = (int) Math.ceil(depth);
+        for (int y = cy - d; y <= cy + d; y++) {
+            for (int z = cz - r; z <= cz + r; z++) {
+                for (int x = cx - r; x <= cx + r; x++) {
+                    double out = ((x - cx) * (x - cx) + (z - cz) * (z - cz)) / (radius * radius)
+                            + (y - cy) * (y - cy) / (depth * depth);
+                    if (out <= 0.7 + 0.5 * Texture.noise(x, y, z, 2) && v.isAir(x, y, z)) {
+                        v.set(x, y, z, leaves);
                     }
                 }
             }
         }
-        turn.set(x + 2, 3, z, HANGING);
-        turn.set(x, 3, z - 2, HANGING);
     }
 
-    /** A red lantern tower in a corner of the plaza: nothing sticks out of its shaft below the glowing lantern room. */
-    private static void lanternTower(Turn turn, int x, int z) {
-        turn.fill(x, 0, z, x + 1, 0, z + 1, "chiseled_stone_bricks");
-        turn.fill(x, 1, z, x + 1, 1, z + 1, STONE);
-        turn.fill(x, 2, z, x + 1, 5, z + 1, RED_POST);
-        turn.fill(x, 6, z, x + 1, 7, z + 1, "ochre_froglight");
-        for (int dx = -1; dx <= 2; dx++) {
-            for (int dz = -1; dz <= 2; dz++) {
-                boolean side = dx == -1 || dx == 2;
-                boolean end = dz == -1 || dz == 2;
-                if (side && end) {
-                    turn.set(x + dx, 8, z + dz, TILES);
-                    turn.set(x + dx, 7, z + dz, HANGING);
-                } else if (side) {
-                    turn.set(x + dx, 8, z + dz, Blocks.stairs(TILE_STAIRS, turn.face(dx < 0 ? Facing.EAST : Facing.WEST), false));
-                } else if (end) {
-                    turn.set(x + dx, 8, z + dz, Blocks.stairs(TILE_STAIRS, turn.face(dz < 0 ? Facing.SOUTH : Facing.NORTH), false));
-                } else {
-                    turn.set(x + dx, 8, z + dz, TILES);
-                }
-            }
-        }
-        turn.fill(x, 9, z, x + 1, 9, z + 1, TILES);
-        turn.fill(x, 10, z, x + 1, 10, z + 1, Blocks.slab("deepslate_tile_slab", false));
-    }
-
-    private static void lamp(Turn turn, int x, int z) {
-        turn.fill(x, 0, z, x, 1, z, RAIL);
-        turn.set(x, 2, z, LANTERN);
+    private static void paperLantern(Turn turn, int x, int z) {
+        square(turn, x, 0, z, 0, "polished_blackstone");
+        square(turn, x, 1, z, 3, "red_wool");
+        turn.fill(x - 1, 1, z, x + 1, 3, z, WARM);
+        turn.fill(x, 1, z - 1, x, 3, z + 1, WARM);
+        square(turn, x, 4, z, 4, Blocks.slab("polished_blackstone_slab", false));
+        turn.set(x, 4, z, GOLD);
     }
 
     private static void stoneLantern(Turn turn, int x, int z) {
-        turn.set(x, 0, z, "chiseled_stone_bricks");
-        turn.set(x, 1, z, "stone_brick_wall");
-        turn.set(x, 2, z, "shroomlight");
-        turn.set(x, 3, z, Blocks.slab("stone_brick_slab", false));
+        square(turn, x, 0, z, 0, "chiseled_stone_bricks");
+        square(turn, x, 1, z, 2, "stone_brick_wall");
+        turn.fill(x - 1, 1, z, x + 1, 2, z, "shroomlight");
+        turn.fill(x, 1, z - 1, x, 2, z + 1, "shroomlight");
+        square(turn, x, 3, z, 3, STONE);
+        turn.fill(x - 1, 3, z - 1, x + 1, 3, z - 1, Blocks.stairs("stone_brick_stairs", turn.face(Facing.SOUTH), false));
+        turn.fill(x - 1, 3, z + 1, x + 1, 3, z + 1, Blocks.stairs("stone_brick_stairs", turn.face(Facing.NORTH), false));
+        turn.set(x, 4, z, "stone_brick_wall");
     }
 
-    /** A chain of lanterns from the pavilion mast to the gate tower. */
-    private static void string(Turn turn) {
-        turn.fill(0, 9, -1, 0, 9, -14, Blocks.axis("iron_chain", turn.axis('z')));
-        for (int z = -5; z >= -11; z -= 3) {
-            turn.set(0, 8, z, Blocks.axis("iron_chain", 'y'));
-            turn.set(0, 7, z, HANGING);
+    /** The great drum on its stand, its edges cut round and its heads turned along the track. */
+    private static void drum(Turn turn, int x, int z) {
+        square(turn, x, 0, z, 0, TIMBER);
+        for (int i = -1; i <= 1; i++) {
+            String skin = i == 0 ? RED : "smooth_quartz";
+            String edge = i == 0 ? "mangrove_stairs" : "smooth_quartz_stairs";
+            turn.fill(x - 1, 2, z + i, x + 1, 2, z + i, skin);
+            turn.fill(x, 1, z + i, x, 3, z + i, skin);
+            for (int side : new int[]{-1, 1}) {
+                Facing in = turn.face(side < 0 ? Facing.EAST : Facing.WEST);
+                turn.set(x + side, 1, z + i, Blocks.stairs(edge, in, true));
+                turn.set(x + side, 3, z + i, Blocks.stairs(edge, in, false));
+            }
+        }
+        turn.fill(x, 2, z - 1, x, 2, z + 1, "black_concrete");
+    }
+
+    /** Offered sake barrels, stacked to a point. */
+    private static void barrels(Turn turn, int x, int z) {
+        String barrel = "barrel[facing=up]";
+        square(turn, x, 0, z, 1, barrel);
+        turn.fill(x - 1, 2, z, x + 1, 2, z, barrel);
+        turn.fill(x, 2, z - 1, x, 2, z + 1, barrel);
+        turn.set(x, 3, z, barrel);
+        turn.set(x, 4, z, LANTERN);
+    }
+
+    /** Three by three blocks round a column. */
+    private static void square(Turn turn, int x, int y0, int z, int y1, String block) {
+        turn.fill(x - 1, y0, z - 1, x + 1, y1, z + 1, block);
+    }
+
+    // ---- scenery ----
+
+    private static void islet(Voxels v, int cx, int cz, int radius) {
+        for (int x = cx - radius; x <= cx + radius; x++) {
+            for (int z = cz - radius; z <= cz + radius; z++) {
+                if (Math.hypot(x - cx, z - cz) <= radius * (0.7 + 0.45 * Texture.noise(x, 3, z, 4))) {
+                    v.fill(x, LAKE_BED, z, x, FLOOR_Y, z, MOSS);
+                }
+            }
         }
     }
 
-    /**
-     * What shows round the square: lamps along the street, lanterns afloat and lily pads on the lake, and a landmark
-     * on every side, the only thing that tells the four turned copies of the square apart. Each one stands left of
-     * its gate tower as seen from the fountain, so that the tower does not hide it, and rises far enough over the
-     * roofs to be seen from the plaza.
-     */
-    private static void skyline(Voxels v) {
+    /** Lanterns afloat, lily pads in patches, and woods in patches on the hills. */
+    private static void lakeAndHills(Voxels v) {
         v.quarters(0, 0, turn -> {
-            for (int t = -24; t <= 24; t += 8) {
-                lamp(turn, t, -STREET);
-            }
             for (int[] raft : RAFTS) {
-                turn.set(raft[0], LAKE_BED + 1, raft[1], RAFT);
-                turn.set(raft[0], FLOOR_Y, raft[1], LANTERN);
-            }
-            for (int[] pad : LILY_PADS) {
-                turn.set(pad[0], FLOOR_Y, pad[1], "lily_pad");
+                turn.set(raft[0], FLOOR_Y, raft[1], "bamboo_mosaic_slab[type=top,waterlogged=true]");
+                turn.set(raft[0], 0, raft[1], LANTERN);
             }
         });
-        pagoda(v, -LANDMARK_LEFT, -LANDMARK_OUT);
-        bigCherry(v, LANDMARK_OUT, -LANDMARK_LEFT);
-        torii(v, LANDMARK_LEFT, LANDMARK_OUT);
-        wheel(v, -LANDMARK_OUT, LANDMARK_LEFT);
-    }
-
-    /**
-     * A seven-tiered pagoda on a stone footing, framed at the corners, its windows towards the square, under a spire
-     * with two gold rings.
-     */
-    private static void pagoda(Voxels v, int cx, int cz) {
-        v.fill(cx - 4, LAKE_BED, cz - 4, cx + 4, 0, cz + 4, STONE);
-        int y = 1;
-        for (int tier = 0; tier < 7; tier++) {
-            int body = 3 - (tier + 1) / 3;
-            v.fill(cx - body, y, cz - body, cx + body, y + 2, cz + body, tier % 2 == 0 ? "red_terracotta" : PLASTER);
-            for (int dx : new int[]{-body, body}) {
-                for (int dz : new int[]{-body, body}) {
-                    v.fill(cx + dx, y, cz + dz, cx + dx, y + 2, cz + dz, tier % 2 == 0 ? POST : RED_POST);
-                }
-            }
-            v.fill(cx - 1, y + 1, cz + body, cx + 1, y + 1, cz + body, WINDOWS[0]);
-            int eave = body + 2;
-            for (int x = cx - eave; x <= cx + eave; x++) {
-                for (int z = cz - eave; z <= cz + eave; z++) {
-                    int dx = x - cx;
-                    int dz = z - cz;
-                    boolean edge = Math.max(Math.abs(dx), Math.abs(dz)) == eave;
-                    if (!edge) {
-                        v.set(x, y + 3, z, TILES);
-                    } else if (Math.abs(dx) == Math.abs(dz)) {
-                        v.set(x, y + 3, z, TILES);
-                        v.set(x, y + 2, z, HANGING);
-                    } else {
-                        Facing in = Math.abs(dz) > Math.abs(dx) ? (dz < 0 ? Facing.SOUTH : Facing.NORTH) : (dx < 0 ? Facing.EAST : Facing.WEST);
-                        v.set(x, y + 3, z, Blocks.stairs(TILE_STAIRS, in, false));
+        for (int x = 4 - EDGE; x <= EDGE - 4; x++) {
+            for (int z = 4 - EDGE; z <= EDGE - 4; z++) {
+                if (v.get(x, FLOOR_Y, z).endsWith("water")) {
+                    if (v.isAir(x, 0, z) && Texture.noise(x, 20, z, 5) > 0.74 && (x * 7 + z * 13) % 3 != 0) {
+                        v.set(x, 0, z, "lily_pad");
                     }
-                }
-            }
-            y += 4;
-        }
-        v.fill(cx, y, cz, cx, y + 4, cz, RED_POST);
-        v.set(cx, y + 1, cz, GOLD);
-        v.set(cx, y + 3, cz, GOLD);
-        v.set(cx, y + 5, cz, LANTERN);
-    }
-
-    /**
-     * An old weeping cherry on an island of moss: buttress roots, lanterns under the branches, a dome of blossom high
-     * over the roofs and sixteen strands of it hanging from the rim, their lengths in a fixed rhythm round the tree.
-     */
-    private static void bigCherry(Voxels v, int cx, int cz) {
-        for (int dx = -5; dx <= 5; dx++) {
-            for (int dz = -5; dz <= 5; dz++) {
-                int d = dx * dx + dz * dz;
-                if (d <= 20) {
-                    v.fill(cx + dx, LAKE_BED, cz + dz, cx + dx, FLOOR_Y - 1, cz + dz, "dirt");
-                    v.set(cx + dx, FLOOR_Y, cz + dz, "moss_block");
-                    if (d > 2 && (dx + 2 * dz) % 3 != 0) {
-                        v.set(cx + dx, 0, cz + dz, "pink_petals[facing=" + Facing.values()[Math.floorMod(dx - dz, 4)].id()
-                                + ",flower_amount=" + (1 + Math.floorMod(dx * dz, 4)) + "]");
-                    }
-                }
-            }
-        }
-        String trunk = Blocks.axis(CHERRY_LOG, 'y');
-        v.fill(cx, 0, cz, cx, 24, cz, trunk);
-        for (Facing f : Facing.values()) {
-            v.fill(cx + f.dx(), 0, cz + f.dz(), cx + f.dx(), 5 + 2 * f.ordinal(), cz + f.dz(), trunk);
-            String branch = Blocks.axis(CHERRY_LOG, f.dx() != 0 ? 'x' : 'z');
-            for (int i = 2; i <= 5; i++) {
-                v.set(cx + f.dx() * i, 19 + i / 2, cz + f.dz() * i, branch);
-            }
-            v.set(cx + f.dx() * 4, 20, cz + f.dz() * 4, HANGING);
-        }
-        // the crown stays clear of the houses, whose look the quarter turns share
-        int[] strands = {8, 6, 7, 5};
-        for (int dx = -6; dx <= 6; dx++) {
-            for (int dz = -6; dz <= 6; dz++) {
-                int d = dx * dx + dz * dz;
-                if (d > 36) {
                     continue;
                 }
-                for (int dy = 0; dy <= 8; dy++) {
-                    if (64 * d + 36 * dy * dy <= 2304) {
-                        blossom(v, cx + dx, 22 + dy, cz + dz);
-                    }
+                // one tree at most per patch of five by five, off its middle by chance
+                int treeX = (int) (5 * Texture.noise(Math.floorDiv(x, 5), 30, Math.floorDiv(z, 5), 1));
+                int treeZ = (int) (5 * Texture.noise(Math.floorDiv(x, 5), 40, Math.floorDiv(z, 5), 1));
+                int top = 9;
+                while (top > 0 && !v.get(x, top, z).endsWith(MOSS)) {
+                    top--;
                 }
-                if (d > 9) {
-                    blossom(v, cx + dx, 21, cz + dz);
+                if (ring(x, z) > QUAY && top > 0 && Math.floorMod(x, 5) == treeX && Math.floorMod(z, 5) == treeZ
+                        && Texture.noise(x, 50, z, 11) > 0.4) {
+                    boolean cherry = Texture.noise(x, 60, z, 16) > 0.5;
+                    int height = 2 + (treeX + treeZ) / 2;
+                    v.fill(x, top + 1, z, x, top + height, z, Blocks.axis(cherry ? "cherry_log" : "spruce_log", 'y'));
+                    crown(v, x, top + height + 1, z, cherry ? 3 : 2.4, cherry ? 2 : 3.4, cherry ? CHERRY_LEAVES : PINE_LEAVES);
                 }
-                int step = (int) Math.round(Math.atan2(dz, dx) / (2 * Math.PI) * 32);
-                if (d > 25 && step % 2 == 0) {
-                    for (int y = 21 - strands[Math.floorMod(step / 2, strands.length)]; y <= 20; y++) {
-                        blossom(v, cx + dx, y, cz + dz);
+            }
+        }
+    }
+
+    /** Patches of petals, grass and ferns on all moss; on the field petals under the cherries and thin grass elsewhere. */
+    private static void plants(Voxels v) {
+        for (int x = -EDGE; x <= EDGE; x++) {
+            for (int z = -EDGE; z <= EDGE; z++) {
+                boolean field = ring(x, z) <= DECK_OUT;
+                boolean petals = field ? z < 0 : Texture.noise(x, 90, z, 9) > 0.5;
+                if (Texture.noise(x, 80, z, 3) < (field && !petals ? 0.7 : 0.5)) {
+                    continue;
+                }
+                String plant = petals ? "pink_petals[facing=" + Facing.values()[Math.floorMod(x * 3 + z, 4)].id()
+                        + ",flower_amount=" + (1 + Math.floorMod(x * z + x, 4)) + "]"
+                        : !field && Math.floorMod(x * 5 + z * 3, 4) == 0 ? "fern" : "short_grass";
+                for (int y = FLOOR_Y; y < 10; y++) {
+                    if (v.get(x, y, z).endsWith(MOSS) && v.isAir(x, y + 1, z)) {
+                        v.set(x, y + 1, z, plant);
                     }
                 }
             }
         }
     }
 
-    /** Leaves where nothing else is, so branches and lanterns keep their place. */
-    private static void blossom(Voxels v, int x, int y, int z) {
-        if (v.isAir(x, y, z)) {
-            v.set(x, y, z, CHERRY_LEAVES);
+    /** An old weeping cherry, its blossom high over the roofs and hanging from the rim of the crown in strands. */
+    private static void weepingCherry(Voxels v, int cx, int cz) {
+        String trunk = Blocks.axis("cherry_log", 'y');
+        v.fill(cx - 1, 0, cz - 1, cx + 1, 9, cz + 1, trunk);
+        v.fill(cx, 10, cz - 1, cx + 1, 24, cz, trunk);
+        for (Facing f : Facing.values()) {
+            int i = f.ordinal();
+            v.fill(cx + 2 * f.dx(), 0, cz + 2 * f.dz(), cx + 2 * f.dx(), 1 + i, cz + 2 * f.dz(), trunk);
+            v.line(cx, 17 + i, cz, cx + 7 * f.dx(), 22 + i, cz + 7 * f.dz(), trunk);
+            crown(v, cx + 6 * f.dx(), 23 + i, cz + 6 * f.dz(), 5.5, 3.5, CHERRY_LEAVES);
+        }
+        crown(v, cx, 27, cz, 8, 5, CHERRY_LEAVES);
+        for (int x = cx - 11; x <= cx + 11; x++) {
+            for (int z = cz - 11; z <= cz + 11; z++) {
+                int strand = (int) (12 * Texture.noise(x, 70, z, 2)) - 3;
+                int y = 16;
+                while (y < 30 && !v.get(x, y, z).endsWith(CHERRY_LEAVES)) {
+                    y++;
+                }
+                if (y < 30 && strand > 0 && (x + z) % 2 == 0 && Math.hypot(x - cx, z - cz) >= 7) {
+                    v.fill(x, y - strand, z, x, y, z, CHERRY_LEAVES);
+                }
+            }
         }
     }
 
     /** A vermilion torii on two by two posts with black feet in the lake, its lintels high over the roofs. */
     private static void torii(Voxels v, int cx, int cz) {
-        for (int side : new int[]{-9, -8, 8, 9}) {
-            v.fill(cx + side, LAKE_BED + 1, cz, cx + side, FLOOR_Y, cz + 1, "chiseled_stone_bricks");
-            v.fill(cx + side, 0, cz, cx + side, 29, cz + 1, VERMILION);
-            v.fill(cx + side, 0, cz, cx + side, 2, cz + 1, "polished_blackstone");
+        for (int side : new int[]{-9, 8}) {
+            v.fill(cx + side, LAKE_BED, cz, cx + side + 1, 2, cz + 1, "polished_blackstone");
+            v.fill(cx + side, 3, cz, cx + side + 1, 29, cz + 1, VERMILION);
         }
         v.fill(cx - 11, 24, cz, cx + 11, 24, cz + 1, VERMILION);
         v.fill(cx, 25, cz, cx, 28, cz + 1, VERMILION);
@@ -789,52 +748,73 @@ public final class HotPotatoPlaza {
     /** A Ferris wheel on a stone pier in the lake, turning towards the square. */
     private static void wheel(Voxels v, int cx, int cz) {
         int hub = 20;
-        int radius = 13;
+        String frame = "light_gray_concrete";
         v.fill(cx - 2, LAKE_BED, cz - 11, cx + 2, FLOOR_Y, cz + 11, STONE);
         for (int side : new int[]{-1, 1}) {
-            v.line(cx + side, 0, cz - 10, cx + side, hub, cz, "light_gray_concrete");
-            v.line(cx + side, 0, cz + 10, cx + side, hub, cz, "light_gray_concrete");
+            v.line(cx + side, 0, cz - 10, cx + side, hub, cz, frame);
+            v.line(cx + side, 0, cz + 10, cx + side, hub, cz, frame);
         }
-        v.fill(cx - 1, hub, cz, cx + 1, hub, cz, "iron_block");
-        int inner = (2 * radius - 1) * (2 * radius - 1);
-        int outer = (2 * radius + 1) * (2 * radius + 1);
-        for (int dy = -radius - 1; dy <= radius + 1; dy++) {
-            for (int dz = -radius - 1; dz <= radius + 1; dz++) {
-                int d = 4 * (dy * dy + dz * dz);
-                if (d > inner && d <= outer) {
+        for (int dy = -13; dy <= 13; dy++) {
+            for (int dz = -13; dz <= 13; dz++) {
+                if (Math.round(Math.hypot(dy, dz)) == 13) {
                     v.set(cx, hub + dy, cz + dz, "white_concrete");
                 }
             }
         }
         String[] cabins = {"red", "orange", "yellow", "lime", "light_blue", "magenta", "pink", "purple"};
-        int[][] spokes = {{radius, 0}, {9, 9}, {0, radius}, {-9, 9}, {-radius, 0}, {-9, -9}, {0, -radius}, {9, -9}};
+        int[][] spokes = {{13, 0}, {9, 9}, {0, 13}, {-9, 9}, {-13, 0}, {-9, -9}, {0, -13}, {9, -9}};
         for (int i = 0; i < spokes.length; i++) {
             int dy = spokes[i][0];
             int dz = spokes[i][1];
-            v.line(cx, hub, cz, cx, hub + dy, cz + dz, "light_gray_concrete");
-            int sy = Integer.signum(dy);
-            int sz = Integer.signum(dz);
-            v.set(cx, hub + dy + sy, cz + dz + sz, cabins[i] + "_concrete");
+            v.line(cx, hub, cz, cx, hub + dy, cz + dz, frame);
+            v.set(cx, hub + dy + Integer.signum(dy), cz + dz + Integer.signum(dz), cabins[i] + "_concrete");
         }
         v.set(cx, hub, cz, "shroomlight");
     }
 
-    /** Four of every kind, listed spot by spot, so that consecutive players start on different sides. */
+    /** Mixes blocks of one tone into the large surfaces; the floors that are played on get the quietest mixes. */
+    private static void texture(Voxels v) {
+        v.retexture(TILES, (x, y, z) -> Texture.mix(x, y, z, 2, TILES, TILES, TILES, "cracked_deepslate_tiles", "deepslate_bricks"));
+        v.retexture(COPPER, (x, y, z) -> Texture.mix(x, y, z, 2, COPPER, COPPER, COPPER, "weathered_cut_copper"));
+        for (Facing facing : Facing.values()) {
+            String state = Blocks.stairs("", facing, false);
+            v.retexture(TILE_STAIRS + state, (x, y, z) ->
+                    Texture.mix(x, y, z, 2, TILE_STAIRS, TILE_STAIRS, TILE_STAIRS, "deepslate_brick_stairs") + state);
+            v.retexture(COPPER_STAIRS + state, (x, y, z) ->
+                    Texture.mix(x, y, z, 2, COPPER_STAIRS, COPPER_STAIRS, COPPER_STAIRS, "weathered_cut_copper_stairs") + state);
+        }
+        v.retexture(STONE, (x, y, z) -> Texture.mix(x, y, z, 3, STONE, STONE, STONE, STONE, "cracked_stone_bricks", "tuff_bricks"));
+        v.retexture(KERB, (x, y, z) -> Texture.mix(x, y, z, 3, KERB, KERB, "deepslate_bricks", "cracked_deepslate_bricks"));
+        v.retexture(PAVING, (x, y, z) -> Texture.mix(x, y, z, 3, PAVING, PAVING, PAVING, "packed_mud"));
+        v.retexture("andesite", (x, y, z) -> Texture.mix(x, y, z, 1, "andesite", "stone", "tuff", "andesite"));
+        v.retexture("mud", (x, y, z) -> Texture.mix(x, y, z, 4, "mud", "mud", "clay", "packed_mud"));
+        v.retexture(AZALEA_LEAVES, (x, y, z) -> Texture.mix(x, y, z, 2, AZALEA_LEAVES, "flowering_azalea_leaves[persistent=true]"));
+        v.retexture(VERMILION, (x, y, z) -> Texture.gradient(x, y, z, 0, SKY, VERMILION, VERMILION, "red_wool"));
+    }
+
+    /**
+     * Sixteen starts on a circle round the medallion, all facing it, listed so that consecutive players start on
+     * different sides. Eight pickups: four on the lanes to the track, four on the crowns of the bridges.
+     */
     private static List<Marker> markers(Voxels v) {
         List<Marker> markers = new ArrayList<>();
         for (int[] spot : SPAWNS) {
-            double x = spot[0] + 0.5;
-            double z = spot[1] + 0.5;
             float yaw = (float) Math.toDegrees(Math.atan2(spot[0], -spot[1]));
-            v.quarters(0, 0, turn -> markers.add(turn.marker("spawn", x, 0, z, yaw)));
+            v.quarters(0, 0, turn -> markers.add(turn.marker("spawn", spot[0] + 0.5, 0, spot[1] + 0.5, yaw)));
         }
-        v.quarters(0, 0, turn -> markers.add(turn.marker("pickup", 0.5, 0, -7.5, 0.0f)));
-        v.quarters(0, 0, turn -> markers.add(turn.marker("pickup", 0.5, DECK + 1, -13.5, 0.0f)));
+        v.quarters(0, 0, turn -> markers.add(turn.marker("pickup", 0.5, 0, -17.5, 0.0f)));
+        v.quarters(0, 0, turn -> markers.add(turn.marker("pickup", 0.5, DECK + 2, -33.5, 0.0f)));
         markers.add(new Marker("center", 0.5, 0, 0.5, 0.0f));
         return markers;
     }
 
+    /** Chebyshev distance from the spawn column: how far out a cell lies, whatever the side. */
     private static int ring(int x, int z) {
         return Math.max(Math.abs(x), Math.abs(z));
+    }
+
+    /** How far a cell lies from the middle of its side. */
+    private static int along(int x, int z) {
+        return Math.min(Math.abs(x), Math.abs(z));
     }
 }

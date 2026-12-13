@@ -63,7 +63,7 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
     private static final int RESET_SLOT = 8;
     private static final int RESET_COOLDOWN_TICKS = 20;
     /** Falling this far below the lower end of the current jump is a miss. */
-    private static final double FALL_DEPTH = 6.0;
+    private static final double FALL_DEPTH = 4.0;
     /** Blocks this far behind the player turn to glass. */
     private static final int FADE_BEHIND = 4;
     /** White is left out: it is the colour of a block that is still forming. */
@@ -94,7 +94,6 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
         private final List<Cell> chain;
         private final Material solid;
         private final Material faded;
-        private final float yaw;
         private TextDisplay label;
         private ItemDisplay arrow;
         private ItemDisplay flag;
@@ -108,11 +107,10 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
         /** The target block is solid and can be landed on. */
         private boolean targetReady;
 
-        private Run(List<Cell> chain, DyeColor color, float yaw) {
+        private Run(List<Cell> chain, DyeColor color) {
             this.chain = chain;
             this.solid = Material.valueOf(color.name() + "_CONCRETE");
             this.faded = Material.valueOf(color.name() + "_STAINED_GLASS");
-            this.yaw = yaw;
         }
 
         private int half(int index) {
@@ -174,8 +172,10 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
         scope.lockInventory();
         kit = new RaceKit(scope, context, RESET_COOLDOWN_TICKS);
         for (int i = 0; i < players.size(); i++) {
-            prepare(players.get(i), new Run(chains.get(i), COLORS.get(i % COLORS.size()), field.spots().get(i).yaw()));
+            prepare(players.get(i), new Run(chains.get(i), COLORS.get(i % COLORS.size())));
         }
+        scope.fadePlayers();
+        scope.hidePlayers();
         hud = MatchHud.attach(scope, displayName(), false);
         updateStandings();
         IntroSequence.run(scope, displayName(), this::go, "minigame.block-jump-started",
@@ -187,7 +187,7 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
         fill(run, 0, run.solid);
         player.teleport(standing(run, 0));
         player.setGameMode(GameMode.ADVENTURE);
-        player.getInventory().setItem(FLAG_SLOT, flag());
+        player.getInventory().setItem(FLAG_SLOT, flags(settings.maxCheckpoints()));
         kit.giveReset(player, RESET_SLOT);
         player.getInventory().setHeldItemSlot(FLAG_SLOT);
 
@@ -205,6 +205,7 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
             spawned.setVisibleByDefault(false);
         }));
         // the first block is there from the start
+        pointAt(run, 1);
         solidify(run, 1);
     }
 
@@ -236,34 +237,17 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
     private void tick() {
         tick++;
         ticksLeft--;
-        hud.timer(ticksLeft, settings.timeoutSeconds() * 20);
-        if (tick % 10 == 0) {
-            for (Player player : scope.onlinePlayers()) {
-                showStatus(player);
-            }
-        }
+        hud.clock(ticksLeft);
         if (ticksLeft <= 0) {
             finish();
         }
-    }
-
-    private void showStatus(Player player) {
-        UUID id = player.getUniqueId();
-        if (!race.isRacing(id)) {
-            return;
-        }
-        Run run = runs.get(id);
-        player.sendActionBar(messages.get("minigame.block-jump-status",
-                "jumps", Integer.toString(race.step(id)),
-                "total", Integer.toString(settings.jumpCount()),
-                "flags", Integer.toString(settings.maxCheckpoints() - run.checkpointsUsed)));
     }
 
     @Override
     public void onMove(PlayerMoveEvent event) {
         Player player = event.getPlayer();
         UUID id = player.getUniqueId();
-        if (!race.isRacing(id) || scope.held(id)) {
+        if (!race.isRacing(id)) {
             return;
         }
         Run run = runs.get(id);
@@ -326,6 +310,7 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
     /** Shows the block as a growing white outline, then makes it real. */
     private void form(Run run, int index, int delay) {
         run.targetReady = false;
+        pointAt(run, index);
         int started = ++run.generation;
         int half = run.half(index);
         Cell cell = run.chain.get(index);
@@ -355,12 +340,15 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
         boolean last = index == run.chain.size() - 1;
         fill(run, index, last ? Material.GOLD_BLOCK : run.solid);
         run.targetReady = true;
+        world.playSound(over(run, index), Sound.BLOCK_AMETHYST_BLOCK_PLACE, 0.5f, 1.4f);
+    }
+
+    private void pointAt(Run run, int index) {
         Location marker = over(run, index);
         run.label.teleport(marker.clone().add(0.0, 1.3, 0.0));
         run.label.text(messages.get("minigame.block-jump-label",
                 "jump", Integer.toString(index), "total", Integer.toString(settings.jumpCount())));
         run.arrow.teleport(marker.clone().add(0.0, 0.7, 0.0));
-        world.playSound(marker, Sound.BLOCK_AMETHYST_BLOCK_PLACE, 0.5f, 1.4f);
     }
 
     private static Transformation centered(float width, float height) {
@@ -381,7 +369,7 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
     @Override
     public void onInteract(PlayerInteractEvent event) {
         Player player = event.getPlayer();
-        if (!race.isRacing(player.getUniqueId()) || scope.held(player.getUniqueId())) {
+        if (!race.isRacing(player.getUniqueId())) {
             event.setCancelled(true);
             return;
         }
@@ -407,8 +395,9 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
         }
         run.checkpoint = index;
         run.checkpointsUsed++;
+        player.getInventory().setItem(FLAG_SLOT, flags(settings.maxCheckpoints() - run.checkpointsUsed));
         run.owedDelay += settings.checkpointDelayTicks();
-        Location at = standing(run, index).add(0.0, 0.5, 0.0);
+        Location at = over(run, index).add(0.0, 0.5, 0.0);
         if (run.flag == null) {
             run.flag = scope.track(world.spawn(at, ItemDisplay.class, spawned -> {
                 spawned.setItemStack(model(Material.PAPER, FLAG_MODEL));
@@ -423,7 +412,10 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
                 "left", Integer.toString(settings.maxCheckpoints() - run.checkpointsUsed));
     }
 
-    /** Back to the checkpoint; the blocks after it have to be earned again, at the same places. */
+    /**
+     * Back to the checkpoint, free to move at once: waiting for the next block to grow back is the whole penalty.
+     * The blocks after the checkpoint have to be earned again, at the same places.
+     */
     private void respawn(Player player) {
         UUID id = player.getUniqueId();
         Run run = runs.get(id);
@@ -436,12 +428,10 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
         if (run.forming != null) {
             run.forming.remove();
         }
-        form(run, run.checkpoint + 1, settings.generateDelayTicks());
-        scope.hold(id, settings.resetPenaltySeconds() * 20);
         player.setVelocity(new Vector());
         player.teleport(standing(run, run.checkpoint));
-        player.playSound(player, Sound.ENTITY_ENDERMAN_TELEPORT, 0.6f, 0.8f);
-        messages.send(player, "minigame.race-reset", "seconds", Integer.toString(settings.resetPenaltySeconds()));
+        player.playSound(player, Sound.ENTITY_PLAYER_TELEPORT, 0.5f, 1.2f);
+        form(run, run.checkpoint + 1, settings.resetDelayTicks());
         updateStandings();
     }
 
@@ -452,7 +442,7 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
 
     private void updateStandings() {
         hud.rows(race.ranked(), id -> race.hasFinished(id)
-                ? "★ " + RaceTracker.time(race.finishTick(id)) : Integer.toString(race.step(id)), race::hasLeft);
+                ? RaceTracker.time(race.finishTick(id)) : race.step(id) + "/" + settings.jumpCount(), race::hasLeft);
     }
 
     @Override
@@ -482,9 +472,11 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
         }
     }
 
+    /** On top of a block, facing the next one. */
     private Location standing(Run run, int index) {
-        Cell cell = run.chain.get(index);
-        return new Location(world, cell.x() + 0.5, cell.y() + 1.0, cell.z() + 0.5, run.yaw, 0.0f);
+        Location at = over(run, index);
+        Cell next = run.chain.get(index + 1);
+        return at.setDirection(new Vector(next.x() + 0.5 - at.getX(), 0.0, next.z() + 0.5 - at.getZ()));
     }
 
     private Location over(Run run, int index) {
@@ -492,8 +484,10 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
         return new Location(world, cell.x() + 0.5, cell.y() + 1.0, cell.z() + 0.5);
     }
 
-    private ItemStack flag() {
+    /** The stack size says how many checkpoints are left. */
+    private ItemStack flags(int left) {
         ItemStack item = model(Material.RED_BANNER, FLAG_MODEL);
+        item.setAmount(left);
         item.editMeta(meta -> meta.itemName(messages.get("minigame.block-jump-item-flag",
                 "seconds", Double.toString(settings.checkpointDelayTicks() / 20.0))));
         return item;

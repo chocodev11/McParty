@@ -1,0 +1,8 @@
+# Only the keys that differ from the defaults; the server adds the rest.
+# Players come from the proxy and every world is a throwaway clone, so vanilla progress is not worth the disk writes.
+settings:
+  bungeecord: false
+advancements:
+  disable-saving: true
+stats:
+  disable-saving: true

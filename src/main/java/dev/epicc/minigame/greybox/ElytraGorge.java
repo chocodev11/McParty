@@ -71,25 +71,25 @@ public final class ElytraGorge {
             {2.2,   10,  10,  28,   0,  0.0, -12,  28, 1.1},
             {2.7,    9,   9,  22,   7,  2.0,   2,  24, 8.0},
             // slalom: the walls swing in from alternate sides between the rings
-            {3.5,   17,   7,  22,   7,  2.0,   2,  22, 8.0},
-            {4.5,    7,  17,  22,   7,  2.0,   2,  22, 8.0},
-            {5.5,   17,   7,  22,   7,  2.0,   2,  22, 8.0},
-            {6.2,   11,  11,  22,   7,  2.0,   2,  24, 8.0},
+            {3.5,   20,   9,  22,   7,  2.0,   2,  22, 8.0},
+            {4.5,    9,  20,  22,   7,  2.0,   2,  22, 8.0},
+            {5.5,   20,   9,  22,   7,  2.0,   2,  22, 8.0},
+            {6.2,   12,  12,  22,   7,  2.0,   2,  24, 8.0},
             // tunnel under a mountain, widening into the pillar hall round ring 9
-            {6.6,    6,   6,  17,   6,  1.5,   2,  30, 8.0},
-            {7.45,   6,   6,  17,   6,  1.5,   2,  32, 8.0},
-            {7.7,   11,  11,  17,   6,  1.5,   2,  34, 8.0},
-            {8.3,   11,  11,  17,   6,  1.5,   2,  34, 8.0},
-            {8.55,   6,   6,  17,   6,  1.5,   2,  32, 8.0},
-            {9.4,    6,   6,  17,   6,  1.5,   2,  30, 8.0},
+            {6.6,    7,   7,  17,   6,  1.5,   2,  30, 8.0},
+            {7.45,   7,   7,  17,   6,  1.5,   2,  32, 8.0},
+            {7.7,   12,  12,  17,   6,  1.5,   2,  34, 8.0},
+            {8.3,   12,  12,  17,   6,  1.5,   2,  34, 8.0},
+            {8.55,   7,   7,  17,   6,  1.5,   2,  32, 8.0},
+            {9.4,    7,   7,  17,   6,  1.5,   2,  30, 8.0},
             // the basin round the updraft ring is a disc; the gorge only feeds it
             {9.7,    8,   8,  21,   8,  3.0,   2,  18, 4.0},
             {10.3,   8,   8,  21,   8,  3.0,   2,  18, 4.0},
             // technical run: close walls, the outer wall of the bend closest
-            {10.7,   8,   8,  19,   6,  2.0,   2,  20, 8.0},
-            {12.0,  10,   7,  19,   6,  2.0,   2,  20, 8.0},
-            {13.2,  10,   7,  19,   6,  2.0,   2,  20, 8.0},
-            {14.3,   8,   8,  19,   6,  2.0,   2,  16, 6.0},
+            {10.7,   9,   9,  19,   6,  2.0,   2,  20, 8.0},
+            {12.0,  12,   9,  19,   6,  2.0,   2,  20, 8.0},
+            {13.2,  12,   9,  19,   6,  2.0,   2,  20, 8.0},
+            {14.3,   9,   9,  19,   6,  2.0,   2,  16, 6.0},
             {15.0,   8,   8,  22,   6,  4.0,   2,   9, 3.0},
     };
 
@@ -141,9 +141,9 @@ public final class ElytraGorge {
     /** The lava river's floor drops in steps this high, so weirs cross it only now and then. */
     private static final int FLOOR_STEP = 3;
     /** Tunnel roof above the line at its middle, and how much lower it meets the walls. */
-    private static final double CEILING = 7.0;
+    private static final double CEILING = 8.0;
     private static final double VAULT = 2.0;
-    private static final double HALL_CEILING = 3.0;
+    private static final double HALL_CEILING = 2.0;
     private static final double BASIN_RADIUS = 24.0;
     /** The basin floor inside this radius is cracked into glowing rings. */
     private static final double BASIN_FLOOR = 14.0;
@@ -953,7 +953,7 @@ public final class ElytraGorge {
         double heading = Math.atan2(after[0] - before[0], after[2] - before[2]);
         for (double turn : new double[]{-2.1, -1.1, 1.1, 2.1}) {
             double angle = heading + turn;
-            vent(updraft[0] + 12.5 * Math.sin(angle), updraft[2] + 12.5 * Math.cos(angle));
+            vent(updraft[0] + 13.5 * Math.sin(angle), updraft[2] + 13.5 * Math.cos(angle));
         }
     }
 

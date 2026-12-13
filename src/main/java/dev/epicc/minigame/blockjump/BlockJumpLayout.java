@@ -24,7 +24,7 @@ public record BlockJumpLayout(List<Marker> spawns, Marker center, double maxRadi
     private static final double MAX_HALF_ANGLE = Math.PI / 4.0;
 
     /** Start pads and the slices around them for one match. */
-    public record Field(List<Marker> spots, List<Cell> starts, List<Wedge> wedges) {
+    public record Field(List<Cell> starts, List<Wedge> wedges) {
     }
 
     public static Optional<BlockJumpLayout> parse(ArenaMap map) {
@@ -64,6 +64,6 @@ public record BlockJumpLayout(List<Marker> spawns, Marker center, double maxRadi
                     (int) Math.floor(spot.z())));
             wedges.add(new Wedge(center.x(), center.z(), angles[i], halfAngle, radius - INWARD, maxRadius));
         }
-        return new Field(spots, starts, wedges);
+        return new Field(starts, wedges);
     }
 }

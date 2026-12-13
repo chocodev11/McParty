@@ -11,17 +11,18 @@ import java.util.Optional;
 /**
  * King of the Hill points read from an {@link ArenaMap}: {@code spawn} launch spots, {@code corridor_min} and
  * {@code corridor_max} build boxes (the first ones belong to the launch with the same number, the rest to everyone),
- * {@code checkpoint} poses, the {@code hill} zone's floor centre and the {@code fall} height.
+ * {@code checkpoint} poses, the {@code hill} zone's floor centre, the {@code fall} height and optionally the
+ * {@code route} bots climb, waypoint by waypoint from the launch to the hill.
  *
  * @param checkpoints lowest first; poses of equal height are the same stage of the climb
  */
 public record HillLayout(List<Marker> spawns, List<Box> corridors, List<Checkpoint> checkpoints, Marker hill,
-                         double fallY) {
+                         double fallY, List<Marker> route) {
 
-    /** Half width and height of the capture zone, and half width of the island around it. */
+    /** Half width and height of the capture zone, and half width of the summit around it. */
     private static final double ZONE = 2.5;
     private static final double ZONE_HEIGHT = 3.0;
-    private static final double SUMMIT = 7.5;
+    private static final double SUMMIT = 11.5;
     /** A player this close to a pose, and no lower than it, has reached the island. */
     private static final double CHECKPOINT_RADIUS = 3.0;
 
@@ -70,7 +71,12 @@ public record HillLayout(List<Marker> spawns, List<Box> corridors, List<Checkpoi
             checkpoints.add(new Checkpoint(pose, stage));
         }
         return Optional.of(new HillLayout(spawns, List.copyOf(corridors), List.copyOf(checkpoints), hills.getFirst(),
-                falls.getFirst().y()));
+                falls.getFirst().y(), map.markers("route")));
+    }
+
+    /** Stages of the climb below the summit. */
+    public int stages() {
+        return checkpoints.getLast().stage();
     }
 
     /** Whether the player launched from spawn {@code launch} may build on this block. */

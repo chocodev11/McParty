@@ -1,7 +1,10 @@
 package dev.epicc.containment;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 final class PacketBarrierGeometry {
@@ -42,6 +45,21 @@ final class PacketBarrierGeometry {
             }
         }
         return List.copyOf(positions);
+    }
+
+    /** Positions grouped by {@link #chunkKey}, so a delivered chunk only looks at its own blocks. */
+    static Map<Long, List<BlockPosition>> byChunk(List<BlockPosition> positions) {
+        Map<Long, List<BlockPosition>> chunks = new HashMap<>();
+        for (BlockPosition position : positions) {
+            chunks.computeIfAbsent(chunkKey(position.x() >> 4, position.z() >> 4), key -> new ArrayList<>())
+                    .add(position);
+        }
+        return chunks;
+    }
+
+    /** Same layout as Paper's {@code Chunk#getChunkKey}, which {@code Player#isChunkSent} expects. */
+    static long chunkKey(int chunkX, int chunkZ) {
+        return (chunkX & 0xffffffffL) | (chunkZ & 0xffffffffL) << 32;
     }
 
     static int topY(int baseY, double highestHopY) {

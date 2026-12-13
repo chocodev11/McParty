@@ -1,8 +1,6 @@
 package dev.epicc.minigame;
 
-import com.destroystokyo.paper.event.player.PlayerJumpEvent;
-import io.papermc.paper.event.entity.WardenAngerChangeEvent;
-import org.bukkit.GameMode;
+import com.destroystokyo.paper.event.player.PlayerStopSpectatingEntityEvent;
 import org.bukkit.Location;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -13,7 +11,6 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockPlaceEvent;
-import org.bukkit.event.block.BlockReceiveGameEvent;
 import org.bukkit.event.entity.EntityCombustEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
@@ -29,6 +26,7 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
 
 import java.util.Collection;
 import java.util.Map;
@@ -80,21 +78,29 @@ public final class MinigameEventBus implements Listener {
         return player == null ? null : byPlayer.get(player.getUniqueId());
     }
 
-    /** The player's scope while gameplay is live; a frozen scope (INTRO, END) swallows the input. */
-    private MatchScope liveScopeOf(Player player, Cancellable event) {
+    /** The scope this player is playing in right now: none while it is frozen (INTRO, END) or once they spectate. */
+    private MatchScope liveScopeOf(Player player) {
         MatchScope scope = scopeOf(player);
-        if (scope == null) {
-            return null;
-        }
-        if (scope.frozen()) {
+        return scope == null || scope.frozen() || scope.spectating(player.getUniqueId()) ? null : scope;
+    }
+
+    /** {@link #liveScopeOf(Player)}, swallowing the input of a match player who may not act. */
+    private MatchScope liveScopeOf(Player player, Cancellable event) {
+        MatchScope scope = liveScopeOf(player);
+        if (scope == null && scopeOf(player) != null) {
             event.setCancelled(true);
-            return null;
         }
         return scope;
     }
 
     @EventHandler(priority = EventPriority.HIGH)
     public void onInteract(PlayerInteractEvent event) {
+        MatchScope owner = scopeOf(event.getPlayer());
+        if (owner != null && owner.spectating(event.getPlayer().getUniqueId())) {
+            event.setCancelled(true);
+            owner.spectators().onInteract(event);
+            return;
+        }
         MatchScope scope = liveScopeOf(event.getPlayer(), event);
         if (scope != null) {
             scope.listener().onInteract(event);
@@ -153,8 +159,7 @@ public final class MinigameEventBus implements Listener {
         if (scope == null) {
             return;
         }
-        if (scope.frozen()) {
-            event.setCancelled(true);
+        if (liveScopeOf(victim, event) == null) {
             return;
         }
         scope.listener().onDamaged(victim, event);
@@ -184,7 +189,7 @@ public final class MinigameEventBus implements Listener {
         }
     }
 
-    /** Frozen players keep their X/Z but may still look around and fall. Teleports are separate events. */
+    /** Frozen and held players stand still by themselves ({@link PlayerRoots}); this stops a client that walks on. */
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onFrozenMove(PlayerMoveEvent event) {
         Location from = event.getFrom();
@@ -193,14 +198,26 @@ public final class MinigameEventBus implements Listener {
             return;
         }
         MatchScope scope = scopeOf(event.getPlayer());
-        if (scope == null || event.getPlayer().getGameMode() == GameMode.SPECTATOR
-                || !scope.frozen() && !scope.held(event.getPlayer().getUniqueId())) {
-            return;
+        Location spot = scope == null ? null : scope.strayedFrom(event.getPlayer(), to);
+        if (spot != null) {
+            event.setTo(new Location(to.getWorld(), spot.getX(), to.getY(), spot.getZ(), to.getYaw(), to.getPitch()));
         }
-        Location held = to.clone();
-        held.setX(from.getX());
-        held.setZ(from.getZ());
-        event.setTo(held);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onTeleport(PlayerTeleportEvent event) {
+        MatchScope scope = scopeOf(event.getPlayer());
+        if (scope != null) {
+            scope.teleported(event.getPlayer(), event.getTo());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onStopSpectating(PlayerStopSpectatingEntityEvent event) {
+        MatchScope scope = scopeOf(event.getPlayer());
+        if (scope != null) {
+            scope.spectators().onStopWatching(event.getPlayer());
+        }
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -208,8 +225,8 @@ public final class MinigameEventBus implements Listener {
         if (!event.hasChangedPosition()) {
             return;
         }
-        MatchScope scope = scopeOf(event.getPlayer());
-        if (scope != null && !scope.frozen()) {
+        MatchScope scope = liveScopeOf(event.getPlayer());
+        if (scope != null) {
             scope.listener().onMove(event);
         }
     }
@@ -247,25 +264,6 @@ public final class MinigameEventBus implements Listener {
         }
     }
 
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onJump(PlayerJumpEvent event) {
-        MatchScope scope = scopeOf(event.getPlayer());
-        if (scope != null && !scope.frozen()) {
-            scope.listener().onJump(event);
-        }
-    }
-
-    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
-    public void onGameEvent(BlockReceiveGameEvent event) {
-        if (!(event.getEntity() instanceof Player player)) {
-            return;
-        }
-        MatchScope scope = scopeOf(player);
-        if (scope != null && !scope.frozen()) {
-            scope.listener().onGameEvent(player, event);
-        }
-    }
-
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onTarget(EntityTargetEvent event) {
         MatchScope owner = byEntity.get(event.getEntity().getUniqueId());
@@ -283,17 +281,9 @@ public final class MinigameEventBus implements Listener {
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
-    public void onWardenAnger(WardenAngerChangeEvent event) {
-        MatchScope owner = byEntity.get(event.getEntity().getUniqueId());
-        if (owner != null) {
-            owner.listener().onWardenAnger(event);
-        }
-    }
-
-    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onSwapHands(PlayerSwapHandItemsEvent event) {
         MatchScope scope = scopeOf(event.getPlayer());
-        if (scope != null && scope.inventoryLocked()) {
+        if (scope != null && (scope.inventoryLocked() || scope.spectating(event.getPlayer().getUniqueId()))) {
             event.setCancelled(true);
         }
     }
@@ -302,8 +292,15 @@ public final class MinigameEventBus implements Listener {
     public void onInventoryClick(InventoryClickEvent event) {
         if (event.getWhoClicked() instanceof Player player) {
             MatchScope scope = scopeOf(player);
-            if (scope != null && scope.inventoryLocked()) {
+            if (scope == null) {
+                return;
+            }
+            boolean spectating = scope.spectating(player.getUniqueId());
+            if (spectating || scope.inventoryLocked()) {
                 event.setCancelled(true);
+            }
+            if (spectating) {
+                scope.spectators().onClick(player, event);
             }
         }
     }

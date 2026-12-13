@@ -30,15 +30,16 @@ public final class BotBridge {
                 ? (dx > 0 ? BlockFace.EAST : BlockFace.WEST)
                 : (dz > 0 ? BlockFace.SOUTH : BlockFace.NORTH);
         Block support = me.getLocation().add(0, -0.5, 0).getBlock();
-        if (support.isPassable()) {
+        Block front = support.getRelative(face);
+        if (support.isPassable() && front.isPassable()) {
             // A sneaking bot can lean out over the drop; it still stands on the block behind
+            front = support;
             support = support.getRelative(face.getOppositeFace());
             if (support.isPassable()) {
                 body.stop();
                 return;
             }
         }
-        Block front = support.getRelative(face);
         if (front.isPassable()) {
             body.keys(false, false, false, false, false, true);
             body.place(support, face, offHand);

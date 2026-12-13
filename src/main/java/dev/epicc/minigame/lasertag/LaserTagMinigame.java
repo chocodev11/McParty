@@ -17,6 +17,8 @@ import dev.epicc.minigame.RankedResult;
 import dev.epicc.minigame.ScoreTracker;
 import dev.epicc.minigame.greybox.Marker;
 import dev.epicc.party.PartyPlayArea;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.title.Title;
 import org.bukkit.Color;
 import org.bukkit.FluidCollisionMode;
 import org.bukkit.GameMode;
@@ -40,6 +42,7 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.RayTraceResult;
 import org.bukkit.util.Vector;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -50,17 +53,21 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
- * Laser Tag: hitscan blasters, everyone against everyone. A tag sends the victim to the spawn furthest from the
- * other players that none of them can see; the most tags when the clock runs out wins.
+ * Laser Tag: hitscan blasters, everyone against everyone. A tag sends the victim to a spawn out of sight but a short
+ * run from the next rival; the most tags when the clock runs out wins.
  */
 public final class LaserTagMinigame implements Minigame, MinigameSession, MatchListener {
 
     public static final String ID = "laser_tag";
     private static final NamespacedKey BLASTER_MODEL = new NamespacedKey("mcparty", "laser_gun");
-    private static final Particle.DustOptions BEAM = new Particle.DustOptions(Color.AQUA, 0.7f);
+    private static final Particle.DustOptions BEAM = new Particle.DustOptions(Color.AQUA, 0.9f);
+    private static final Title.Times HIT_TIMES =
+            Title.Times.times(Duration.ZERO, Duration.ofMillis(400), Duration.ofMillis(200));
+    private static final Title.Times FRENZY_TIMES =
+            Title.Times.times(Duration.ZERO, Duration.ofMillis(1500), Duration.ofMillis(300));
     private static final Particle.DustOptions ZAP = new Particle.DustOptions(Color.RED, 1.2f);
     private static final int PAD_LOCK_TICKS = 10;
-    private static final int ACTION_BAR_HOLD_TICKS = 30;
+    private static final double RESPAWN_DISTANCE = 25.0;
 
     private final LaserTagSettings settings;
     private final ArenaMap map;
@@ -73,7 +80,6 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
     private final Map<UUID, Integer> cooldownLength = new HashMap<>();
     private final Map<UUID, Long> protectedUntil = new HashMap<>();
     private final Map<UUID, Long> padLockedUntil = new HashMap<>();
-    private final Map<UUID, Long> actionBarHeldUntil = new HashMap<>();
 
     private MessageService messages;
     private MatchScope scope;
@@ -132,7 +138,8 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
         placePlayers();
         hud = MatchHud.attach(scope, displayName(), false);
         hud.rows(scores);
-        IntroSequence.run(scope, displayName(), this::go, "minigame.laser-tag-started");
+        IntroSequence.run(scope, displayName(), this::go, "minigame.laser-tag-rules",
+                MessageService.ph("frenzy", settings.frenzySeconds()));
     }
 
     /** Spawns are listed spot by spot round the quadrants, so the first n keep a small party apart. */
@@ -146,6 +153,10 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
             if (settings.nightVision()) {
                 player.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION,
                         PotionEffect.INFINITE_DURATION, 0, false, false, false));
+            }
+            if (settings.speedAmplifier() >= 0) {
+                player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED,
+                        PotionEffect.INFINITE_DURATION, settings.speedAmplifier(), false, false, false));
             }
             player.getInventory().setItem(0, blaster());
             player.getInventory().setHeldItemSlot(0);
@@ -163,7 +174,10 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
     private void tick() {
         tick++;
         ticksLeft--;
-        hud.timer(ticksLeft, settings.durationSeconds() * 20);
+        hud.clock(ticksLeft);
+        if (ticksLeft == settings.frenzySeconds() * 20) {
+            startFrenzy();
+        }
         for (Player player : scope.onlinePlayers()) {
             UUID id = player.getUniqueId();
             if (tick % 2 == 0) {
@@ -174,14 +188,19 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
             if (tick % 4 == 0 && isProtected(id)) {
                 world.spawnParticle(Particle.END_ROD, player.getLocation().add(0.0, 1.0, 0.0), 3, 0.35, 0.5, 0.35, 0.0);
             }
-            if (tick % 10 == 0 && tick >= actionBarHeldUntil.getOrDefault(id, 0L)) {
-                player.sendActionBar(messages.get("minigame.laser-tag-status",
-                        "tags", Integer.toString(scores.hits(id)),
-                        "streak", Integer.toString(streaks.getOrDefault(id, 0))));
-            }
         }
         if (ticksLeft <= 0) {
             finish();
+        }
+    }
+
+    /** The last seconds count double, so nobody is out of reach. */
+    private void startFrenzy() {
+        Title title = Title.title(messages.get("minigame.laser-tag-frenzy-title"),
+                messages.get("minigame.laser-tag-frenzy-subtitle"), FRENZY_TIMES);
+        for (Player player : scope.onlinePlayers()) {
+            player.showTitle(title);
+            player.playSound(player, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.5f, 1.6f);
         }
     }
 
@@ -208,6 +227,7 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
         Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(direction.clone().multiply(settings.range()));
         drawBeam(eye.toVector(), end);
         world.playSound(eye, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 0.8f, 2.0f);
+        world.playSound(eye, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 0.6f, 1.8f);
 
         // The arena box clips the ray: a player pinned on its edge cannot be tagged from outside
         if (hit != null && hit.getHitEntity() instanceof Player victim && boundary.isInside(victim.getLocation())) {
@@ -230,6 +250,7 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
             world.spawnParticle(Particle.DUST, at.getX(), at.getY(), at.getZ(), 1, 0.0, 0.0, 0.0, 0.0, BEAM);
             at.add(step);
         }
+        world.spawnParticle(Particle.ELECTRIC_SPARK, to.getX(), to.getY(), to.getZ(), 6, 0.1, 0.1, 0.1, 0.2);
     }
 
     private void cooldown(Player shooter, int ticks) {
@@ -242,7 +263,8 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
     private void tag(Player shooter, Player victim) {
         UUID shooterId = shooter.getUniqueId();
         UUID victimId = victim.getUniqueId();
-        scores.score(shooterId, settings.hitScore(), tick);
+        int points = ticksLeft <= settings.frenzySeconds() * 20 ? settings.hitScore() * 2 : settings.hitScore();
+        scores.score(shooterId, points, tick);
         scores.hitBy(victimId);
         streaks.put(victimId, 0);
         int streak = streaks.merge(shooterId, 1, Integer::sum);
@@ -256,15 +278,19 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
             scope.broadcast("minigame.laser-tag-streak",
                     MessageService.ph("player", shooter.getName()), MessageService.ph("streak", Integer.toString(streak)));
         }
-        shooter.sendActionBar(messages.get("minigame.laser-tag-hit", "player", victim.getName()));
-        actionBarHeldUntil.put(shooterId, tick + ACTION_BAR_HOLD_TICKS);
-        shooter.playSound(shooter.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.6f);
+        shooter.showTitle(Title.title(Component.empty(), messages.get("minigame.laser-tag-points",
+                "points", Integer.toString(points), "player", victim.getName()), HIT_TIMES));
+        // one note higher for every tag of the streak
+        shooter.playSound(shooter, Sound.ENTITY_ARROW_HIT_PLAYER, 0.8f, Math.min(2.0f, 1.0f + streak * 0.1f));
 
         protectedUntil.put(victimId, tick + settings.respawnDelayTicks() + settings.spawnProtectionTicks());
-        world.spawnParticle(Particle.DUST, victim.getLocation().add(0.0, 1.0, 0.0), 24, 0.3, 0.5, 0.3, 0.0, ZAP);
-        victim.playSound(victim.getLocation(), Sound.BLOCK_BEACON_DEACTIVATE, 1.0f, 1.8f);
+        Location middle = victim.getLocation().add(0.0, 1.0, 0.0);
+        world.spawnParticle(Particle.DUST, middle, 40, 0.4, 0.6, 0.4, 0.0, ZAP);
+        world.spawnParticle(Particle.FIREWORK, middle, 25, 0.1, 0.3, 0.1, 0.2);
+        world.playSound(middle, Sound.ENTITY_FIREWORK_ROCKET_LARGE_BLAST, 1.0f, 1.3f);
+        victim.playHurtAnimation(0.0f);
+        victim.playSound(victim, Sound.BLOCK_BEACON_DEACTIVATE, 1.0f, 1.8f);
         victim.sendActionBar(messages.get("minigame.laser-tag-tagged", "player", shooter.getName()));
-        actionBarHeldUntil.put(victimId, tick + ACTION_BAR_HOLD_TICKS);
         scope.later(settings.respawnDelayTicks(), () -> respawn(victimId));
         hud.rows(scores);
     }
@@ -279,7 +305,7 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
         player.setVelocity(new Vector());
     }
 
-    /** Out of every rival's sight within the check range if possible, then as far from the nearest rival as possible. */
+    /** Out of every rival's sight within the check range if possible, then closest to the respawn distance. */
     private Location bestSpawn(Player victim) {
         List<Player> rivals = new ArrayList<>();
         for (Player player : scope.onlinePlayers()) {
@@ -288,19 +314,20 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
             }
         }
         Location best = null;
-        double bestDistance = -1.0;
+        double bestOff = Double.MAX_VALUE;
         boolean bestHidden = false;
         for (Marker marker : layout.spawns()) {
             Location spawn = location(marker);
             double nearest = Double.MAX_VALUE;
             boolean hidden = true;
             for (Player rival : rivals) {
-                nearest = Math.min(nearest, rival.getLocation().distanceSquared(spawn));
+                nearest = Math.min(nearest, rival.getLocation().distance(spawn));
                 hidden &= !sees(rival, spawn);
             }
-            if (best == null || (hidden && !bestHidden) || (hidden == bestHidden && nearest > bestDistance)) {
+            double off = Math.abs(nearest - RESPAWN_DISTANCE);
+            if (best == null || (hidden && !bestHidden) || (hidden == bestHidden && off < bestOff)) {
                 best = spawn;
-                bestDistance = nearest;
+                bestOff = off;
                 bestHidden = hidden;
             }
         }

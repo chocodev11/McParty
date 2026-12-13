@@ -1,6 +1,5 @@
 package dev.epicc.minigame;
 
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -97,7 +96,7 @@ public final class PowerUpBox {
         }
         World world = center.getWorld();
         for (Player player : scope.onlinePlayers()) {
-            if (player.getWorld() != world || player.isDead() || player.getGameMode() == GameMode.SPECTATOR) {
+            if (player.getWorld() != world || player.isDead() || scope.spectating(player.getUniqueId())) {
                 continue;
             }
             if (!player.getBoundingBox().overlaps(hitbox)) {

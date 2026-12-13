@@ -38,8 +38,6 @@ public final class RaceKit {
         this.messages = context.messages();
         this.plugin = context.plugin();
         this.resetCooldownTicks = resetCooldownTicks;
-        scope.onDetach(this::reveal);
-        scope.onClose(() -> scope.onlinePlayers().forEach(this::reveal));
     }
 
     public void giveReset(Player player, int slot) {
@@ -78,7 +76,7 @@ public final class RaceKit {
 
     private void toggle(Player viewer, boolean hide) {
         for (Player other : scope.onlinePlayers()) {
-            if (other == viewer) {
+            if (other == viewer || scope.spectating(other.getUniqueId())) {
                 continue;
             }
             if (hide) {
@@ -91,16 +89,6 @@ public final class RaceKit {
                 ? item(Material.ENDER_PEARL, "minigame.race-item-show")
                 : item(Material.ENDER_EYE, "minigame.race-item-hide"));
         viewer.playSound(viewer, Sound.UI_BUTTON_CLICK, 0.5f, hide ? 0.8f : 1.2f);
-    }
-
-    /** Undo every hide between this player and the others, both ways. */
-    private void reveal(Player player) {
-        for (Player other : scope.onlinePlayers()) {
-            if (other != player) {
-                other.showPlayer(plugin, player);
-                player.showPlayer(plugin, other);
-            }
-        }
     }
 
     /** Announces a finisher and lets them watch as a spectator after two seconds. */

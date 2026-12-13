@@ -11,6 +11,7 @@ import dev.epicc.lobby.parkour.LobbyParkourService;
 import dev.epicc.minigame.ElytraCourse;
 import dev.epicc.minigame.ElytraCourseStore;
 import dev.epicc.minigame.ElytraDemoCourse;
+import dev.epicc.minigame.ElytraRing;
 import dev.epicc.minigame.ArenaMap;
 import dev.epicc.minigame.ArenaMapStore;
 import dev.epicc.minigame.HotPotatoPlaza;
@@ -273,7 +274,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
             messages.send(sender, "admin.hotpotato-usage");
             return;
         }
-        MinigameArenaSpec arena = config.hotPotatoArena();
+        MinigameArenaSpec arena = config.hotPotato().arena();
         if (!arena.isValid() || !HotPotatoPlaza.fits(arena)) {
             messages.send(sender, "admin.hotpotato-invalid");
             return;
@@ -563,20 +564,23 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
                 }
                 String id = args[2].toLowerCase(Locale.ROOT);
                 double radius = config.elytraDefaultRingRadius();
-                if (args.length >= 4) {
-                    try {
+                double shift = 0.0;
+                try {
+                    if (args.length >= 4) {
                         radius = Double.parseDouble(args[3]);
-                    } catch (NumberFormatException exception) {
-                        messages.send(player, "admin.elytra-invalid-radius");
-                        return;
                     }
+                    if (args.length >= 5) {
+                        shift = Double.parseDouble(args[4]);
+                    }
+                } catch (NumberFormatException exception) {
+                    radius = Double.NaN;
                 }
-                if (!Double.isFinite(radius) || radius <= 0.0) {
-                    messages.send(player, "admin.elytra-invalid-radius");
+                ElytraRing ring = ElytraRing.from(player.getEyeLocation(), radius, shift);
+                if (!ring.isValid()) {
+                    messages.send(player, "admin.elytra-invalid-ring");
                     return;
                 }
-                double ringRadius = radius;
-                elytraCourses.update(id, current -> current.withRing(player.getEyeLocation(), ringRadius));
+                elytraCourses.update(id, current -> current.withRing(ring));
                 messages.send(player, sub.equals("finish")
                         ? "admin.elytra-finish-added"
                         : "admin.elytra-ring-added", "id", id,

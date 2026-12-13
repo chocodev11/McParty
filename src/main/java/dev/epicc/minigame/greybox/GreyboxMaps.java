@@ -18,7 +18,7 @@ public final class GreyboxMaps {
         MAPS.put(SpeedRaceCanyon.ID, SpeedRaceCanyon::build);
         MAPS.put(ShootingRangeFarm.ID, ShootingRangeFarm::build);
         MAPS.put(LaserTagYard.ID, LaserTagYard::build);
-        MAPS.put(SummitRuins.ID, SummitRuins::build);
+        MAPS.put(WorldTree.ID, WorldTree::build);
         MAPS.put(BlockJumpWorkshop.ID, BlockJumpWorkshop::build);
         MAPS.put(SkywarsCrystalIsles.ID, SkywarsCrystalIsles::build);
         MAPS.put(WardenAncientCity.ID, WardenAncientCity::build);

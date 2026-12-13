@@ -4,7 +4,7 @@ package dev.epicc.minigame.speedrace;
 public record SpeedRaceSettings(
         int timeoutSeconds,
         int finishGraceSeconds,
-        int resetPenaltySeconds,
+        int resetPenaltyTicks,
         int resetCooldownTicks,
         int baseSpeedAmplifier,
         boolean invisibleRacers,

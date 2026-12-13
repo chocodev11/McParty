@@ -10,6 +10,7 @@ import com.infernalsuite.asp.api.world.properties.SlimeProperties;
 import com.infernalsuite.asp.api.world.properties.SlimePropertyMap;
 import com.infernalsuite.asp.loaders.file.FileLoader;
 import org.bukkit.Bukkit;
+import org.bukkit.Chunk;
 import org.bukkit.GameRules;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -21,6 +22,8 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -275,6 +278,32 @@ public final class SlimeWorldService {
 
     public Optional<World> loadClone(UUID instanceId, SlimeWorld clone) {
         return loadClone(instanceId, "", clone);
+    }
+
+    /**
+     * Load everything players can see from {@code centers} in the background and keep it until the clone is unloaded.
+     * A game start that touches blocks then never waits for a chunk, and a board does not drop its chunks in one burst
+     * whenever the party leaves for a minigame (ASP converts each one on the main thread, and back on return).
+     */
+    public void keepInViewLoaded(World world, Collection<Location> centers) {
+        // A ticket also holds the two chunks around it
+        int radius = Math.max(0, world.getViewDistance() - 1);
+        Set<Long> chunks = new HashSet<>();
+        for (Location center : centers) {
+            int centerX = center.getBlockX() >> 4;
+            int centerZ = center.getBlockZ() >> 4;
+            for (int x = centerX - radius; x <= centerX + radius; x++) {
+                for (int z = centerZ - radius; z <= centerZ + radius; z++) {
+                    if (chunks.add(Chunk.getChunkKey(x, z))) {
+                        world.getChunkAtAsync(x, z, chunk -> {
+                            if (isInstanceWorld(world)) {
+                                chunk.addPluginChunkTicket(plugin);
+                            }
+                        });
+                    }
+                }
+            }
+        }
     }
 
     /** Callers must evacuate players before unloading a managed clone. */

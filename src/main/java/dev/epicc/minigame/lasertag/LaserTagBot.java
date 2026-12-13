@@ -4,6 +4,7 @@ import dev.epicc.bot.BotBody;
 import dev.epicc.bot.BotBrain;
 import dev.epicc.bot.BotRoamer;
 import dev.epicc.minigame.MatchScope;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
 
 import java.util.concurrent.ThreadLocalRandom;
@@ -41,7 +42,9 @@ final class LaserTagBot implements BotBrain {
             return;
         }
         body.stop();
-        body.aim(target);
+        // Eye to eye is the line that was checked; cover may still hide the rest of the target
+        Location eye = target.getEyeLocation();
+        body.face(eye.getX(), eye.getY(), eye.getZ());
         // Misses a few shots, like a person would
         if (ThreadLocalRandom.current().nextInt(4) != 0) {
             body.use();

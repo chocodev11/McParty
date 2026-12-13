@@ -4,6 +4,8 @@ import dev.epicc.config.MessageService;
 import io.papermc.paper.scoreboard.numbers.NumberFormat;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.scoreboard.Criteria;
@@ -24,6 +26,9 @@ import java.util.function.Predicate;
 /**
  * Sidebar and boss bar for one match. Every player gets a private scoreboard so the sidebar can
  * highlight their own row; the previous scoreboard returns when they leave or the scope closes.
+ * <p>
+ * The sidebar carries the clock and the ranking, so the boss bar is only for what they cannot say: a fuse, a phase
+ * or the state of the hill.
  */
 public final class MatchHud {
 
@@ -31,19 +36,27 @@ public final class MatchHud {
     public record Row(UUID playerId, String metric, int place, boolean out) {
     }
 
-    private record Sidebar(Scoreboard previous, Scoreboard board, Objective objective, List<Component> shown) {
+    /** {@code number} is the right-aligned column, empty on every line but the ranking. */
+    private record Line(Component text, Component number) {
+    }
+
+    private record Sidebar(Scoreboard previous, Scoreboard board, Objective objective, List<Line> shown) {
     }
 
     private static final int MAX_ROWS = 5;
     /** Sidebar lines sort by score, so line 0 gets the highest. */
     private static final int TOP_SCORE = 15;
+    private static final int LOW_SECONDS = 10;
+    private static final Line SPACER = new Line(Component.empty(), Component.empty());
 
     private final MatchScope scope;
     private final MessageService messages;
     private final String displayName;
     private final Map<UUID, Sidebar> sidebars = new HashMap<>();
+    /** Lines of the last render by message key and placeholders: most of them repeat for every viewer and second. */
+    private Map<List<String>, Component> parsed = Map.of();
     private List<Row> rows = List.of();
-    private BossBar bossBar;
+    private final Map<UUID, BossBar> bars = new HashMap<>();
     private int shownSeconds = -1;
 
     private MatchHud(MatchScope scope, String displayName) {
@@ -61,18 +74,20 @@ public final class MatchHud {
         for (Player player : players) {
             Scoreboard board = Bukkit.getScoreboardManager().getNewScoreboard();
             Objective objective = board.registerNewObjective(
-                    "mcparty", Criteria.DUMMY, hud.messages.get("minigame.hud-title")
+                    "mcparty", Criteria.DUMMY, hud.messages.get("minigame.side-title")
             );
             objective.setDisplaySlot(DisplaySlot.SIDEBAR);
-            objective.numberFormat(NumberFormat.blank());
+            // One team: its members see each other translucent when invisible, as ghosts and faded racers are.
+            // The client also predicts pushing from the teams on its own scoreboard
+            Team team = board.registerNewTeam("match");
+            team.setCanSeeFriendlyInvisibles(true);
             if (!playerCollision) {
-                // The client predicts pushing from the teams on its own scoreboard
-                Team team = board.registerNewTeam("match");
                 team.setOption(Team.Option.COLLISION_RULE, Team.OptionStatus.NEVER);
-                for (Player member : players) {
-                    team.addEntry(member.getName());
-                }
             }
+            for (Player member : players) {
+                team.addEntry(member.getName());
+            }
+            board.registerNewTeam("marked").color(NamedTextColor.RED);
             hud.sidebars.put(
                     player.getUniqueId(),
                     new Sidebar(player.getScoreboard(), board, objective, new ArrayList<>())
@@ -85,30 +100,14 @@ public final class MatchHud {
         return hud;
     }
 
-    /** Stealth games: no names above heads. Only with {@code playerCollision} off, which creates the team. */
-    public void hideNameTags() {
+    /** A red name and a red outline for a glowing player, on every scoreboard. */
+    public void mark(Player player, boolean marked) {
         for (Sidebar sidebar : sidebars.values()) {
-            sidebar.board().getTeam("match").setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.NEVER);
+            sidebar.board().getTeam(marked ? "marked" : "match").addEntry(player.getName());
         }
     }
 
-    /** Boss bar and sidebar clock. Cheap to call every tick: the bar only moves every 4 ticks. */
-    public void timer(int ticksLeft, int totalTicks) {
-        int seconds = Math.max(0, (ticksLeft + 19) / 20);
-        boolean newSecond = seconds != shownSeconds;
-        clock(ticksLeft);
-        if (newSecond || ticksLeft % 4 == 0) {
-            float progress = Math.clamp((float) ticksLeft / totalTicks, 0f, 1f);
-            bar(
-                    messages.get("minigame.hud-bossbar", "name", displayName, "time", clockText(seconds)),
-                    progress,
-                    progress > 0.5f ? BossBar.Color.GREEN
-                            : progress > 0.2f ? BossBar.Color.YELLOW : BossBar.Color.RED
-            );
-        }
-    }
-
-    /** Sidebar clock only, for games whose boss bar shows something else. */
+    /** Sidebar clock. Cheap to call every tick: only a new second is sent. */
     public void clock(int ticksLeft) {
         int seconds = Math.max(0, (ticksLeft + 19) / 20);
         if (seconds != shownSeconds) {
@@ -117,18 +116,38 @@ public final class MatchHud {
         }
     }
 
-    /** Boss bar only. Unchanged values send nothing. */
+    /** The same boss bar for everyone. Unchanged values send nothing. */
     public void bar(Component label, float progress, BossBar.Color color) {
-        if (bossBar == null) {
-            bossBar = BossBar.bossBar(label, progress, color, BossBar.Overlay.PROGRESS);
-            for (Player player : scope.onlinePlayers()) {
-                player.showBossBar(bossBar);
-            }
+        for (Player player : scope.onlinePlayers()) {
+            bar(player, label, progress, color);
+        }
+    }
+
+    public void bar(Player player, Component label, float progress, BossBar.Color color) {
+        BossBar bar = bars.get(player.getUniqueId());
+        if (bar == null) {
+            bar = BossBar.bossBar(label, progress, color, BossBar.Overlay.PROGRESS);
+            bars.put(player.getUniqueId(), bar);
+            player.showBossBar(bar);
             return;
         }
-        bossBar.name(label);
-        bossBar.progress(progress);
-        bossBar.color(color);
+        bar.name(label);
+        bar.progress(progress);
+        bar.color(color);
+    }
+
+    /** Takes the boss bar away until the next {@link #bar}. */
+    public void clearBar() {
+        for (Player player : scope.onlinePlayers()) {
+            clearBar(player);
+        }
+    }
+
+    public void clearBar(Player player) {
+        BossBar bar = bars.remove(player.getUniqueId());
+        if (bar != null) {
+            player.hideBossBar(bar);
+        }
     }
 
     /** Ranking rows, best first. */
@@ -165,21 +184,38 @@ public final class MatchHud {
     }
 
     private void render() {
+        Map<List<String>, Component> used = new HashMap<>();
         for (Player player : scope.onlinePlayers()) {
             Sidebar sidebar = sidebars.get(player.getUniqueId());
             if (sidebar != null) {
-                show(sidebar, lines(player.getUniqueId()));
+                show(sidebar, lines(player.getUniqueId(), used));
             }
         }
+        parsed = used;
     }
 
-    private List<Component> lines(UUID viewer) {
-        List<Component> lines = new ArrayList<>();
-        lines.add(messages.get("minigame.hud-minigame-label"));
-        lines.add(messages.get("minigame.hud-value", "value", displayName));
+    /** {@code message} is a message key followed by placeholder names and values. */
+    private Component line(Map<List<String>, Component> used, String... message) {
+        return used.computeIfAbsent(List.of(message), key -> {
+            Component last = parsed.get(key);
+            if (last != null) {
+                return last;
+            }
+            TagResolver[] placeholders = new TagResolver[message.length / 2];
+            for (int i = 0; i < placeholders.length; i++) {
+                placeholders[i] = MessageService.ph(message[i * 2 + 1], message[i * 2 + 2]);
+            }
+            return messages.get(message[0], placeholders);
+        });
+    }
+
+    private List<Line> lines(UUID viewer, Map<List<String>, Component> used) {
+        List<Line> lines = new ArrayList<>();
+        lines.add(SPACER);
+        lines.add(text(line(used, "minigame.side-game", "name", displayName)));
         if (shownSeconds >= 0) {
-            lines.add(messages.get("minigame.hud-time-label"));
-            lines.add(messages.get("minigame.hud-value", "value", clockText(shownSeconds)));
+            lines.add(text(line(used, shownSeconds <= LOW_SECONDS ? "minigame.side-time-low" : "minigame.side-time",
+                    "time", clockText(shownSeconds))));
         }
         if (rows.isEmpty()) {
             return lines;
@@ -195,39 +231,56 @@ public final class MatchHud {
                 alive++;
             }
         }
-        lines.add(own >= 0 && rows.get(own).place() > 0
-                ? messages.get("minigame.hud-place", "place", Integer.toString(rows.get(own).place()))
-                : messages.get("minigame.hud-alive",
-                        "alive", Integer.toString(alive), "total", Integer.toString(rows.size())));
+        String total = Integer.toString(rows.size());
+        lines.add(text(own >= 0 && rows.get(own).place() > 0
+                ? line(used, "minigame.side-place", "place", Integer.toString(rows.get(own).place()), "total", total)
+                : line(used, "minigame.side-alive", "alive", Integer.toString(alive), "total", total)));
+        lines.add(SPACER);
 
         int shown = Math.min(MAX_ROWS, rows.size());
         for (int i = 0; i < shown; i++) {
             // The viewer's own row is always visible: it takes the last slot when ranked lower
             int index = i == shown - 1 && own >= shown ? own : i;
-            lines.add(rowLine(rows.get(index), index == own));
+            lines.add(rowLine(rows.get(index), index == own, used));
         }
         if (rows.size() > shown) {
-            lines.add(messages.get("minigame.hud-more", "count", Integer.toString(rows.size() - shown)));
+            lines.add(text(line(used, "minigame.side-more", "count", Integer.toString(rows.size() - shown))));
         }
         return lines;
     }
 
-    private Component rowLine(Row row, boolean own) {
-        String key = row.out() ? "minigame.hud-row-out" : own ? "minigame.hud-row-self" : "minigame.hud-row";
-        String metric = row.metric().isEmpty() ? "" : row.metric() + " ";
-        return messages.get(key, "metric", metric, "player", scope.name(row.playerId()));
+    private static Line text(Component text) {
+        return new Line(text, Component.empty());
+    }
+
+    private Line rowLine(Row row, boolean own, Map<List<String>, Component> used) {
+        String player = scope.name(row.playerId());
+        if (row.out()) {
+            return new Line(line(used, "minigame.side-row-out", "player", player),
+                    line(used, "minigame.side-metric-out"));
+        }
+        Component metric = row.metric().isEmpty() ? Component.empty()
+                : line(used, own ? "minigame.side-metric-self" : "minigame.side-metric", "metric", row.metric());
+        Component name = line(used, own ? "minigame.side-row-self" : "minigame.side-row", "player", player);
+        if (row.place() == 0) {
+            return new Line(name, metric);
+        }
+        Component rank = row.place() <= 3 ? line(used, "minigame.side-rank-" + row.place())
+                : line(used, "minigame.side-rank", "place", Integer.toString(row.place()));
+        return new Line(Component.textOfChildren(rank, Component.space(), name), metric);
     }
 
     /** Only lines that changed are sent again. */
-    private static void show(Sidebar sidebar, List<Component> lines) {
-        List<Component> shown = sidebar.shown();
+    private static void show(Sidebar sidebar, List<Line> lines) {
+        List<Line> shown = sidebar.shown();
         for (int i = 0; i < lines.size(); i++) {
             if (i < shown.size() && shown.get(i).equals(lines.get(i))) {
                 continue;
             }
             Score score = sidebar.objective().getScore(entry(i));
             score.setScore(TOP_SCORE - i);
-            score.customName(lines.get(i));
+            score.customName(lines.get(i).text());
+            score.numberFormat(NumberFormat.fixed(lines.get(i).number()));
         }
         for (int i = lines.size(); i < shown.size(); i++) {
             sidebar.board().resetScores(entry(i));
@@ -250,9 +303,7 @@ public final class MatchHud {
             return;
         }
         player.setScoreboard(sidebar.previous());
-        if (bossBar != null) {
-            player.hideBossBar(bossBar);
-        }
+        clearBar(player);
     }
 
     private void removeAll() {

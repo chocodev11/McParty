@@ -1,7 +1,6 @@
 package dev.epicc.minigame;
 
 import dev.epicc.minigame.greybox.Marker;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Sound;
@@ -57,15 +56,16 @@ public final class CoinPickups {
         CoinPickups pickups = new CoinPickups(scope, plugin, onPickup);
         for (Marker spot : spots) {
             Location at = new Location(world, spot.x(), spot.y() + HOVER, spot.z());
-            scope.keepLoaded(at);
-            ItemDisplay display = scope.track(world.spawn(at, ItemDisplay.class, spawned -> {
-                spawned.setItemStack(new ItemStack(look));
-                spawned.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
-                spawned.setTransformation(pose(0.0f));
-                spawned.setBrightness(new Display.Brightness(15, 15));
-                spawned.setPersistent(false);
-            }));
-            pickups.coins.add(new Coin(display, BoundingBox.of(at, 0.5, 0.6, 0.5), new HashSet<>()));
+            scope.keepLoaded(at, () -> {
+                ItemDisplay display = scope.track(world.spawn(at, ItemDisplay.class, spawned -> {
+                    spawned.setItemStack(new ItemStack(look));
+                    spawned.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
+                    spawned.setTransformation(pose(0.0f));
+                    spawned.setBrightness(new Display.Brightness(15, 15));
+                    spawned.setPersistent(false);
+                }));
+                pickups.coins.add(new Coin(display, BoundingBox.of(at, 0.5, 0.6, 0.5), new HashSet<>()));
+            });
         }
         scope.repeating(1L, CHECK_TICKS, pickups::check);
         scope.repeating(1L, SPIN_TICKS, pickups::spin);
@@ -73,7 +73,7 @@ public final class CoinPickups {
 
     private void check() {
         for (Player player : scope.onlinePlayers()) {
-            if (player.getGameMode() == GameMode.SPECTATOR) {
+            if (scope.spectating(player.getUniqueId())) {
                 continue;
             }
             BoundingBox body = player.getBoundingBox();

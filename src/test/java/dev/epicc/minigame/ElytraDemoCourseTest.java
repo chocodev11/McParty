@@ -1,6 +1,5 @@
 package dev.epicc.minigame;
 
-import org.bukkit.Location;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -13,10 +12,7 @@ final class ElytraDemoCourseTest {
 
     private static final ElytraCourse COURSE = ElytraDemoCourse.course();
     private static final List<ElytraRing> RINGS = COURSE.rings();
-    private static final double GRAVITY = 0.08;
-    /** Same hitbox padding as ElytraMinigame. */
-    private static final double RING_PADDING = 0.4;
-    private static final int MAX_TICKS = 20 * 90;
+    private static final int LINES = 100;
 
     @Test
     void courseIsReadyAndInsideTheDesignContract() {
@@ -47,90 +43,62 @@ final class ElytraDemoCourseTest {
     }
 
     @Test
-    void aPilotAimingAtEachRingFliesTheWholeCourse() {
-        int ticks = fly(0.0, 0);
-        assertTrue(ticks > 0, "the ideal pilot misses a ring");
-        assertTrue(ticks < 20 * 45, "flight takes " + ticks / 20.0 + " s");
+    void noTwoMatchesFlyTheSameLine() {
+        for (int i = 1; i < RINGS.size() - 1; i++) {
+            ElytraRing home = RINGS.get(i);
+            double lowest = Double.MAX_VALUE;
+            double highest = -Double.MAX_VALUE;
+            for (long line = 0; line < LINES; line++) {
+                ElytraGate gate = ElytraGate.draw(RINGS, new Random(line)).get(i);
+                for (int tick = 0; tick < 200; tick += 5) {
+                    ElytraRing at = gate.at(tick);
+                    double off = Math.sqrt(sq(at.x() - home.x()) + sq(at.y() - home.y()) + sq(at.z() - home.z()));
+                    assertTrue(off <= home.shift() + 1.0e-9, "ring " + (i + 1) + " drifts " + off);
+                }
+                lowest = Math.min(lowest, gate.home().y() - home.y());
+                highest = Math.max(highest, gate.home().y() - home.y());
+            }
+            assertTrue(highest - lowest >= home.shift(), "ring " + (i + 1) + " hardly moves");
+        }
     }
 
     @Test
-    void aSloppyPilotStillFinishesMostRuns() {
-        int finished = 0;
-        for (long seed = 0; seed < 20; seed++) {
-            if (fly(1.5, seed) > 0) {
-                finished++;
-            }
-        }
-        assertTrue(finished >= 18, "only " + finished + " of 20 sloppy runs finish");
+    void firstAndFinishRingStayWhereTheMapShowsThem() {
+        List<ElytraGate> gates = ElytraGate.draw(RINGS, new Random(1));
+        assertEquals(RINGS.getFirst(), gates.getFirst().at(50));
+        assertEquals(RINGS.getLast(), gates.getLast().at(50));
     }
 
-    /**
-     * Ticks to cross every ring flying at the next ring's centre with an aim error of {@code sigma}
-     * degrees, or -1 when the run misses one. Glide step is LivingEntity#updateFallFlyingMovement
-     * (26.1.2); the launch velocity is the one ElytraMinigame applies.
-     */
-    private static int fly(double sigma, long seed) {
-        Random random = new Random(seed);
-        double[] pos = {COURSE.arenaSpec().spawnX(), COURSE.arenaSpec().spawnY(), COURSE.arenaSpec().spawnZ()};
-        double[] vel = {0.0, 0.75, 0.65};
-        double yawError = 0.0;
-        double pitchError = 0.0;
-        int next = 0;
-        for (int tick = 1; tick <= MAX_TICKS; tick++) {
-            ElytraRing target = RINGS.get(next);
-            double dx = target.x() - pos[0];
-            double dy = target.y() - pos[1];
-            double dz = target.z() - pos[2];
-            yawError = 0.9 * yawError + random.nextGaussian() * sigma;
-            pitchError = 0.9 * pitchError + random.nextGaussian() * sigma;
-            double yaw = Math.atan2(-dx, dz) + Math.toRadians(yawError);
-            double pitch = Math.atan2(-dy, Math.hypot(dx, dz)) + Math.toRadians(pitchError);
-            pitch = Math.max(Math.toRadians(-45.0), Math.min(Math.toRadians(65.0), pitch));
-
-            Location from = new Location(null, pos[0], pos[1], pos[2]);
-            glide(vel, yaw, pitch);
-            pos[0] += vel[0];
-            pos[1] += vel[1];
-            pos[2] += vel[2];
-            Location to = new Location(null, pos[0], pos[1], pos[2]);
-            while (next < RINGS.size() && RINGS.get(next).collision(from, to, RING_PADDING).isPresent()) {
-                next++;
+    /** Every drawn line can be flown: whatever the rings do, a decent pilot gets home within the time. */
+    @Test
+    void everyDrawnLineCanBeFlown() {
+        for (long line = 0; line < LINES; line++) {
+            int finished = 0;
+            for (long seed = 0; seed < 6; seed++) {
+                if (GlidePilot.fly(line, 0.0, 1.5, new Random(line * 31 + seed)).finished()) {
+                    finished++;
+                }
             }
-            if (next == RINGS.size()) {
-                return tick;
-            }
-            if (pos[1] < RINGS.getLast().y() - 120.0) {
-                return -1;
-            }
+            assertTrue(finished >= 4, "line " + line + " is finished " + finished + " of 6 times");
         }
-        return -1;
     }
 
-    /** Pitch is positive looking down, like the game's xRot. */
-    private static void glide(double[] vel, double yaw, double pitch) {
-        double lookX = -Math.sin(yaw) * Math.cos(pitch);
-        double lookZ = Math.cos(yaw) * Math.cos(pitch);
-        double lookHorizontal = Math.hypot(lookX, lookZ);
-        double speedHorizontal = Math.hypot(vel[0], vel[2]);
-        double lift = sq(Math.cos(pitch));
-        vel[1] += GRAVITY * (-1.0 + lift * 0.75);
-        if (vel[1] < 0.0) {
-            double convert = vel[1] * -0.1 * lift;
-            vel[0] += lookX * convert / lookHorizontal;
-            vel[1] += convert;
-            vel[2] += lookZ * convert / lookHorizontal;
+    /** Hard enough to come back for: most flights miss a ring or two, few are clean, hardly any is hopeless. */
+    @Test
+    void aDecentPilotMissesARingNowAndThen() {
+        int clean = 0;
+        int retries = 0;
+        int ticks = 0;
+        for (long line = 0; line < LINES; line++) {
+            GlidePilot.Flight flight = GlidePilot.fly(line, 0.0, 1.5, new Random(line));
+            clean += flight.retries() == 0 ? 1 : 0;
+            retries += flight.retries();
+            ticks += flight.path().size();
         }
-        if (pitch < 0.0) {
-            double convert = speedHorizontal * -Math.sin(pitch) * 0.04;
-            vel[0] -= lookX * convert / lookHorizontal;
-            vel[1] += convert * 3.2;
-            vel[2] -= lookZ * convert / lookHorizontal;
-        }
-        vel[0] += (lookX / lookHorizontal * speedHorizontal - vel[0]) * 0.1;
-        vel[2] += (lookZ / lookHorizontal * speedHorizontal - vel[2]) * 0.1;
-        vel[0] *= 0.99;
-        vel[1] *= 0.98;
-        vel[2] *= 0.99;
+        double seconds = ticks / 20.0 / LINES;
+        assertTrue(clean >= LINES / 10 && clean <= LINES / 2, clean + " of " + LINES + " flights are clean");
+        assertTrue(retries <= 3 * LINES, retries + " retries in " + LINES + " flights");
+        assertTrue(seconds >= 30.0 && seconds <= 60.0, "a flight takes " + seconds + " s");
     }
 
     private static double sq(double value) {

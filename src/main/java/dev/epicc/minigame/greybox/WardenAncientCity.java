@@ -11,7 +11,7 @@ import java.util.Map;
 /**
  * Warden Escape stand-in: the Dragon Escape layout in an Ancient City. About 320 blocks of floating rocks carry what
  * is left of a deep-dark city over the void, from a forecourt to a reinforced deepslate gate. Sculk has grown over
- * the rocks like turf, the worn streets keep a wool runner down the middle (the quiet line) and dark oak posts and
+ * the rocks like turf, the worn streets keep a wool runner down the middle (the racing line) and dark oak posts and
  * soul lanterns stand along their open edges. Everything is deepslate in near-equal tones: cracked patches in the
  * masonry, ribbed rock that darkens towards its hanging tips, dark courses at the foot of the walls. In running
  * order:
@@ -20,15 +20,15 @@ import java.util.Map;
  *   <li>street under a cliff, sculk sensors beside the runner, a crack to jump and a ruined wall to balance along
  *   under an overhang</li>
  *   <li>broken bridge of floating road pieces and one stretch of timber deck</li>
- *   <li>great stair up the face of a rock, into a pillared gallery cut into it: Warden A</li>
+ *   <li>great stair up the face of a rock, into a pillared gallery cut into it</li>
  *   <li>causeway around a fallen bell tower, or floating stones straight across</li>
- *   <li>stair down into the ice vault, a cut between two rocks: Warden C, from seven players on</li>
+ *   <li>stair down into the ice vault, a cut between two rocks</li>
  *   <li>collapsed quarter: the street swings out and back, or floating stones straight ahead</li>
- *   <li>gate terrace between two rocks with four lure alcoves, up to the portal: Warden B</li>
+ *   <li>gate terrace between two rocks with four alcoves, up to the portal</li>
  * </ol>
- * Five identical arches are the checkpoints. Each Warden walks four {@code patrol_a|b|c} points on its own rock, and
- * gaps it cannot jump keep it there. Every shrieker is also a marker, the echo shards ({@code coin}) lie on the risky
- * lines and the {@code route} points trace the racing line for distance ranking. The course needs no jump over a gap
+ * The Warden climbs out of the {@code den} behind the forecourt and tears the course out behind the runners. Five
+ * identical arches mark how far they came. Every shrieker is also a marker, the echo shards ({@code coin}) lie on the risky
+ * lines and the {@code route} points trace the racing line the Warden follows. The course needs no jump over a gap
  * of 2; the two shortcuts and most shards need gaps of 3. A runner below {@link #FALL_Y} has fallen.
  */
 public final class WardenAncientCity {
@@ -89,18 +89,18 @@ public final class WardenAncientCity {
         street(deck, markers, route);
         streetCliff(deck);
         brokenBridge(deck, markers, route);
-        checkpoint(deck, markers, route, 10, GROUND, 72, 82);
+        arch(deck, route, 10, GROUND, 72, 82);
         greatStair(deck, markers, route);
         gallery(deck, markers, route);
         stairRock(deck);
         alcoves(deck.v);
-        checkpoint(deck, markers, route, -5, HIGH_STREET, 138, 148);
+        arch(deck, route, -5, HIGH_STREET, 138, 148);
         causeway(deck, markers, route);
-        checkpoint(deck, markers, route, -9, HIGH_STREET, 180, 189);
+        arch(deck, route, -9, HIGH_STREET, 180, 189);
         iceVault(deck, markers, route);
-        checkpoint(deck, markers, route, -3, VAULT, 220, 228);
+        arch(deck, route, -3, VAULT, 220, 228);
         collapsedQuarter(deck, markers, route);
-        checkpoint(deck, markers, route, -1, VAULT + 1, 255, 264);
+        arch(deck, route, -1, VAULT + 1, 255, 264);
         gateTerrace(deck, markers, route);
         portal(deck, markers);
         runner(deck, route);
@@ -110,7 +110,7 @@ public final class WardenAncientCity {
         horizon(v);
         sculkFringe(v);
         weather(v);
-        wardens(markers);
+        markers.add(new Marker("den", 0.5, GROUND + 1, -24.5, 0.0f));
         routePoints(markers, route);
         markers.add(Marker.at("fall", 0.5, FALL_Y, 0.5));
 
@@ -292,7 +292,7 @@ public final class WardenAncientCity {
         coin(markers, -3, GROUND + 2, 29);
         coin(markers, -2, GROUND + 2, 33);
 
-        // off the wool a step is heard: sensors on the stone either side of the runner
+        // sensors on the stone either side of the runner
         sensor(deck, streetX(15) + 3, GROUND, 15);
         sensor(deck, streetX(20) - 3, GROUND, 20);
         sensor(deck, streetX(33) + 3, GROUND, 33);
@@ -371,9 +371,8 @@ public final class WardenAncientCity {
         route.add(new int[]{9, GROUND + 1, 68});
     }
 
-    /** The same arch over a square island every time, so a checkpoint reads at a glance. */
-    private static void checkpoint(Deck deck, List<Marker> markers, List<int[]> route, int cx, int floor,
-                                   int z0, int z1) {
+    /** The same arch over a square island every time, so runners can count how far they came. */
+    private static void arch(Deck deck, List<int[]> route, int cx, int floor, int z0, int z1) {
         Voxels v = deck.v;
         int mid = (z0 + z1) / 2;
         for (int o = -4; o <= 4; o++) {
@@ -393,7 +392,6 @@ public final class WardenAncientCity {
         v.fill(cx - 3, floor + 6, mid, cx + 3, floor + 6, mid, "deepslate_tiles");
         v.fill(cx - 2, floor + 7, mid, cx + 2, floor + 7, mid, Blocks.slab("deepslate_tile_slab", false));
         v.set(cx, floor + 7, mid, "sculk_catalyst");
-        markers.add(new Marker("checkpoint", cx + 0.5, floor + 1, mid + 0.5, 0.0f));
         route.add(new int[]{cx, floor + 1, mid});
     }
 
@@ -449,8 +447,8 @@ public final class WardenAncientCity {
     }
 
     /**
-     * Warden A's hall, cut into the west face of the rock: ribbed arches, windows to the void on the open side, two
-     * shafts where the roof fell in with the rubble lying under them, and dark alcoves in the rock to hide in.
+     * A hall cut into the west face of the rock: ribbed arches, windows to the void on the open side, two
+     * shafts where the roof fell in with the rubble lying under them, and dark alcoves in the rock.
      */
     private static void gallery(Deck deck, List<Marker> markers, List<int[]> route) {
         Voxels v = deck.v;
@@ -638,7 +636,7 @@ public final class WardenAncientCity {
             deck.set(edge + lamp[1], floor, lamp[0], "polished_deepslate");
             deck.post(edge + lamp[1], floor, lamp[0]);
         }
-        // {z, side}: shriekers line the edges of the walkway; keep to the wool and they stay quiet
+        // {z, side}: shriekers line the edges of the walkway, clear of the wool
         for (int[] s : new int[][]{{151, 1}, {157, 1}, {171, -1}, {174, 1}, {178, -1}}) {
             shrieker(v, markers, deck.edge(-22, -3, s[0], s[1]), floor + 1, s[0]);
         }
@@ -805,13 +803,14 @@ public final class WardenAncientCity {
         route.add(new int[]{1, VAULT + 1, 239});
         route.add(new int[]{6, VAULT + 1, 239});
         route.add(new int[]{7, VAULT + 2, 242});
-        route.add(new int[]{7, VAULT + 2, 245});
+        route.add(new int[]{7, VAULT + 2, 247});
+        route.add(new int[]{6, VAULT + 2, 251});
         route.add(new int[]{2, VAULT + 2, 251});
     }
 
     /**
-     * Warden B's beat: an 11-wide terrace in two short flights between two rocks, with two dark alcoves cut into each
-     * rock to throw a lure into or to wait in, up to the portal.
+     * An 11-wide terrace in two short flights between two rocks, with two dark alcoves cut into each rock, up to the
+     * portal.
      */
     private static void gateTerrace(Deck deck, List<Marker> markers, List<int[]> route) {
         Voxels v = deck.v;
@@ -928,32 +927,6 @@ public final class WardenAncientCity {
         v.set(side * 9, PORTAL + 25, 289, LANTERN);
         v.set(side * 12, PORTAL + 23, 289, LANTERN);
         v.set(side * 7, PORTAL + 22, 289, LANTERN);
-    }
-
-    /**
-     * Each Warden walks a loop of four points on its own rock: A the gallery, B the gate terrace, C (from seven
-     * players on) the ice vault. They wake facing the way the runners come.
-     */
-    private static void wardens(List<Marker> markers) {
-        int hall = HIGH_STREET + 1;
-        patrol(markers, "a", new int[]{galleryX(121), hall, 121},
-                new int[]{galleryX(108) - 2, hall, 108}, new int[]{galleryX(134) - 2, hall, 134},
-                new int[]{galleryX(134) + 2, hall, 134}, new int[]{galleryX(108) + 2, hall, 108});
-        int top = PORTAL + 1;
-        int foot = avenueFloor(267) + 1;
-        patrol(markers, "b", new int[]{0, top, 283},
-                new int[]{-3, foot, 267}, new int[]{-3, top, 284}, new int[]{3, top, 284}, new int[]{3, foot, 267});
-        int vault = VAULT + 1;
-        patrol(markers, "c", new int[]{vaultX(209), vault, 209},
-                new int[]{vaultX(202) - 3, vault, 202}, new int[]{vaultX(217) - 3, vault, 217},
-                new int[]{vaultX(217) + 3, vault, 217}, new int[]{vaultX(202) + 3, vault, 202});
-    }
-
-    private static void patrol(List<Marker> markers, String name, int[] spawn, int[]... loop) {
-        markers.add(new Marker("warden", spawn[0] + 0.5, spawn[1], spawn[2] + 0.5, 180.0f));
-        for (int[] at : loop) {
-            markers.add(Marker.at("patrol_" + name, at[0] + 0.5, at[1], at[2] + 0.5));
-        }
     }
 
     /** The racing line, each point looking at the next. */
@@ -1224,8 +1197,8 @@ public final class WardenAncientCity {
     }
 
     /**
-     * The wool path and its blue carpet dashes follow the route wherever there is a clear flat floor, so the racing
-     * line is also the quiet line a runner reads.
+     * The wool path and its blue carpet dashes follow the route wherever there is a clear flat floor, so a runner
+     * reads the racing line off the floor.
      */
     private static void runner(Deck deck, List<int[]> route) {
         Voxels v = deck.v;

@@ -1,11 +1,8 @@
 package dev.epicc.minigame;
 
-import com.destroystokyo.paper.event.player.PlayerJumpEvent;
-import io.papermc.paper.event.entity.WardenAngerChangeEvent;
 import org.bukkit.entity.Player;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
-import org.bukkit.event.block.BlockReceiveGameEvent;
 import org.bukkit.event.entity.EntityCombustEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
@@ -75,13 +72,6 @@ public interface MatchListener {
     default void onShootBow(Player shooter, EntityShootBowEvent event) {
     }
 
-    default void onJump(PlayerJumpEvent event) {
-    }
-
-    /** A vibration (sculk sensor, Warden) caused by {@code player}. */
-    default void onGameEvent(Player player, BlockReceiveGameEvent event) {
-    }
-
     /** Damage to an entity registered with {@link MatchScope#track}. */
     default void onTrackedDamage(EntityDamageEvent event) {
     }
@@ -91,9 +81,5 @@ public interface MatchListener {
     }
 
     default void onTrackedCombust(EntityCombustEvent event) {
-    }
-
-    /** A tracked Warden's anger toward an entity changes. */
-    default void onWardenAnger(WardenAngerChangeEvent event) {
     }
 }

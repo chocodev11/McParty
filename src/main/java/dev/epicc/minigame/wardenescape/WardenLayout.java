@@ -9,45 +9,34 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Warden Escape points read from an {@link ArenaMap}: {@code spawn}, {@code checkpoint} arches in running order,
- * the {@code finish}, {@code coin} shards, {@code shrieker} blocks, the {@code fall} height and the {@code warden}
- * spawns, the n-th of which walks {@code patrol_a}, {@code patrol_b}, ...
+ * Warden Escape points read from an {@link ArenaMap}: {@code spawn}, the {@code den} behind them where the Warden
+ * climbs out, the {@code route} of the racing line up to the {@code finish}, {@code coin} shards, {@code shrieker}
+ * blocks and the {@code fall} height.
  *
- * @param gates one plane per checkpoint, the finish last
- * @param poses where the gates are, the finish last; the checkpoints double as respawn points
- * @param lairs in the order the Wardens are added
+ * @param line   from the den over the route to the finish
+ * @param finish the plane across the track through the finish
  */
-public record WardenLayout(List<Marker> spawns, List<CheckpointGate> gates, List<Marker> poses, List<Marker> coins,
-                           List<Marker> shriekers, List<Lair> lairs, double fallY) {
+public record WardenLayout(List<Marker> spawns, ChaseLine line, CheckpointGate finish, List<Marker> coins,
+                           List<Marker> shriekers, double fallY) {
 
-    /** Half width of a gate: wider than the arches, whose islands end at the posts. */
+    /** Half width of the finish: wider than the portal, whose island ends at its posts. */
     private static final double GATE_HALF = 6.0;
     private static final double GATE_HEIGHT = 10.0;
 
-    public record Lair(Marker spawn, List<Marker> patrol) {
-    }
-
     public static Optional<WardenLayout> parse(ArenaMap map) {
         List<Marker> spawns = map.markers("spawn");
-        List<Marker> finish = map.markers("finish");
+        List<Marker> dens = map.markers("den");
+        List<Marker> route = map.markers("route");
+        List<Marker> finishes = map.markers("finish");
         List<Marker> falls = map.markers("fall");
-        List<Marker> poses = new ArrayList<>(map.markers("checkpoint"));
-        List<Marker> wardens = map.markers("warden");
-        if (spawns.size() < 2 || finish.size() != 1 || falls.size() != 1 || poses.isEmpty() || wardens.isEmpty()) {
+        if (spawns.size() < 2 || dens.size() != 1 || route.size() < 2 || finishes.size() != 1 || falls.size() != 1) {
             return Optional.empty();
         }
-        poses.add(finish.getFirst());
-        List<Lair> lairs = new ArrayList<>();
-        for (int i = 0; i < wardens.size(); i++) {
-            List<Marker> patrol = map.markers("patrol_" + (char) ('a' + i));
-            if (patrol.isEmpty()) {
-                return Optional.empty();
-            }
-            lairs.add(new Lair(wardens.get(i), patrol));
-        }
-        return Optional.of(new WardenLayout(spawns, poses.stream().map(WardenLayout::gate).toList(),
-                List.copyOf(poses), map.markers("coin"), map.markers("shrieker"), List.copyOf(lairs),
-                falls.getFirst().y()));
+        List<Marker> line = new ArrayList<>(dens);
+        line.addAll(route);
+        line.add(finishes.getFirst());
+        return Optional.of(new WardenLayout(spawns, new ChaseLine(line), gate(finishes.getFirst()),
+                map.markers("coin"), map.markers("shrieker"), falls.getFirst().y()));
     }
 
     /** The plane across the track through a pose, which looks along the track. */

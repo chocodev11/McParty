@@ -3,72 +3,78 @@ package dev.epicc.minigame;
 import dev.epicc.bot.BotRoamer;
 import dev.epicc.config.MessageService;
 import dev.epicc.containment.SlotBoundary;
+import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
+import org.bukkit.WorldBorder;
 import org.bukkit.entity.Player;
-import org.bukkit.entity.Projectile;
 import org.bukkit.entity.Snowball;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
-import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
- * Hot Potato minigame implementation.
- * <p>
- * Players throw the potato short distances to pass it around before the bomb explodes.
- * Melee attacks do not pass the potato.
+ * Hot Potato: everyone runs, and whoever holds a potato when the fuse ends is out. A potato is passed with a throw or
+ * a punch. Bigger groups get several potatoes on the same fuse, and every round burns faster.
  */
 public final class HotPotatoMinigame implements Minigame, MinigameSession, MatchListener {
 
-    private final int defaultBombSeconds;
-    private final double throwVelocity;
-    private final MinigameArenaSpec arenaSpec;
+    /** A fresh holder has to run a moment before passing it on, so a punch cannot bounce straight back. */
+    private static final int PASS_DELAY_TICKS = 10;
+    private static final double BLAST_RADIUS = 7.0;
+    private static final Title.Times CAUGHT_TIMES =
+            Title.Times.times(Duration.ZERO, Duration.ofMillis(700), Duration.ofMillis(200));
+
+    /** Held by {@code holder}; while it flies, that is the thrower, who gets it back after a miss. */
+    private static final class Potato {
+        private UUID holder;
+        private Snowball flying;
+        private int readyAt;
+    }
+
+    private final HotPotatoSettings settings;
     private final List<Integer> coinRewards;
+
+    private final List<Potato> potatoes = new ArrayList<>();
 
     private MessageService messages;
     private MatchScope scope;
     private MatchHud hud;
     private EliminationTracker elimination;
-    private NamespacedKey potatoKey;
     private SlotBoundary boundary;
+    private int round;
+    private int tick;
+    private int fuseLeft;
+    private int fuseTicks;
+    private int breakLeft;
 
-    private UUID currentHolder;
-    private int bombTimerTicks;
-    private Projectile activeThrownPotato;
-    /** Potato is mid-flight: nobody holds the item until the projectile resolves. */
-    private boolean potatoInFlight;
-
-    public HotPotatoMinigame(
-            int bombSeconds,
-            double throwVelocity,
-            MinigameArenaSpec arenaSpec,
-            List<Integer> coinRewards
-    ) {
-        this.defaultBombSeconds = Math.max(5, bombSeconds);
-        this.throwVelocity = Math.max(0.3, throwVelocity);
-        this.arenaSpec = arenaSpec;
-        this.coinRewards = coinRewards == null || coinRewards.isEmpty() ? List.of(10, 7, 5, 3) : coinRewards;
+    public HotPotatoMinigame(HotPotatoSettings settings, List<Integer> coinRewards) {
+        this.settings = settings;
+        this.coinRewards = coinRewards;
     }
 
     @Override
@@ -83,289 +89,317 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
 
     @Override
     public Optional<MinigameArenaSpec> arenaSpec() {
-        return Optional.ofNullable(arenaSpec);
+        return Optional.of(settings.arena());
     }
 
     @Override
     public MinigameSession createSession() {
-        return new HotPotatoMinigame(defaultBombSeconds, throwVelocity, arenaSpec, coinRewards);
+        return new HotPotatoMinigame(settings, coinRewards);
     }
 
     @Override
     public void start(MinigameContext context, Consumer<MinigameResult> done) {
-        this.messages = context.messages();
-        this.potatoKey = new NamespacedKey(context.plugin(), "hot_potato");
-        this.scope = MatchScope.open(context, this, done);
-        this.elimination = new EliminationTracker(scope.playerIds(), coinRewards);
-        this.activeThrownPotato = null;
-        this.potatoInFlight = false;
-
-        if (elimination.aliveCount() == 0) {
+        messages = context.messages();
+        scope = MatchScope.open(context, this, done);
+        elimination = new EliminationTracker(scope.playerIds(), coinRewards);
+        if (elimination.aliveCount() < 2 || context.arena().isEmpty()) {
             scope.finish(elimination.result());
             return;
         }
 
         scope.protectFromDamage();
-        boundary = context.arena().map(arena -> arena.playArea().boundary()).orElse(null);
+        scope.lockInventory();
+        boundary = context.arena().get().playArea().boundary();
+        ArenaSpawns.ring(scope.onlinePlayers(), context.arena().get().playArea().spawn(), settings.spawnRadius());
+        scope.onlinePlayers().forEach(player -> {
+            player.setGameMode(GameMode.ADVENTURE);
+            speed(player, settings.runnerSpeedAmplifier());
+        });
+        scope.onDetach(player -> player.setWorldBorder(null));
+        scope.onClose(() -> scope.onlinePlayers().forEach(player -> player.setWorldBorder(null)));
         hud = MatchHud.attach(scope, displayName(), true);
         hud.rows(elimination);
         IntroSequence.run(scope, displayName(), this::go, "minigame.hot-potato-started");
     }
 
     private void go() {
-        givePotatoTo(elimination.randomAlive());
-        bombTimerTicks = defaultBombSeconds * 20;
-        scope.repeating(1L, 1L, this::tickBomb);
-        if (boundary != null) {
-            scope.drive(() -> new HotPotatoBot(scope, elimination::isAlive, () -> currentHolder,
-                    BotRoamer.within(boundary)));
+        startRound();
+        scope.repeating(1L, 1L, this::tick);
+        scope.drive(() -> new HotPotatoBot(scope, elimination::isAlive, this::isHolder, BotRoamer.within(boundary)));
+    }
+
+    private void startRound() {
+        round++;
+        fuseTicks = settings.fuseTicks(round);
+        fuseLeft = fuseTicks;
+        List<UUID> alive = new ArrayList<>(elimination.alive());
+        Collections.shuffle(alive);
+        for (UUID id : alive.subList(0, settings.potatoes(alive.size()))) {
+            Potato potato = new Potato();
+            potatoes.add(potato);
+            give(potato, id);
         }
     }
 
-    @Override
-    public void cancel() {
-        if (scope == null) {
+    private void tick() {
+        tick++;
+        if (breakLeft > 0) {
+            if (--breakLeft == 0) {
+                startRound();
+            }
             return;
         }
-        clearThrownPotato();
-        scope.close();
-    }
-
-    private void tickBomb() {
-        if (elimination.aliveCount() <= 1) {
-            finish();
-            return;
+        fuseLeft--;
+        if (fuseLeft % 4 == 0) {
+            hud.bar(messages.get("minigame.hot-potato-fuse", "seconds", Integer.toString(Math.ceilDiv(fuseLeft, 20))),
+                    (float) fuseLeft / fuseTicks, fuseLeft > 100 ? BossBar.Color.YELLOW : BossBar.Color.RED);
         }
-
-        bombTimerTicks--;
-        hud.timer(bombTimerTicks, defaultBombSeconds * 20);
-
-        // Projectile died without a hit event (despawn / world unload) — give the potato back
-        if (potatoInFlight && (activeThrownPotato == null || !activeThrownPotato.isValid())) {
-            activeThrownPotato = null;
-            givePotatoTo(currentHolder != null ? currentHolder : elimination.randomAlive());
+        boolean beep = fuseLeft % (fuseLeft > 100 ? 20 : fuseLeft > 40 ? 10 : 4) == 0;
+        for (Potato potato : potatoes) {
+            // A projectile can die without a hit event, such as outside the world
+            if (potato.flying != null && !potato.flying.isValid()) {
+                give(potato, potato.holder);
+            }
+            Location at = potato.flying != null ? potato.flying.getLocation() : locationOf(potato.holder);
+            if (at == null) {
+                continue;
+            }
+            at.getWorld().spawnParticle(Particle.FLAME, at, 3, 0.2, 0.3, 0.2, 0.02);
+            at.getWorld().spawnParticle(Particle.SMOKE, at, 2, 0.2, 0.3, 0.2, 0.01);
+            if (beep) {
+                at.getWorld().playSound(at, Sound.BLOCK_NOTE_BLOCK_HAT, 1.6f, 2.0f - 1.2f * fuseLeft / fuseTicks);
+            }
         }
-
-        Player holder = currentHolder != null ? Bukkit.getPlayer(currentHolder) : null;
-        if (holder != null && holder.isOnline()) {
-            int secondsLeft = Math.max(0, (bombTimerTicks + 19) / 20);
-            holder.sendActionBar(messages.get("minigame.hot-potato-holding", "seconds", Integer.toString(secondsLeft)));
-            Location loc = holder.getLocation().add(0, 1.2, 0);
-            holder.getWorld().spawnParticle(Particle.FLAME, loc, 3, 0.2, 0.3, 0.2, 0.02);
-            holder.getWorld().spawnParticle(Particle.SMOKE, loc, 2, 0.2, 0.3, 0.2, 0.01);
-        }
-
-        if (bombTimerTicks <= 0) {
-            explodeHolder();
+        if (fuseLeft <= 0) {
+            explode();
         }
     }
 
-    private void explodeHolder() {
-        if (currentHolder == null) {
-            selectRandomHolder();
-            return;
-        }
+    private static Location locationOf(UUID id) {
+        Player player = Bukkit.getPlayer(id);
+        return player == null ? null : player.getLocation().add(0.0, 1.2, 0.0);
+    }
 
-        UUID explodedId = currentHolder;
-        Player holder = Bukkit.getPlayer(explodedId);
-        if (holder != null && holder.isOnline()) {
-            playExplosion(holder.getLocation().add(0, 1.0, 0));
-            messages.send(holder, "minigame.hot-potato-exploded", "player", holder.getName());
+    private void explode() {
+        List<UUID> burnt = potatoes.stream().map(potato -> potato.holder).toList();
+        potatoes.forEach(HotPotatoMinigame::land);
+        potatoes.clear();
+        hud.clearBar();
+        for (UUID id : burnt) {
+            elimination.eliminate(id);
+            Player holder = Bukkit.getPlayer(id);
+            if (holder != null) {
+                release(holder);
+                blast(holder.getLocation().add(0.0, 1.0, 0.0));
+            }
+            scope.eliminate(id);
+            scope.broadcast("minigame.hot-potato-exploded", MessageService.ph("player", scope.name(id)));
         }
-
-        elimination.eliminate(explodedId);
         hud.rows(elimination);
-        scope.spectate(explodedId);
-        // A snowball still in the air would hand the potato out after the bomb already went off
-        clearThrownPotato();
-
-        scope.broadcast("minigame.hot-potato-exploded",
-                MessageService.ph("player", holder != null ? holder.getName() : "A player"));
-
         if (elimination.aliveCount() <= 1) {
-            finish();
+            scope.conclude(elimination.result());
             return;
         }
-        bombTimerTicks = defaultBombSeconds * 20;
-        selectRandomHolder();
+        breakLeft = settings.breakTicks();
     }
 
-    private static void playExplosion(Location loc) {
-        World world = loc.getWorld();
-        world.spawnParticle(Particle.EXPLOSION_EMITTER, loc, 5, 1.0, 1.0, 1.0, 0.1);
-        world.spawnParticle(Particle.EXPLOSION, loc, 25, 1.5, 1.5, 1.5, 0.2);
-        world.spawnParticle(Particle.FLASH, loc, 3, 0.5, 0.5, 0.5, 0.0, Color.WHITE);
-        world.spawnParticle(Particle.LAVA, loc, 30, 0.8, 0.8, 0.8, 0.1);
-        world.spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, loc, 20, 0.8, 0.8, 0.8, 0.05);
-        world.playSound(loc, Sound.ENTITY_GENERIC_EXPLODE, 2.0f, 0.8f);
-        world.playSound(loc, Sound.ENTITY_DRAGON_FIREBALL_EXPLODE, 1.5f, 0.9f);
+    /** Whoever still stands near the holder is thrown back, unhurt. */
+    private void blast(Location at) {
+        World world = at.getWorld();
+        world.spawnParticle(Particle.EXPLOSION_EMITTER, at, 5, 1.0, 1.0, 1.0, 0.1);
+        world.spawnParticle(Particle.EXPLOSION, at, 25, 1.5, 1.5, 1.5, 0.2);
+        world.spawnParticle(Particle.FLASH, at, 3, 0.5, 0.5, 0.5, 0.0, Color.WHITE);
+        world.spawnParticle(Particle.LAVA, at, 30, 0.8, 0.8, 0.8, 0.1);
+        world.spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, at, 20, 0.8, 0.8, 0.8, 0.05);
+        world.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 2.0f, 0.8f);
+        world.playSound(at, Sound.ENTITY_DRAGON_FIREBALL_EXPLODE, 1.5f, 0.9f);
+        for (UUID id : elimination.alive()) {
+            Player player = Bukkit.getPlayer(id);
+            if (player != null && player.getLocation().distanceSquared(at) < BLAST_RADIUS * BLAST_RADIUS) {
+                push(player, at, 1.1, 0.55);
+            }
+        }
     }
 
-    private void selectRandomHolder() {
-        UUID next = elimination.randomAlive();
-        if (next == null) {
-            finish();
+    private static void push(Player player, Location from, double away, double up) {
+        Vector push = player.getLocation().toVector().subtract(from.toVector()).setY(0.0);
+        if (push.lengthSquared() < 1.0E-4) {
+            push = new Vector(1.0, 0.0, 0.0);
+        }
+        player.setVelocity(push.normalize().multiply(away).setY(up));
+    }
+
+    private void give(Potato potato, UUID id) {
+        potato.holder = id;
+        potato.readyAt = tick + PASS_DELAY_TICKS;
+        land(potato);
+        Player player = Bukkit.getPlayer(id);
+        if (player == null) {
             return;
         }
-        givePotatoTo(next);
+        player.getInventory().setItem(0, potatoItem("hot_potato"));
+        player.getInventory().setHeldItemSlot(0);
+        player.setGlowing(true);
+        player.setWorldBorder(redScreen(player));
+        hud.mark(player, true);
+        speed(player, settings.holderSpeedAmplifier());
+        player.showTitle(Title.title(Component.empty(), messages.get("minigame.hot-potato-caught"), CAUGHT_TIMES));
+        player.playSound(player, Sound.ENTITY_BLAZE_HURT, 0.7f, 1.4f);
     }
 
-    private void givePotatoTo(UUID playerId) {
-        currentHolder = playerId;
-        potatoInFlight = false;
-        Player p = playerId != null ? Bukkit.getPlayer(playerId) : null;
-        if (p != null && p.isOnline()) {
-            p.getInventory().clear();
-            p.getInventory().setItem(0, createPotatoItem("hot_potato"));
-            p.getInventory().setHeldItemSlot(0);
-            p.playSound(p.getLocation(), Sound.ENTITY_ITEM_PICKUP, 1.0f, 1.2f);
+    /** Ends the flight, if any. */
+    private static void land(Potato potato) {
+        if (potato.flying != null) {
+            potato.flying.remove();
+            potato.flying = null;
         }
+    }
+
+    /** The former holder is an ordinary runner again. */
+    private void release(Player player) {
+        player.getInventory().clear();
+        player.setGlowing(false);
+        player.setWorldBorder(null);
+        hud.mark(player, false);
+        speed(player, settings.runnerSpeedAmplifier());
+    }
+
+    private static void speed(Player player, int amplifier) {
+        player.removePotionEffect(PotionEffectType.SPEED);
+        if (amplifier >= 0) {
+            player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, PotionEffect.INFINITE_DURATION, amplifier,
+                    false, false, false));
+        }
+    }
+
+    /** A far border with an even wider warning range tints the edges of the screen red. */
+    private static WorldBorder redScreen(Player player) {
+        WorldBorder border = Bukkit.createWorldBorder();
+        border.setCenter(player.getLocation());
+        border.setSize(2000.0);
+        border.setWarningDistance(2500);
+        return border;
     }
 
     /** {@code modelId} selects the flat in-hand model or the 3D thrown variant. */
-    private ItemStack createPotatoItem(String modelId) {
+    private ItemStack potatoItem(String modelId) {
         ItemStack item = new ItemStack(Material.BAKED_POTATO);
-        ItemMeta meta = item.getItemMeta();
-        if (meta != null) {
-            meta.displayName(Component.text("Hot Potato", NamedTextColor.RED, TextDecoration.BOLD));
-            meta.getPersistentDataContainer().set(potatoKey, PersistentDataType.BYTE, (byte) 1);
+        item.editMeta(meta -> {
+            meta.displayName(messages.get("minigame.hot-potato-item").decoration(TextDecoration.ITALIC, false));
             meta.setItemModel(new NamespacedKey("mcparty", modelId));
-            item.setItemMeta(meta);
-        }
+        });
         return item;
     }
 
-    private boolean isPotatoItem(ItemStack item) {
-        if (item == null || item.getType() == Material.AIR || !item.hasItemMeta()) {
-            return false;
-        }
-        ItemMeta meta = item.getItemMeta();
-        return meta != null && meta.getPersistentDataContainer().has(potatoKey, PersistentDataType.BYTE);
+    private boolean isHolder(UUID id) {
+        return potatoes.stream().anyMatch(potato -> potato.holder.equals(id));
     }
 
-    private boolean isHolder(Player player) {
-        return !potatoInFlight
-                && elimination.isAlive(player.getUniqueId())
-                && Objects.equals(player.getUniqueId(), currentHolder);
+    /** The potato this player can pass on right now, or null. */
+    private Potato inHand(Player player) {
+        for (Potato potato : potatoes) {
+            if (potato.flying == null && potato.holder.equals(player.getUniqueId())) {
+                return tick < potato.readyAt ? null : potato;
+            }
+        }
+        return null;
     }
 
     @Override
     public void onInteract(PlayerInteractEvent event) {
-        if (!isHolder(event.getPlayer()) || !isPotatoItem(event.getItem())) {
-            return;
-        }
+        // also keeps the barrels of the stalls shut
         event.setCancelled(true);
-        throwPotato(event.getPlayer());
+        if (event.getMaterial() == Material.BAKED_POTATO && event.getHand() == EquipmentSlot.HAND
+                && event.getAction().isRightClick()) {
+            throwPotato(event.getPlayer());
+        }
     }
 
     @Override
     public void onDropItem(PlayerDropItemEvent event) {
-        if (!isHolder(event.getPlayer()) || !isPotatoItem(event.getItemDrop().getItemStack())) {
-            return;
-        }
         event.setCancelled(true);
         throwPotato(event.getPlayer());
     }
 
-    @Override
-    public void onPickupItem(Player player, EntityPickupItemEvent event) {
-        if (!elimination.isAlive(player.getUniqueId()) || !isPotatoItem(event.getItem().getItemStack())) {
+    private void throwPotato(Player player) {
+        Potato potato = inHand(player);
+        if (potato == null) {
             return;
         }
-        event.setCancelled(true);
-        event.getItem().remove();
-        givePotatoTo(player.getUniqueId());
-    }
-
-    @Override
-    public void onDamageByEntity(Player attacker, EntityDamageByEntityEvent event) {
-        if (!(event.getEntity() instanceof Player hitPlayer)
-                || !isHolder(attacker)
-                || !elimination.isAlive(hitPlayer.getUniqueId())
-                || attacker.getUniqueId().equals(hitPlayer.getUniqueId())) {
-            return;
-        }
-        passTo(attacker, hitPlayer.getUniqueId());
+        player.getInventory().clear();
+        Location eye = player.getEyeLocation();
+        potato.flying = scope.track(eye.getWorld().spawn(eye, Snowball.class, snowball -> {
+            snowball.setShooter(player);
+            snowball.setItem(potatoItem("hot_potato_3d"));
+            snowball.setVelocity(eye.getDirection().multiply(settings.throwVelocity()));
+            snowball.setPersistent(false);
+        }));
+        eye.getWorld().playSound(eye, Sound.ENTITY_SNOWBALL_THROW, 1.0f, 0.7f);
     }
 
     @Override
     public void onProjectileHit(Player shooter, ProjectileHitEvent event) {
-        if (!(event.getEntity() instanceof Snowball snowball)
-                || !snowball.getPersistentDataContainer().has(potatoKey, PersistentDataType.BYTE)) {
-            return;
+        for (Potato potato : potatoes) {
+            if (event.getEntity().equals(potato.flying)) {
+                if (event.getHitEntity() instanceof Player target && canCatch(target)) {
+                    pass(potato, shooter, target);
+                } else {
+                    give(potato, potato.holder);
+                }
+                return;
+            }
         }
-
-        snowball.remove();
-        if (snowball.equals(activeThrownPotato)) {
-            activeThrownPotato = null;
-            potatoInFlight = false;
-        }
-
-        if (event.getHitEntity() instanceof Player hitPlayer && elimination.isAlive(hitPlayer.getUniqueId())) {
-            passTo(shooter, hitPlayer.getUniqueId());
-            return;
-        }
-
-        // Hit a block or missed — return the potato to the thrower.
-        passTo(shooter, shooter.getUniqueId());
     }
 
-    private void passTo(Player from, UUID toId) {
-        givePotatoTo(toId);
-        Player to = Bukkit.getPlayer(toId);
-        if (to != null) {
-            scope.broadcast("minigame.hot-potato-passed",
-                    MessageService.ph("from", from.getName()),
-                    MessageService.ph("to", to.getName()));
+    @Override
+    public void onDamageByEntity(Player attacker, EntityDamageByEntityEvent event) {
+        Potato potato = inHand(attacker);
+        if (potato != null && event.getEntity() instanceof Player target && canCatch(target)) {
+            pass(potato, attacker, target);
         }
+    }
+
+    private boolean canCatch(Player target) {
+        return elimination.isAlive(target.getUniqueId()) && !isHolder(target.getUniqueId());
+    }
+
+    private void pass(Potato potato, Player from, Player to) {
+        release(from);
+        give(potato, to.getUniqueId());
+        push(to, from.getLocation(), 0.5, 0.35);
+        Location at = to.getLocation().add(0.0, 1.0, 0.0);
+        at.getWorld().spawnParticle(Particle.CRIT, at, 20, 0.3, 0.5, 0.3, 0.3);
+        at.getWorld().playSound(at, Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1.0f, 1.0f);
+        from.playSound(from, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.6f);
     }
 
     @Override
     public void onQuit(Player player) {
         UUID id = player.getUniqueId();
-        if (elimination.eliminate(id) && Objects.equals(currentHolder, id)) {
-            // Their potato in the air is no longer routed here and would block the next throw
-            clearThrownPotato();
-            selectRandomHolder();
-        }
+        elimination.eliminate(id);
         hud.rows(elimination);
         if (elimination.aliveCount() <= 1) {
-            finish();
-        }
-    }
-
-    private void throwPotato(Player shooter) {
-        if (activeThrownPotato != null && !activeThrownPotato.isDead()) {
+            scope.conclude(elimination.result());
             return;
         }
-
-        shooter.getInventory().clear();
-
-        Location eyeLoc = shooter.getEyeLocation();
-        Vector direction = eyeLoc.getDirection().normalize().multiply(throwVelocity);
-
-        Snowball projectile = shooter.getWorld().spawn(eyeLoc, Snowball.class);
-        projectile.setShooter(shooter);
-        projectile.setItem(createPotatoItem("hot_potato_3d"));
-        projectile.setVelocity(direction);
-        projectile.setPersistent(false);
-        projectile.getPersistentDataContainer().set(potatoKey, PersistentDataType.BYTE, (byte) 1);
-
-        activeThrownPotato = projectile;
-        potatoInFlight = true;
-        shooter.playSound(shooter.getLocation(), Sound.ENTITY_SNOWBALL_THROW, 1.0f, 1.0f);
-    }
-
-    private void clearThrownPotato() {
-        if (activeThrownPotato != null && !activeThrownPotato.isDead()) {
-            activeThrownPotato.remove();
+        for (Potato potato : potatoes) {
+            if (potato.holder.equals(id)) {
+                List<UUID> free = elimination.alive().stream().filter(other -> !isHolder(other)).toList();
+                if (free.isEmpty()) {
+                    land(potato);
+                    potatoes.remove(potato);
+                } else {
+                    give(potato, free.get((int) (Math.random() * free.size())));
+                }
+                return;
+            }
         }
-        activeThrownPotato = null;
-        potatoInFlight = false;
     }
 
-    private void finish() {
-        clearThrownPotato();
-        scope.conclude(elimination.result());
+    @Override
+    public void cancel() {
+        if (scope != null) {
+            scope.close();
+        }
     }
 }

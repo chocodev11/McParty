@@ -4,11 +4,9 @@ import dev.epicc.board.BoardSlot;
 import dev.epicc.board.PathHopMover;
 import io.papermc.paper.event.packet.PlayerChunkLoadEvent;
 import io.papermc.paper.math.Position;
-import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
-import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -20,7 +18,7 @@ import org.bukkit.event.world.WorldUnloadEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -33,6 +31,8 @@ public final class PacketBarrierService implements Listener {
     private final JavaPlugin plugin;
     private final BlockData barrierData = Material.BARRIER.createBlockData();
     private final Map<UUID, ActiveBarrier> activeBarriers = new ConcurrentHashMap<>();
+    /** Barrier blocks per board id, shared by every party and player on that board. */
+    private final Map<String, Layout> layouts = new HashMap<>();
 
     public PacketBarrierService(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -58,19 +58,26 @@ public final class PacketBarrierService implements Listener {
                         point.getBlockX(), point.getBlockZ(), point.getBlockY() - 1
                 ))
                 .toList();
-        List<PacketBarrierGeometry.BlockPosition> positions = PacketBarrierGeometry.build(
+        Shape shape = new Shape(
                 centers,
                 maxPathY + PathHopMover.TARGET_HEIGHT_OFFSET,
                 slot.world().getMinHeight(),
                 slot.world().getMaxHeight()
         );
-        if (positions.isEmpty()) {
+        // An edited path gives a different shape, so the admin never has to clear anything
+        Layout layout = layouts.get(slot.id());
+        if (layout == null || !layout.shape().equals(shape)) {
+            layout = new Layout(shape, PacketBarrierGeometry.byChunk(PacketBarrierGeometry.build(
+                    shape.centers(), shape.highestHopY(), shape.minHeight(), shape.maxHeight())));
+            layouts.put(slot.id(), layout);
+        }
+        if (layout.chunks().isEmpty()) {
             return;
         }
 
-        ActiveBarrier active = new ActiveBarrier(slot.world(), positions);
+        ActiveBarrier active = new ActiveBarrier(slot.world(), layout.chunks());
         activeBarriers.put(player.getUniqueId(), active);
-        sendBarriers(player, active, null);
+        sendBarriers(player, active);
     }
 
     public void clear(Player player) {
@@ -88,7 +95,7 @@ public final class PacketBarrierService implements Listener {
         if (player == null || !player.isOnline() || !active.world().equals(player.getWorld())) {
             return;
         }
-        restoreActualBlocks(player, active, null);
+        restoreActualBlocks(player, active);
     }
 
     public void clearAll() {
@@ -105,13 +112,16 @@ public final class PacketBarrierService implements Listener {
         if (active == null || !active.world().equals(event.getChunk().getWorld())) {
             return;
         }
+        long chunkKey = PacketBarrierGeometry.chunkKey(event.getChunk().getX(), event.getChunk().getZ());
+        List<PacketBarrierGeometry.BlockPosition> positions = active.chunks().get(chunkKey);
+        if (positions == null) {
+            return;
+        }
         plugin.getServer().getScheduler().runTask(plugin, () -> {
-            ActiveBarrier current = activeBarriers.get(player.getUniqueId());
-            if (current == null || current != active || !player.isOnline()
-                    || !active.world().equals(player.getWorld())) {
-                return;
+            if (activeBarriers.get(player.getUniqueId()) == active && player.isOnline()
+                    && active.world().equals(player.getWorld()) && player.isChunkSent(chunkKey)) {
+                sendBarriers(player, active.world(), positions);
             }
-            sendBarriers(player, active, event.getChunk());
         });
     }
 
@@ -123,7 +133,7 @@ public final class PacketBarrierService implements Listener {
             if (active == null || !player.isOnline() || !active.world().equals(player.getWorld())) {
                 return;
             }
-            sendBarriers(player, active, null);
+            sendBarriers(player, active);
         });
     }
 
@@ -153,23 +163,25 @@ public final class PacketBarrierService implements Listener {
             }
             Player player = plugin.getServer().getPlayer(entry.getKey());
             if (player != null && player.isOnline() && active.world().equals(player.getWorld())) {
-                restoreActualBlocks(player, active, null);
+                restoreActualBlocks(player, active);
             }
             activeBarriers.remove(entry.getKey(), active);
         }
     }
 
-    private void sendBarriers(Player player, ActiveBarrier active, Chunk onlyChunk) {
-        if (!player.isOnline() || !active.world().equals(player.getWorld())) {
-            return;
-        }
-        Map<Position, BlockData> changes = new LinkedHashMap<>();
-        for (PacketBarrierGeometry.BlockPosition position : active.positions()) {
-            if (!belongsTo(position, onlyChunk) || !isLoaded(active.world(), position)) {
-                continue;
+    /** Chunks the client does not have yet get their barriers from {@link #onChunkLoad}. */
+    private void sendBarriers(Player player, ActiveBarrier active) {
+        active.chunks().forEach((chunkKey, positions) -> {
+            if (player.isChunkSent(chunkKey)) {
+                sendBarriers(player, active.world(), positions);
             }
-            Block block = active.world().getBlockAt(position.x(), position.y(), position.z());
-            if (block.getType().isAir()) {
+        });
+    }
+
+    private void sendBarriers(Player player, World world, List<PacketBarrierGeometry.BlockPosition> positions) {
+        Map<Position, BlockData> changes = new HashMap<>();
+        for (PacketBarrierGeometry.BlockPosition position : positions) {
+            if (world.getBlockAt(position.x(), position.y(), position.z()).getType().isAir()) {
                 changes.put(Position.block(position.x(), position.y(), position.z()), barrierData);
             }
         }
@@ -178,32 +190,32 @@ public final class PacketBarrierService implements Listener {
         }
     }
 
-    private void restoreActualBlocks(Player player, ActiveBarrier active, Chunk onlyChunk) {
-        Map<Position, BlockData> changes = new LinkedHashMap<>();
-        for (PacketBarrierGeometry.BlockPosition position : active.positions()) {
-            if (!belongsTo(position, onlyChunk) || !isLoaded(active.world(), position)) {
-                continue;
+    private void restoreActualBlocks(Player player, ActiveBarrier active) {
+        active.chunks().forEach((chunkKey, positions) -> {
+            if (!player.isChunkSent(chunkKey)) {
+                return;
             }
-            Block block = active.world().getBlockAt(position.x(), position.y(), position.z());
-            changes.put(Position.block(position.x(), position.y(), position.z()), block.getBlockData());
-        }
-        if (!changes.isEmpty()) {
+            Map<Position, BlockData> changes = new HashMap<>();
+            for (PacketBarrierGeometry.BlockPosition position : positions) {
+                changes.put(Position.block(position.x(), position.y(), position.z()),
+                        active.world().getBlockAt(position.x(), position.y(), position.z()).getBlockData());
+            }
             player.sendMultiBlockChange(changes);
-        }
+        });
     }
 
-    private static boolean belongsTo(PacketBarrierGeometry.BlockPosition position, Chunk chunk) {
-        return chunk == null
-                || (position.x() >> 4) == chunk.getX() && (position.z() >> 4) == chunk.getZ();
-    }
-
-    private static boolean isLoaded(World world, PacketBarrierGeometry.BlockPosition position) {
-        return world.isChunkLoaded(position.x() >> 4, position.z() >> 4);
-    }
-
-    private record ActiveBarrier(
-            World world,
-            List<PacketBarrierGeometry.BlockPosition> positions
+    /** Everything the barrier blocks of a board depend on. */
+    private record Shape(
+            List<PacketBarrierGeometry.SlotCenter> centers,
+            double highestHopY,
+            int minHeight,
+            int maxHeight
     ) {
+    }
+
+    private record Layout(Shape shape, Map<Long, List<PacketBarrierGeometry.BlockPosition>> chunks) {
+    }
+
+    private record ActiveBarrier(World world, Map<Long, List<PacketBarrierGeometry.BlockPosition>> chunks) {
     }
 }

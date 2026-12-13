@@ -194,7 +194,7 @@ public final class SpleefMinigame implements Minigame, MinigameSession, MatchLis
         tickPowerUps();
 
         timeoutTicks--;
-        hud.timer(timeoutTicks, settings.timeoutSeconds() * 20);
+        hud.clock(timeoutTicks);
         if (timeoutTicks <= 0) {
             conclude();
         }
@@ -536,7 +536,7 @@ public final class SpleefMinigame implements Minigame, MinigameSession, MatchLis
             return;
         }
         hud.rows(elimination);
-        scope.spectate(player.getUniqueId());
+        scope.eliminate(player.getUniqueId());
         scope.broadcast("minigame.spleef-eliminated", MessageService.ph("player", player.getName()));
     }
 

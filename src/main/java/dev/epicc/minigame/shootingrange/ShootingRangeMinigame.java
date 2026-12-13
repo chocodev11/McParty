@@ -18,6 +18,7 @@ import dev.epicc.minigame.greybox.Marker;
 import dev.epicc.minigame.shootingrange.ShootingRangeLayout.Band;
 import dev.epicc.minigame.shootingrange.ShootingRangeLayout.Rail;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.JoinConfiguration;
 import org.bukkit.DyeColor;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -218,7 +219,7 @@ public final class ShootingRangeMinigame implements Minigame, MinigameSession, M
     private void tick() {
         tick++;
         ticksLeft--;
-        hud.timer(ticksLeft, settings.durationSeconds() * 20);
+        hud.clock(ticksLeft);
         if (tick % RAIL_STEP_TICKS == 0) {
             moveRails();
         }
@@ -234,7 +235,7 @@ public final class ShootingRangeMinigame implements Minigame, MinigameSession, M
         }
         if (tick % 10 == 0) {
             for (Player player : scope.onlinePlayers()) {
-                showStatus(player);
+                showEffects(player);
             }
         }
         if (ticksLeft <= 0) {
@@ -522,23 +523,23 @@ public final class ShootingRangeMinigame implements Minigame, MinigameSession, M
         world.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.8f);
     }
 
-    private void showStatus(Player player) {
+    /** Only running power-ups; the score is in the sidebar. */
+    private void showEffects(Player player) {
         UUID id = player.getUniqueId();
-        Component effects = Component.empty();
+        List<Component> effects = new ArrayList<>(2);
         long doubleLeft = doubleUntil.getOrDefault(id, 0L) - tick;
         if (doubleLeft > 0) {
-            effects = effects.append(messages.get("minigame.shooting-range-effect-double",
+            effects.add(messages.get("minigame.shooting-range-effect-double",
                     "seconds", Long.toString((doubleLeft + 19) / 20)));
         }
         long rapidLeft = rapidUntil.getOrDefault(id, 0L) - tick;
         if (rapidLeft > 0) {
-            effects = effects.append(messages.get("minigame.shooting-range-effect-rapid",
+            effects.add(messages.get("minigame.shooting-range-effect-rapid",
                     "seconds", Long.toString((rapidLeft + 19) / 20)));
         }
-        player.sendActionBar(messages.get("minigame.shooting-range-status",
-                MessageService.ph("hits", scores.hits(id)),
-                MessageService.ph("accuracy", accuracy(id)),
-                MessageService.ph("effects", effects)));
+        if (!effects.isEmpty()) {
+            player.sendActionBar(Component.join(JoinConfiguration.separator(Component.text("   ")), effects));
+        }
     }
 
     private int accuracy(UUID id) {

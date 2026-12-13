@@ -1,0 +1,12 @@
+# Only the keys a node changes; Paper adds the rest with its defaults.
+# On an existing node, change these keys in its own config/paper-global.yml instead.
+proxies:
+  velocity:
+    enabled: true
+    # Must equal online-mode in velocity.toml.
+    online-mode: true
+    # Content of the proxy's forwarding.secret. Never commit the real value.
+    secret: CHANGE_ME
+# The default writes ten player files in one tick, which showed up as 90 ms ticks every autosave.
+player-auto-save:
+  max-per-tick: 1

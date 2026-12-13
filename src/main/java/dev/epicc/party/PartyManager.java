@@ -436,6 +436,7 @@ public final class PartyManager {
             BoardSlot runtime = templateSlot.forWorld(boardWorldOpt.get());
             instance.setSlot(runtime);
             beginPlaying(instance, token);
+            slime.keepInViewLoaded(runtime.world(), runtime.path().points());
         });
     }
 
@@ -575,7 +576,8 @@ public final class PartyManager {
             }
         }
         transitions.transitionSeamlessly(online, boardArea, player -> {
-            if (instance.state() == PartyState.PLAYING && instance.activePlayArea() == boardArea) {
+            if (instance.state() == PartyState.PLAYING && instance.activePlayArea() == boardArea
+                    && !bots.isBot(player)) {
                 packetBarriers.show(player, slot);
             }
         });
@@ -738,12 +740,9 @@ public final class PartyManager {
 
     private void enterArena(PartyInstance instance, MinigameArena arena) {
         if (instance.state() != PartyState.PLAYING) return;
-        List<Player> players = onlinePlayers(instance);
-        for (Player player : players) {
-            packetBarriers.clear(player);
-        }
         instance.setActivePlayArea(arena.playArea());
-        transitions.transition(players, arena.playArea());
+        // The client drops the whole board world here, so its fake barriers need no restoring
+        transitions.transition(onlinePlayers(instance), arena.playArea());
     }
 
     private void exitArena(PartyInstance instance) {
@@ -764,7 +763,7 @@ public final class PartyManager {
                     return;
                 }
                 BoardSlot currentSlot = instance.slot();
-                if (currentSlot != null) {
+                if (currentSlot != null && !bots.isBot(arrived)) {
                     packetBarriers.show(arrived, currentSlot);
                 }
             });

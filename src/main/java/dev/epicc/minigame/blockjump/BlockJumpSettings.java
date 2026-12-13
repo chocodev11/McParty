@@ -8,7 +8,7 @@ public record BlockJumpSettings(
         int generateDelayTicks,
         int maxCheckpoints,
         int checkpointDelayTicks,
-        int resetPenaltySeconds,
+        int resetDelayTicks,
         int cleanFinishBonusCoins
 ) {
 }

@@ -75,7 +75,8 @@ public final class ElytraCourseStore {
             for (ElytraRing ring : course.rings()) {
                 rings.add(Map.of(
                         "x", ring.x(), "y", ring.y(), "z", ring.z(), "radius", ring.radius(),
-                        "normal-x", ring.normalX(), "normal-y", ring.normalY(), "normal-z", ring.normalZ()
+                        "normal-x", ring.normalX(), "normal-y", ring.normalY(), "normal-z", ring.normalZ(),
+                        "shift", ring.shift()
                 ));
             }
             config.set(base + ".rings", rings);
@@ -166,7 +167,8 @@ public final class ElytraCourseStore {
             ElytraRing ring = new ElytraRing(
                     number(map.get("x")), number(map.get("y")), number(map.get("z")),
                     number(map.get("radius")),
-                    number(map.get("normal-x")), number(map.get("normal-y")), number(map.get("normal-z"))
+                    number(map.get("normal-x")), number(map.get("normal-y")), number(map.get("normal-z")),
+                    map.get("shift") instanceof Number shift ? shift.doubleValue() : 0.0
             );
             if (ring.isValid()) {
                 rings.add(ring);

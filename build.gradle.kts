@@ -50,13 +50,13 @@ dependencies {
     compileOnly("com.infernalsuite.asp:api:4.2.0-SNAPSHOT")
     // Reference loaders are not on the server — must be shaded into this plugin
     implementation("com.infernalsuite.asp:file-loader:4.2.0-SNAPSHOT")
-    // Embedded persistent storage for parkour records
-    implementation("org.xerial:sqlite-jdbc:3.51.1.1")
     // Soft-depend at runtime (plugin.yml); not shaded
     compileOnly("com.github.retrooper:packetevents-spigot:2.13.0")
     testImplementation(platform("org.junit:junit-bom:5.11.4"))
     testImplementation("org.junit.jupiter:junit-jupiter")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    // The server ships this SQLite driver for the parkour records; tests use the same version
+    testRuntimeOnly("org.xerial:sqlite-jdbc:3.49.1.0")
 }
 
 tasks {

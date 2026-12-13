@@ -116,6 +116,9 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
         scope.lockInventory();
         kit = new RaceKit(scope, context, settings.resetCooldownTicks());
         placePlayers();
+        if (settings.invisibleRacers()) {
+            scope.fadePlayers();
+        }
         CoinPickups.spawn(scope, context.plugin(), world, layout.coins(), Material.GOLD_NUGGET, this::collectCoin);
         hud = MatchHud.attach(scope, displayName(), false);
         updateStandings();
@@ -133,10 +136,6 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
             player.setGameMode(GameMode.ADVENTURE);
             player.addPotionEffect(effect(PotionEffectType.SPEED, PotionEffect.INFINITE_DURATION,
                     settings.baseSpeedAmplifier()));
-            if (settings.invisibleRacers()) {
-                // Everyone shares the HUD's team, so racers see each other as ghosts and keep their name tags
-                player.addPotionEffect(effect(PotionEffectType.INVISIBILITY, PotionEffect.INFINITE_DURATION, 0));
-            }
             kit.giveReset(player, 0);
             kit.giveToggle(player);
             player.getInventory().setHeldItemSlot(0);
@@ -151,13 +150,13 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
         scope.repeating(1L, 1L, this::tick);
         scope.drive(() -> new BotCourse(
                 layout.poses().stream().map(pose -> new Vector(pose.x(), pose.y(), pose.z())).toList(),
-                race::step, true, null));
+                race::step, true));
     }
 
     private void tick() {
         tick++;
         ticksLeft--;
-        hud.timer(ticksLeft, settings.timeoutSeconds() * 20);
+        hud.clock(ticksLeft);
         if (tick % 2 == 0) {
             for (Player player : scope.onlinePlayers()) {
                 ride(player);
@@ -171,7 +170,10 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
         if (tick % 10 == 0) {
             updateStandings();
             for (Player player : scope.onlinePlayers()) {
-                showStatus(player);
+                UUID id = player.getUniqueId();
+                if (race.isRacing(id) && tick - race.stepTick(id) > STUCK_TICKS) {
+                    player.sendActionBar(messages.get("minigame.speed-race-stuck"));
+                }
             }
         }
         if (ticksLeft <= 0) {
@@ -205,23 +207,8 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
     }
 
     private String metric(UUID id) {
-        return race.hasFinished(id) ? "★ " + RaceTracker.time(race.finishTick(id))
+        return race.hasFinished(id) ? RaceTracker.time(race.finishTick(id))
                 : Math.round(race.remaining(id)) + "m";
-    }
-
-    private void showStatus(Player player) {
-        UUID id = player.getUniqueId();
-        if (!race.isRacing(id)) {
-            return;
-        }
-        if (tick - race.stepTick(id) > STUCK_TICKS) {
-            player.sendActionBar(messages.get("minigame.speed-race-stuck"));
-            return;
-        }
-        player.sendActionBar(messages.get("minigame.speed-race-status",
-                "checkpoint", Integer.toString(race.step(id)),
-                "total", Integer.toString(layout.poses().size() - 1),
-                "distance", Long.toString(Math.round(race.remaining(id)))));
     }
 
     @Override
@@ -316,12 +303,11 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
         UUID id = player.getUniqueId();
         int passed = race.step(id);
         race.reset(id);
-        scope.hold(id, settings.resetPenaltySeconds() * 20);
         player.setVelocity(new Vector());
         player.teleport(location(passed == 0 ? grid.get(id) : layout.poses().get(passed - 1)));
+        scope.hold(player, settings.resetPenaltyTicks());
         player.setFireTicks(0);
         player.playSound(player, Sound.ENTITY_ENDERMAN_TELEPORT, 0.6f, 0.8f);
-        messages.send(player, "minigame.race-reset", "seconds", Integer.toString(settings.resetPenaltySeconds()));
     }
 
     @Override

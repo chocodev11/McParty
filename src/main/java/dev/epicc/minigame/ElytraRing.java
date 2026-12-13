@@ -5,7 +5,11 @@ import org.bukkit.util.Vector;
 
 import java.util.Optional;
 
-/** Template-relative ring center, plane normal, and opening radius. */
+/**
+ * Template-relative ring center, plane normal, and opening radius.
+ *
+ * @param shift how far a match may move the ring sideways or up and down, 0 to keep it in place
+ */
 public record ElytraRing(
         double x,
         double y,
@@ -13,7 +17,8 @@ public record ElytraRing(
         double radius,
         double normalX,
         double normalY,
-        double normalZ
+        double normalZ,
+        double shift
 ) {
 
     private static final double CENTER_RADIUS_RATIO = 0.35;
@@ -22,22 +27,36 @@ public record ElytraRing(
     public record Collision(Location point, double segmentProgress) {
     }
 
-    public static ElytraRing from(Location center, double radius) {
+    public static ElytraRing from(Location center, double radius, double shift) {
         Vector normal = center.getDirection().normalize();
         if (normal.lengthSquared() < 0.0001) {
             normal = new Vector(0.0, 0.0, 1.0);
         }
         return new ElytraRing(
                 center.getX(), center.getY(), center.getZ(), radius,
-                normal.getX(), normal.getY(), normal.getZ()
+                normal.getX(), normal.getY(), normal.getZ(), shift
         );
+    }
+
+    ElytraRing movedBy(Vector by) {
+        return new ElytraRing(x + by.getX(), y + by.getY(), z + by.getZ(), radius, normalX, normalY, normalZ, shift);
+    }
+
+    /** Turned to the flight from one ring past this one to another. */
+    ElytraRing facing(ElytraRing before, ElytraRing after) {
+        double dx = after.x - before.x;
+        double dy = after.y - before.y;
+        double dz = after.z - before.z;
+        double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        return new ElytraRing(x, y, z, radius, dx / length, dy / length, dz / length, shift);
     }
 
     public boolean isValid() {
         return Double.isFinite(x) && Double.isFinite(y) && Double.isFinite(z)
                 && Double.isFinite(radius) && radius > 0.0
                 && Double.isFinite(normalX) && Double.isFinite(normalY) && Double.isFinite(normalZ)
-                && normalX * normalX + normalY * normalY + normalZ * normalZ > 0.0001;
+                && normalX * normalX + normalY * normalY + normalZ * normalZ > 0.0001
+                && Double.isFinite(shift) && shift >= 0.0;
     }
 
     public Vector normalVector() {

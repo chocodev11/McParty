@@ -24,6 +24,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /** Renders the configurable component-based tab list for each viewer. */
 public final class TabListService implements Listener {
@@ -33,6 +34,8 @@ public final class TabListService implements Listener {
     private final MessageService messages;
     private final PartyManager parties;
     private BukkitTask refreshTask;
+    /** Whether a template shows the online count; if not, joins and quits must not re-render every viewer. */
+    private boolean showsOnline;
     private final Map<UUID, UUID> knownParties = new HashMap<>();
     private final Map<UUID, TabState> lastStates = new HashMap<>();
     private final Map<UUID, Component> listNames = new HashMap<>();
@@ -54,6 +57,8 @@ public final class TabListService implements Listener {
         if (!config.tabListEnabled()) {
             return;
         }
+        showsOnline = Stream.of(config.tabListHeader(), config.tabListFooter(),
+                config.tabListPlayerName(), config.tabListHostPlayerName()).anyMatch(raw -> raw.contains("<online>"));
         refreshTask = plugin.getServer().getScheduler().runTaskTimer(
                 plugin,
                 this::refreshAll,
@@ -144,7 +149,7 @@ public final class TabListService implements Listener {
         Optional<PartyPlayer> member = party.flatMap(instance -> instance.player(id));
         return new TabState(
                 player.getWorld().getName(),
-                Bukkit.getOnlinePlayers().size(),
+                showsOnline ? Bukkit.getOnlinePlayers().size() : 0,
                 party.map(PartyInstance::shortId).orElse(""),
                 party.filter(instance -> instance.isHost(id)).isPresent(),
                 party.filter(instance -> instance.state() == PartyState.PLAYING).isPresent(),
@@ -189,6 +194,10 @@ public final class TabListService implements Listener {
     }
 
     private void updateVisibility(Player viewer, Player target) {
+        // Minigames hide players from each other, and the server refuses to list a hidden one
+        if (!viewer.canSee(target)) {
+            return;
+        }
         boolean shouldList = target.equals(viewer)
                 || !config.tabListPartyOnly()
                 || parties.instanceOf(viewer.getUniqueId())
@@ -212,7 +221,9 @@ public final class TabListService implements Listener {
             player.sendPlayerListHeaderAndFooter(Component.empty(), Component.empty());
             player.playerListName(null);
             for (Player target : Bukkit.getOnlinePlayers()) {
-                player.listPlayer(target);
+                if (player.canSee(target)) {
+                    player.listPlayer(target);
+                }
             }
         }
     }

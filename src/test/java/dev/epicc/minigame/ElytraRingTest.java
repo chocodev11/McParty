@@ -86,7 +86,7 @@ final class ElytraRingTest {
     }
 
     private static ElytraRing ringAt(double z, double radius) {
-        return new ElytraRing(0.0, 0.0, z, radius, 0.0, 0.0, 1.0);
+        return new ElytraRing(0.0, 0.0, z, radius, 0.0, 0.0, 1.0, 0.0);
     }
 
     private static Location point(double x, double y, double z) {

@@ -63,10 +63,20 @@ minigame:
     - 8
     - 7
   hot_potato:
-    slime-template: hot_potato_arena
-    bomb-seconds: 20
-    throw-velocity: 0.9
-    max-cycles: 10
+    # The fuse of the first round; every round burns fuse-step-seconds faster, down to min-fuse-seconds.
+    fuse-seconds: 20
+    fuse-step-seconds: 2
+    min-fuse-seconds: 10
+    # Pause between an explosion and the next round.
+    break-ticks: 50
+    # One potato for every so many players still in, all on the same fuse.
+    players-per-potato: 4
+    throw-speed: 1.3
+    # Speed effect while running and while holding a potato; amplifiers count from 0, -1 turns it off.
+    runner-speed-amplifier: 1
+    holder-speed-amplifier: 2
+    # Players start in a ring of this radius around the arena spawn.
+    spawn-radius: 4.0
     # Template-relative arena definition. Invalid/missing values disable only Hot Potato.
     arena:
       template: hot_potato_arena
@@ -77,12 +87,12 @@ minigame:
         yaw: 0.0
         pitch: 0.0
       boundary:
-        minX: -50
-        minY: 0
-        minZ: -50
-        maxX: 50
-        maxY: 256
-        maxZ: 50
+        minX: -37
+        minY: 60
+        minZ: -37
+        maxX: 37
+        maxY: 90
+        maxZ: 37
 
   spleef:
     arena:
@@ -181,19 +191,27 @@ minigame:
     # Course definitions are stored in plugins/McParty/elytra-courses.yml.
     course: default
     timeout-seconds: 120
-    center-bonus-coins: 2
+    # The race ends this long after the first racer crossed the finish.
+    finish-grace-seconds: 25
+    # Speed a ring adds, in blocks per tick: anywhere through it, and through its middle.
+    ring-push: 0.2
+    center-push: 0.45
+    center-bonus-coins: 1
+    bonus-coin-cap: 10
     default-ring-radius: 3.0
 
   # The games below read their arena (template, spawn, boundary) and gameplay points from
   # plugins/McParty/minigame-maps.yml. /partyadmin greybox generate <id> builds a demo map and stores
   # it; /partyadmin greybox markers <id> stores the demo points for a template that already exists.
   laser_tag:
-    duration-seconds: 60
+    duration-seconds: 90
     hit-score: 1
+    # Tags count double in the last seconds.
+    frenzy-seconds: 15
     # Blaster cooldown after a miss and after a tag (a tag lets you fire again almost at once).
-    cooldown-miss-ticks: 20
-    cooldown-hit-ticks: 4
-    range: 30
+    miss-cooldown-ticks: 12
+    hit-cooldown-ticks: 3
+    laser-range: 45
     ray-size: 0.2
     # A tagged player respawns after this delay and can neither tag nor be tagged until protection ends.
     respawn-delay-ticks: 10
@@ -208,8 +226,10 @@ minigame:
       7: 1
     streak-bonus-cap: 3
     night-vision: true
+    # Speed effect for everyone; counts from 0, -1 turns it off.
+    speed-amplifier: 1
     jump-pad:
-      forward: 0.45
+      forward: 0.6
       up: 0.95
 
   shooting_range:
@@ -260,7 +280,7 @@ minigame:
     # Time left for everyone else once the first racer finishes.
     finish-grace-seconds: 20
     # A fall or a reset puts the racer at the last checkpoint, standing still for this long.
-    reset-time-penalty-seconds: 2
+    reset-penalty-ticks: 20
     reset-cooldown-ticks: 60
     # Amplifiers count from 0: 1 is Speed II.
     base-speed-amplifier: 1
@@ -293,18 +313,19 @@ minigame:
     # Each flag a player sets delays one later block by checkpoint-delay-ticks.
     max-checkpoints: 3
     checkpoint-delay-ticks: 20
-    reset-time-penalty-seconds: 2
+    # After a fall the next block takes this long to grow back; the player can move at once.
+    reset-delay-ticks: 25
     # Paid for finishing without a flag and without a fall.
     clean-finish-bonus-coins: 2
 
   king_of_the_hill:
-    timeout-seconds: 90
+    match-seconds: 150
     # Time alone on the hill that wins the game; a capture still running at the end gets overtime.
     hill-hold-seconds: 12
     overtime-max-seconds: 10
-    # Wool per player, never refilled.
+    # Wool per player, filled up again at every checkpoint and after a fall.
     bridge-blocks: 32
-    respawn-delay-ticks: 40
+    respawn-hold-ticks: 20
     # No block may be placed this close to another player.
     anti-trap-margin: 1.0
     punch:
@@ -384,39 +405,21 @@ minigame:
 
   warden_escape:
     timeout-seconds: 120
-    # The Wardens wake this long after the start, one more of them from extra-warden-at-players players on.
-    opening-seconds: 8
-    warden-count: 2
-    extra-warden-at-players: 7
-    # Snowballs that lure every Warden within lure-radius to where they land.
-    distraction-items: 8
-    lure-radius: 24.0
-    lure-anger-cap: 60
-    # false: back to the last checkpoint instead of out of the game.
-    eliminate-on-warden-hit: true
-    # Every player has a noise meter from 0 to 100, the only thing the Wardens react to.
-    noise:
-      still-or-sneak-per-second: -10.0
-      walk-dampened-per-second: -6.0   # wool and carpet
-      walk-per-second: 2.0
-      sprint-per-second: 8.0
-      jump: 8.0
-      sensor: 15.0
-      shrieker: 40.0
-      fall: 40.0
-      # The nearest Warden comes to look, chases, and at 100 locks on for lock-seconds.
-      investigate-at: 40.0
-      chase-at: 75.0
-      lock-seconds: 4
-      lock-release-anger: 60
-      # Below this a Warden's anger (0-150, it attacks from 80) fades by calm-per-second.
-      calm-below: 30.0
-      calm-per-second: 20
+    # The Warden roars and sets off this long after the start (20 ticks are one second).
+    head-start-ticks: 90
+    # Blocks per second along the course: at first, and after speed-up-seconds. A sprint is 5.6, sprint jumping 7.1.
+    start-speed: 4.6
+    top-speed: 6.2
+    speed-up-seconds: 45
+    # It hurries while the last runner is further ahead than this, and for surge-ticks after someone steps on a shrieker.
+    leash: 30.0
+    surge-ticks: 40
+    # The feather: a push forward and Speed II for boost-ticks.
+    boost-cooldown-ticks: 200
+    boost-ticks: 40
+    boost-push: 1.1
     echo-shard-coins: 1
     echo-shard-cap: 5
-    # For escaping without ever reaching chase-at.
-    silent-escape-bonus-coins: 2
-    bonus-coin-cap: 7
 
   antwar:
     duration-seconds: 120
@@ -522,8 +525,9 @@ slime:
   allow-animals: false
   pvp: true
   # Chunk distances for every party clone (lobby, board, arenas); 0 = server default, else 2-32.
+  # Each step up in view distance costs every player a full ring of chunks on every world change.
   # Clones also run with random ticks, time, weather and natural spawning off.
-  view-distance: 0
+  view-distance: 6
   simulation-distance: 3
   # Persistent safe destination used before any party clone is unloaded.
   fallback:

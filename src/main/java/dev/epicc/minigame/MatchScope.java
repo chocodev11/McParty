@@ -3,9 +3,9 @@ package dev.epicc.minigame;
 import dev.epicc.bot.BotBrain;
 import dev.epicc.bot.BotService;
 import dev.epicc.config.MessageService;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.title.Title;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Sound;
 import org.bukkit.World;
@@ -33,6 +33,13 @@ import java.util.function.Supplier;
  */
 public final class MatchScope {
 
+    private static final Title.Times HOLD_TIMES =
+            Title.Times.times(Duration.ZERO, Duration.ofMillis(1200), Duration.ZERO);
+    private static final Title.Times HOLD_OVER_TIMES =
+            Title.Times.times(Duration.ZERO, Duration.ofMillis(400), Duration.ofMillis(300));
+    private static final Title.Times ELIMINATED_TIMES =
+            Title.Times.times(Duration.ZERO, Duration.ofMillis(2500), Duration.ofMillis(500));
+
     private final JavaPlugin plugin;
     private final MessageService messages;
     private final MinigameEventBus events;
@@ -47,17 +54,25 @@ public final class MatchScope {
     private final List<BukkitTask> tasks = new ArrayList<>();
     private final List<Runnable> closeActions = new ArrayList<>();
     private final List<Consumer<Player>> detachActions = new ArrayList<>();
-    /** Server tick until which a single player is held in place. */
-    private final Map<UUID, Integer> heldUntil = new HashMap<>();
+    private final Map<UUID, Hold> holds = new HashMap<>();
+    private final PlayerRoots roots = new PlayerRoots();
+    private final Spectators spectators;
     private final int introSeconds;
     private final int endSeconds;
 
+    /** A single player held in place until a server tick. */
+    private record Hold(int until, int ticks, Component title) {
+    }
+
+    private boolean holdsCounted;
     private boolean damageProtected;
     private boolean fallDamageAllowed;
     private boolean inventoryLocked;
     private boolean frozen;
     private boolean concluding;
     private boolean closed;
+    /** Server tick of GO, from which an eliminated player's survival time counts. */
+    private int liveSince;
 
     private MatchScope(
             MinigameContext context,
@@ -72,6 +87,8 @@ public final class MatchScope {
         this.done = done;
         this.introSeconds = context.introSeconds();
         this.endSeconds = context.endSeconds();
+        this.spectators = new Spectators(this, plugin, messages);
+        this.liveSince = plugin.getServer().getCurrentTick();
     }
 
     /**
@@ -134,19 +151,72 @@ public final class MatchScope {
      */
     public void freeze() {
         frozen = true;
+        for (Player player : onlinePlayers()) {
+            if (!spectating(player.getUniqueId())) {
+                roots.add(player);
+            }
+        }
     }
 
     public void unfreeze() {
         frozen = false;
+        liveSince = plugin.getServer().getCurrentTick();
+        onlinePlayers().forEach(roots::release);
     }
 
-    /** Hold one player in place the way {@link #freeze()} holds everyone, such as for a respawn penalty. */
-    public void hold(UUID playerId, int ticks) {
-        heldUntil.merge(playerId, plugin.getServer().getCurrentTick() + ticks, Math::max);
+    /**
+     * Hold one player in place the way {@link #freeze()} holds everyone, such as for a respawn penalty. A subtitle
+     * counts the seconds and the experience bar runs empty, so the player sees when they can move again.
+     */
+    public void hold(Player player, int ticks) {
+        hold(player, ticks, Component.empty());
+    }
+
+    /** {@link #hold(Player, int)} with a title above the countdown. */
+    public void hold(Player player, int ticks, Component title) {
+        if (ticks <= 0) {
+            return;
+        }
+        Hold hold = new Hold(plugin.getServer().getCurrentTick() + ticks, ticks, title);
+        holds.put(player.getUniqueId(), hold);
+        roots.add(player);
+        countHold(player, hold);
+        if (!holdsCounted) {
+            holdsCounted = true;
+            repeating(1L, 1L, () -> onlinePlayers().forEach(held -> {
+                Hold running = holds.get(held.getUniqueId());
+                if (running != null) {
+                    countHold(held, running);
+                }
+            }));
+        }
+    }
+
+    private void countHold(Player player, Hold hold) {
+        int left = Math.max(0, hold.until() - plugin.getServer().getCurrentTick());
+        player.setExp((float) left / hold.ticks());
+        if (left == 0) {
+            holds.remove(player.getUniqueId());
+            roots.release(player);
+            player.showTitle(Title.title(Component.empty(), messages.get("minigame.hold-over"), HOLD_OVER_TIMES));
+            player.playSound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.8f);
+        } else if (left == hold.ticks() || left % 20 == 0) {
+            player.showTitle(Title.title(hold.title(),
+                    messages.get("minigame.hold", "seconds", Integer.toString(Math.ceilDiv(left, 20))), HOLD_TIMES));
+        }
     }
 
     public boolean held(UUID playerId) {
-        return plugin.getServer().getCurrentTick() < heldUntil.getOrDefault(playerId, 0);
+        return holds.containsKey(playerId);
+    }
+
+    void teleported(Player player, Location to) {
+        roots.move(player.getUniqueId(), to);
+    }
+
+    /** Where a frozen or held player has to go back to, or null. At the end of a match nobody can gain by sliding. */
+    Location strayedFrom(Player player, Location to) {
+        return concluding ? null : roots.strayedFrom(player.getUniqueId(), to);
     }
 
     MessageService messages() {
@@ -248,20 +318,82 @@ public final class MatchScope {
         }
     }
 
+    /**
+     * {@link #keepLoaded(Location)} without waiting for the chunk: {@code spawn} runs once it is there, at once if it
+     * already is. For games that spread entities over a long course, whose chunks would take several ticks to load.
+     */
+    public void keepLoaded(Location at, Runnable spawn) {
+        at.getWorld().getChunkAtAsync(at.getBlockX() >> 4, at.getBlockZ() >> 4, chunk -> {
+            if (!closed) {
+                keepLoaded(at);
+                spawn.run();
+            }
+        });
+    }
+
     public void broadcast(String messageKey, TagResolver... placeholders) {
         for (Player player : onlinePlayers()) {
             messages.send(player, messageKey, placeholders);
         }
     }
 
-    /** Eliminated players watch the rest of the round instead of standing in the arena. */
+    /** Every player turns translucent, for races where the others must not block the view. */
+    public void fadePlayers() {
+        onlinePlayers().forEach(Spectators::fade);
+    }
+
+    /** Everyone plays alone and sees the others only once they spectate. */
+    public void hidePlayers() {
+        List<Player> players = onlinePlayers();
+        for (Player player : players) {
+            for (Player other : players) {
+                if (other != player) {
+                    player.hidePlayer(plugin, other);
+                }
+            }
+        }
+    }
+
+    /** Undo every hide between this player and the others, both ways. */
+    private void reveal(Player player) {
+        for (Player other : onlinePlayers()) {
+            if (other != player) {
+                other.showPlayer(plugin, player);
+                player.showPlayer(plugin, other);
+            }
+        }
+    }
+
+    Spectators spectators() {
+        return spectators;
+    }
+
+    public boolean spectating(UUID playerId) {
+        return spectators.contains(playerId);
+    }
+
+    /** Players who are done watch the rest of the match as ghosts, see {@link Spectators}. */
     public void spectate(UUID playerId) {
         Player player = plugin.getServer().getPlayer(playerId);
         if (player == null || !player.isOnline()) {
             return;
         }
-        player.getInventory().clear();
-        player.setGameMode(GameMode.SPECTATOR);
+        holds.remove(playerId);
+        roots.release(player);
+        spectators.add(player, bots.isBot(playerId));
+    }
+
+    /** {@link #spectate} for a player who is out, with the time they lasted as a title. */
+    public void eliminate(UUID playerId) {
+        spectate(playerId);
+        Player player = plugin.getServer().getPlayer(playerId);
+        if (player == null) {
+            return;
+        }
+        player.showTitle(Title.title(messages.get("minigame.eliminated-title"),
+                messages.get("minigame.eliminated-subtitle", "time",
+                        RaceTracker.time(plugin.getServer().getCurrentTick() - liveSince)), ELIMINATED_TIMES));
+        player.playSound(player, Sound.ENTITY_WITHER_HURT, 0.6f, 0.7f);
     }
 
     public boolean closed() {
@@ -273,6 +405,10 @@ public final class MatchScope {
         UUID id = player.getUniqueId();
         PlayerStateSnapshot snapshot = snapshots.remove(id);
         if (snapshot == null || closed) return;
+        spectators.remove(player);
+        reveal(player);
+        roots.release(player);
+        holds.remove(id);
         playerIds.remove(id);
         events.unregister(player, this);
         PlayerStateSnapshot.preparePhase(player);
@@ -296,7 +432,8 @@ public final class MatchScope {
             task.cancel();
         }
         tasks.clear();
-        frozen = true;
+        holds.clear();
+        freeze();
         if (endSeconds > 0) {
             showPlacements(result);
         }
@@ -365,6 +502,9 @@ public final class MatchScope {
             if (player == null || !player.isOnline()) {
                 continue;
             }
+            spectators.remove(player);
+            reveal(player);
+            roots.release(player);
             PlayerStateSnapshot.preparePhase(player);
             PlayerStateSnapshot snapshot = snapshots.get(id);
             if (snapshot != null) {

@@ -48,8 +48,8 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
- * King of the Hill: bridge from island to island with a small stack of wool, punch rivals off, and stay alone on the
- * summit hill long enough to take it.
+ * King of the Hill: climb from checkpoint to checkpoint, bridging the gaps with a small stack of wool that every
+ * checkpoint refills, punch rivals off, and stay alone on the summit hill long enough to take it.
  */
 public final class KingOfTheHillMinigame implements Minigame, MinigameSession, MatchListener {
 
@@ -58,6 +58,8 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
     /** Same pause between hits as vanilla, which a cancelled hit does not get. */
     private static final int PUNCH_IMMUNITY_TICKS = 10;
     private static final int WARNING_HOLD_TICKS = 30;
+    /** Falling this far below the last checkpoint ends the fall, however high up the climb is. */
+    private static final double MAX_DROP = 12.0;
 
     private final HillSettings settings;
     private final ArenaMap map;
@@ -67,6 +69,8 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
     /** Number of the spawn each player launched from, which is also their own build corridor. */
     private final Map<UUID, Integer> launches = new HashMap<>();
     private final Map<UUID, Marker> respawns = new HashMap<>();
+    /** Every launch stands on its own wool; that colour is the player's. */
+    private final Map<UUID, Material> wools = new HashMap<>();
     private final Map<UUID, Long> punchableAt = new HashMap<>();
     private final Map<UUID, Long> actionBarHeldUntil = new HashMap<>();
 
@@ -122,7 +126,7 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
         placePlayers();
         hud = MatchHud.attach(scope, displayName(), true);
         updateStandings();
-        IntroSequence.run(scope, displayName(), this::go, "minigame.koth-started",
+        IntroSequence.run(scope, displayName(), this::go, "minigame.koth-rules",
                 MessageService.ph("seconds", settings.holdSeconds()),
                 MessageService.ph("blocks", settings.bridgeBlocks()));
     }
@@ -137,13 +141,17 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
             launches.put(player.getUniqueId(), launch);
             respawns.put(player.getUniqueId(), spawn);
             Location at = location(spawn);
-            // Every launch stands on its own wool; that colour is the player's
             Material floor = at.getBlock().getRelative(BlockFace.DOWN).getType();
-            Material wool = floor.name().endsWith("_WOOL") ? floor : Material.WHITE_WOOL;
+            wools.put(player.getUniqueId(), floor.name().endsWith("_WOOL") ? floor : Material.WHITE_WOOL);
             player.teleport(at);
-            player.getInventory().setItemInOffHand(new ItemStack(wool, settings.bridgeBlocks()));
+            refill(player);
             player.getInventory().setHeldItemSlot(0);
         }
+    }
+
+    private void refill(Player player) {
+        player.getInventory().setItemInOffHand(
+                new ItemStack(wools.get(player.getUniqueId()), settings.bridgeBlocks()));
     }
 
     private void go() {
@@ -185,6 +193,7 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
             for (Checkpoint checkpoint : layout.checkpoints()) {
                 if (checkpoint.reached(x, y, z) && tracker.stage(id, checkpoint.stage())) {
                     respawns.put(id, checkpoint.pose());
+                    refill(player);
                     player.playSound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.6f);
                 }
             }
@@ -204,17 +213,13 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
         return taken;
     }
 
-    /** The boss bar follows the hill while somebody is on it and shows the clock otherwise. */
+    /** The boss bar follows the hill while somebody is on it. */
     private void showTime() {
-        int shown = Math.max(0, ticksLeft);
+        hud.clock(ticksLeft);
         switch (tracker.state()) {
-            case EMPTY -> hud.timer(shown, settings.timeoutSeconds() * 20);
-            case CONTESTED -> {
-                hud.clock(shown);
-                hud.bar(messages.get("minigame.koth-bar-contested"), 1.0f, BossBar.Color.RED);
-            }
+            case EMPTY -> hud.clearBar();
+            case CONTESTED -> hud.bar(messages.get("minigame.koth-bar-contested"), 1.0f, BossBar.Color.RED);
             case CAPTURING -> {
-                hud.clock(shown);
                 int progress = tracker.progress(tracker.captor());
                 hud.bar(messages.get("minigame.koth-bar-capturing",
                                 "player", scope.name(tracker.captor()),
@@ -254,7 +259,8 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
     }
 
     private String metric(UUID id) {
-        return tracker.total(id) > 0 ? tracker.total(id) / 20 + "s" : "▲" + tracker.stage(id);
+        return tracker.total(id) > 0 ? tracker.total(id) / 20 + "s"
+                : tracker.stage(id) + "/" + layout.stages();
     }
 
     private void showStatus(Player player) {
@@ -262,15 +268,9 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
         if (tick < actionBarHeldUntil.getOrDefault(id, 0L)) {
             return;
         }
-        int blocks = player.getInventory().getItemInOffHand().getAmount();
-        if (blocks == 0) {
-            player.sendActionBar(messages.get("minigame.koth-no-blocks"));
-            return;
+        if (player.getInventory().getItemInOffHand().isEmpty()) {
+            player.sendActionBar(messages.get("minigame.koth-out-of-blocks"));
         }
-        player.sendActionBar(messages.get("minigame.koth-status",
-                "blocks", Integer.toString(blocks),
-                "seconds", Integer.toString(tracker.progress(id) / 20),
-                "total", Integer.toString(settings.holdSeconds())));
     }
 
     @Override
@@ -338,14 +338,15 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
 
     @Override
     public void onMove(PlayerMoveEvent event) {
-        if (event.getTo().getY() >= layout.fallY()) {
+        Player player = event.getPlayer();
+        Marker respawn = respawns.get(player.getUniqueId());
+        if (event.getTo().getY() >= Math.max(layout.fallY(), respawn.y() - MAX_DROP)) {
             return;
         }
-        Player player = event.getPlayer();
-        UUID id = player.getUniqueId();
-        scope.hold(id, settings.respawnDelayTicks());
         player.setVelocity(new Vector());
-        player.teleport(location(respawns.get(id)));
+        player.teleport(location(respawn));
+        refill(player);
+        scope.hold(player, settings.respawnDelayTicks());
         player.playSound(player, Sound.ENTITY_ENDERMAN_TELEPORT, 0.6f, 0.8f);
     }
 

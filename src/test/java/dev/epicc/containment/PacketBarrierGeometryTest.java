@@ -1,9 +1,12 @@
 package dev.epicc.containment;
 
+import org.bukkit.Chunk;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -66,6 +69,28 @@ class PacketBarrierGeometryTest {
         );
         assertEquals(17, positions.stream().map(PacketBarrierGeometry.BlockPosition::y).distinct().count());
         assertTrue(positions.stream().anyMatch(position -> position.y() == 80));
+    }
+
+    @Test
+    void groupsEveryPositionUnderItsOwnChunk() {
+        // Walls on both sides of the chunk borders at x = 0 and z = 0, negative coordinates included
+        List<PacketBarrierGeometry.BlockPosition> positions = PacketBarrierGeometry.build(
+                List.of(
+                        new PacketBarrierGeometry.SlotCenter(0, 0, 64),
+                        new PacketBarrierGeometry.SlotCenter(-40, 25, 60)
+                ),
+                70.0,
+                -64,
+                320
+        );
+        Map<Long, List<PacketBarrierGeometry.BlockPosition>> chunks = PacketBarrierGeometry.byChunk(positions);
+
+        assertEquals(positions.size(), chunks.values().stream().mapToInt(List::size).sum());
+        assertEquals(new HashSet<>(positions), chunks.values().stream().flatMap(List::stream).collect(Collectors.toSet()));
+        chunks.forEach((key, inChunk) -> inChunk.forEach(position ->
+                assertEquals(key, Chunk.getChunkKey(position.x() >> 4, position.z() >> 4))));
+        assertEquals(64, chunks.get(Chunk.getChunkKey(-1, -1)).stream()
+                .mapToInt(PacketBarrierGeometry.BlockPosition::y).min().orElseThrow());
     }
 
 }

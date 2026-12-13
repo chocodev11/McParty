@@ -108,6 +108,7 @@ public final class MinigameRunner {
             arenaOwner = owner;
             arenaWorld = worldOpt.get();
             arenaReady.set(true);
+            slime.keepInViewLoaded(arenaWorld, List.of(new Location(arenaWorld, spec.spawnX(), spec.spawnY(), spec.spawnZ())));
             if (revealFinished.get()) startIfCurrent(definition, instance, runGeneration, online, transitions, done);
         });
         return true;

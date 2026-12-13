@@ -77,14 +77,14 @@ All 12 minigames of `minigamesv2.md` have a generated demo map. Needs `slime.ena
 
 | Template | Command | What you get |
 |----------|---------|--------------|
-| `hot_potato_arena` | `/partyadmin hotpotato generate` | 37×37 lantern festival square around `minigame.hot_potato.arena.spawn`: a fountain with a juke loop, an arcade with a gallery at +4 joined into one loop, eight stair flights; pagoda, weeping cherry, torii and Ferris wheel outside. Fits the default ±50 boundary |
+| `hot_potato_arena` | `/partyadmin hotpotato generate` | Lantern festival on an island town around `minigame.hot_potato.arena.spawn`: an open 61×61 field with a flat medallion in the middle and four props to juke round in each quarter, a six-wide deck at +4 as one loop with red bridges over the water gates, eight five-wide flights; pagoda, weeping cherry, torii and Ferris wheel on the lake. Fits the default ±50 boundary and needs ±37, 1 below and 13 above the spawn |
 | `elytra_demo` + course `demo` | `/partyadmin elytra generate`, then `/partyadmin elytra activate demo` | Perch at Y 250 and 16 rings, 700 long and 102 down, S-bends of ±28, radii 4 / 3 / 5, inside a volcanic gorge. Its falls, river steps and volcano flows are real lava, painted at rest (`LavaFlow`) |
 | `spleef_arena` | `/partyadmin spleef generate` | The snow layers inside an icy mountain bowl |
 | `color_chaos_arena` | `/partyadmin colorchaos generate` | The floor inside a colonnaded stone hall |
 | `speed_race_arena` | `/partyadmin greybox generate speed_race` | U-shaped track in a copper-mine canyon over slag |
 | `shooting_range_arena` | `/partyadmin greybox generate shooting_range` | Farm: a 12-player deck and moving target lanes |
-| `laser_tag_arena` | `/partyadmin greybox generate laser_tag` | Night-port container yard: 16 spawns, 4 jump pads, catwalks |
-| `king_of_the_hill_arena` | `/partyadmin greybox generate king_of_the_hill` | Sky ruins: 12 launch islands climbing to a summit shrine |
+| `laser_tag_arena` | `/partyadmin greybox generate laser_tag` | Neon city district at night, 80×80 on two levels: four themed quarters round a plaza, 16 spawns, 8 jump pads, 12 bridges |
+| `king_of_the_hill_arena` | `/partyadmin greybox generate king_of_the_hill` | The World Tree: 16 launches, nine stages one and a half turns up a colossal trunk, a 23-wide glade in the crown |
 | `block_jump_arena` | `/partyadmin greybox generate hopper` | A giant's workbench as the 96×96 fall plane |
 | `mini_skywars_arena` | `/partyadmin greybox generate mini_skywars` | Crystal isles: 8 player islands, 4 satellites, two-level centre |
 | `warden_escape_arena` | `/partyadmin greybox generate warden_escape` | Ancient City run in the Dragon Escape layout, with three patrolling Wardens |
@@ -110,7 +110,7 @@ The eight marker-driven games read these kinds from `minigame-maps.yml`. Place t
 | `shooting_range` | `spawn`, `target` (pen spots) | `rail_start` + `rail_end` paired by order, `golden`, `pickup` |
 | `speed_race` | `spawn`; `checkpoint` in track order; one `finish`; two `plane` corners and one `kill` height for each checkpoint, then for the finish | `gate` (start barrier blocks), `coin`, `trampoline`, `boost`, `fan` + `fan_top` paired by order |
 | `hopper` | one `center`; `spawn` ×2 or more, in order around it | — |
-| `king_of_the_hill` | `spawn` ×2 or more; `corridor_min` + `corridor_max` build boxes, the first ones matching the spawns; `checkpoint`; one `hill`; one `fall` height | — |
+| `king_of_the_hill` | `spawn` ×2 or more; `corridor_min` + `corridor_max` build boxes, the first ones matching the spawns; `checkpoint`; one `hill`; one `fall` height | `route` (waypoints from the launch to the hill, in order; bots follow them) |
 | `mini_skywars` | `spawn` ×2 or more; at least as many `chest`; one `fall` height | `chest_satellite`, `chest_t2`, `chest_t3` |
 | `warden_escape` | `spawn` ×2 or more; `checkpoint` in running order, looking along the track; one `finish`; one `fall` height; `warden`, the n-th with `patrol_a`, `patrol_b`, … points | `coin`, `shrieker` (use `block`) |
 | `antwar` | one `center`; `spawn` ×2 or more and one `core` each, paired by order and evenly spaced around it | `diamond` |
@@ -121,18 +121,18 @@ The eight marker-driven games read these kinds from `minigame-maps.yml`. Place t
 
 ### M1 `hot_potato_arena` (P0)
 
-**Concept (original, builder may change):** a night-festival square with lantern-hung balconies, stalls and a central fountain. Avoid a harbour market (too close to the reference's current map).
+**Concept (original, builder may change):** a lantern-festival square with stalls, parasols and a deck over the shops; the middle stays open. Avoid a harbour market (too close to the reference's current map).
 
 **Reference [V `YNio6LZEDao`]:** the observed map is a walled lawn with flower beds, a cobblestone boundary wall and city townhouse facades beyond it. It shows two things worth keeping: flowing lanes between obstacles and a visible, tall boundary that reads as a wall rather than an invisible edge.
 
 **Contract:**
 
-- Playable area **36×36**, two levels: ground plaza at Y0 and balconies/bridges at Y0+4; optional cellar loop at Y0−4 (`minigamesv2.md` §6.1).
-- At least 4 stairs/ladders to the upper level; every hiding spot has at least 2 exits; longest straight chase line ≤ 20.
-- Loops of 8–14 blocks circumference scattered across the plaza (stalls, barrels, a ring of 8–10 diameter at the center).
+- Open field of **59×59 or more**, two levels: ground plaza at Y0 and a deck/bridges at Y0+4, at least 4 wide and open to the field on at least half of its edge. The 36×36 of `minigamesv2.md` §6.1 felt cramped.
+- At least 8 flights of stairs, three wide or more, to the upper level; every hiding spot has at least 2 exits; no lane narrower than 5 and no roof lower than 5 over the field.
+- Obstacles on at most 10% of the field: low ones to hop over and round ones 2–4 wide to run round, the same for every quarter. The middle 9×9 is flat and empty.
 - No void: walls or water edge, backed by the invisible boundary. Nobody dies from falling.
-- Place markers (note coordinates): 12 plaza-edge spawns facing center, 6–8 power-up spots with at least 3 upstairs, 1 center point.
-- Config keys to fill after the build: `minigame.hot_potato.arena.template`, `.spawn` (x, y, z, yaw, pitch), `.boundary` (minX…maxZ). Defaults are spawn `(0.5, 64, 0.5)` and a ±50 box, which is much looser than a 36×36 build: tighten it.
+- Place markers (note coordinates): 12–16 spawns in a circle facing the center, 6–8 power-up spots with at least 3 upstairs, 1 center point.
+- Config keys to fill after the build: `minigame.hot_potato.arena.template`, `.spawn` (x, y, z, yaw, pitch), `.boundary` (minX…maxZ). Defaults are spawn `(0.5, 64, 0.5)` and a ±50 box; tighten it to the build (±37 for the demo map).
 
 **Done when:** a 2-player and an 8-player test round both finish, nobody can reach a spot with one exit, and nobody leaves the boundary by jumping off a balcony.
 
@@ -198,16 +198,16 @@ The eight marker-driven games read these kinds from `minigame-maps.yml`. Place t
 
 ### M5 Laser Tag arena (P2)
 
-**Concept (original, as generated):** a night-port container yard with catwalks, jump pads, a lighthouse and a cargo ship (`LaserTagYard`). Its quays and water keep it apart from the reference's city street.
+**Concept (original, as generated):** a neon city district at night (`LaserTagYard`). A round plaza with a planet hologram and cherry trees lies in the middle, four L-shaped podiums stand round it, and a ten wide street runs round those. Four quarters share the plan but not the look: cyan stone with a car park, magenta brick with an amusement arcade, orange chalk with a market, lime tuff with a metro station. A twisted skyscraper behind the north-west corner shows the way.
 
 **Reference [V `YNio6LZEDao`, map "Factory"]:** open asphalt lanes, stacked crates and striped blocks as cover, a stone gate arch as a landmark, and wooden platforms for a second level. First-person footage shows long lanes broken up by cover, with a clear skyline for orientation.
 
-**Contract (`minigamesv2.md` §6.7):**
+**As generated (replaces the 44×44 sketch of `minigamesv2.md` §6.7):**
 
-- 44×44 for 5–8 players (32×32 variant for 2–4).
-- Three levels: L0 ground lanes, L1 at +3, L2 catwalks at +6; at least 6 stairs/ladders and 2 jump pads from L0 to L1.
-- No sightline longer than 30; cover within 3 blocks of 60% of walkable floor; no room with a single entrance.
-- 16 spawns, at least 8 apart, around the perimeter and mid-zones.
+- 80×80 playable. Streets 10 wide, alleys 6, passages and bridges 4, stairs 3–4; nothing is narrower than 3 and no spot is the only way to another.
+- Two levels: streets and eight enterable ground floors at L0, all roofs at +5. Twelve bridges join the roofs into loops; 8 stairs and 8 jump pads lead up.
+- Views are 16 blocks on average. Fewer than 2% are longer than 45, and none crosses the district.
+- 16 spawns, at least 22 apart and out of each other's sight.
 
 ### M6 Boards (P3)
 

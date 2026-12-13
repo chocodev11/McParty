@@ -1,0 +1,33 @@
+# McParty proxy (Velocity 4.3+). Keys that are not listed here keep the Velocity defaults.
+# Start: java -Xms1G -Xmx1G -XX:+UseG1GC -XX:G1HeapRegionSize=4M -XX:+UnlockExperimentalVMOptions
+#        -XX:+ParallelRefProcEnabled -XX:+AlwaysPreTouch -XX:MaxInlineLevel=15 -jar velocity.jar
+# Plugins: ViaVersion and ViaBackwards run here, not on the nodes. LuckPerms only if the proxy needs permissions.
+config-version = "2.9"
+
+bind = "0.0.0.0:25565"
+motd = "<#fcca32>McParty"
+show-max-players = 400
+online-mode = true
+force-key-authentication = true
+
+# Nodes refuse every login that is not signed with this secret. Never commit the file.
+player-info-forwarding-mode = "modern"
+forwarding-secret-file = "forwarding.secret"
+
+[servers]
+# Pterodactyl: every node is its own container, so use the address of its allocation, not 127.0.0.1.
+# Keep these ports closed to the internet.
+game1 = "127.0.0.1:25601"
+game2 = "127.0.0.1:25602"
+game3 = "127.0.0.1:25603"
+
+# Fill first: a full node (max-players in server.properties) refuses the login and the next one is tried.
+# Players who want one party must be on the same node; they switch with /server.
+try = ["game1", "game2", "game3"]
+
+[forced-hosts]
+
+[advanced]
+compression-threshold = 256
+compression-level = -1
+login-ratelimit = 3000

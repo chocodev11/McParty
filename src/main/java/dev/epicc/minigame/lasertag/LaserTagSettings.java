@@ -18,6 +18,10 @@ public record LaserTagSettings(
         Map<Integer, Integer> streakCoins,
         int streakBonusCap,
         boolean nightVision,
+        /** Speed effect for everyone, counted from 0; -1 for none. */
+        int speedAmplifier,
+        /** Tags count double in the last seconds of the match. */
+        int frenzySeconds,
         double jumpPadForward,
         double jumpPadUp
 ) {

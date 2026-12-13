@@ -3,6 +3,8 @@ package dev.epicc.config;
 import dev.epicc.board.economy.EconomySettings;
 import dev.epicc.board.economy.ShopItem;
 import dev.epicc.minigame.ColorChaosSettings;
+import dev.epicc.minigame.ElytraSettings;
+import dev.epicc.minigame.HotPotatoSettings;
 import dev.epicc.minigame.MinigameArenaSpec;
 import dev.epicc.minigame.SpleefPlatform;
 import dev.epicc.minigame.SpleefSettings;
@@ -15,7 +17,6 @@ import dev.epicc.minigame.shootingrange.TargetKind;
 import dev.epicc.minigame.skywars.LootTable;
 import dev.epicc.minigame.skywars.SkywarsSettings;
 import dev.epicc.minigame.speedrace.SpeedRaceSettings;
-import dev.epicc.minigame.wardenescape.NoiseMeter;
 import dev.epicc.minigame.wardenescape.WardenSettings;
 import dev.epicc.lobby.parkour.LobbyParkourDefinition;
 import dev.epicc.lobby.parkour.LobbyParkourPoint;
@@ -58,11 +59,7 @@ public final class PluginConfig {
     private int minigameIntroSeconds;
     private int minigameEndSeconds;
 
-    private String hotPotatoSlimeTemplate;
-    private int hotPotatoBombSeconds;
-    private double hotPotatoThrowVelocity;
-    private int hotPotatoMaxCycles;
-    private MinigameArenaSpec hotPotatoArena;
+    private HotPotatoSettings hotPotato;
 
     private SpleefSettings spleef;
     private ColorChaosSettings colorChaos;
@@ -76,8 +73,7 @@ public final class PluginConfig {
     private AntwarSettings antwar;
 
     private String elytraCourseId;
-    private int elytraTimeoutSeconds;
-    private int elytraCenterBonusCoins;
+    private ElytraSettings elytra;
     private double elytraDefaultRingRadius;
 
     private boolean seamlessWorldChangeEnabled;
@@ -188,12 +184,8 @@ public final class PluginConfig {
         minigameIntroSeconds = Math.clamp(c.getInt("minigame.intro-seconds", 5), 0, 30);
         minigameEndSeconds = Math.clamp(c.getInt("minigame.end-seconds", 3), 0, 15);
 
-        hotPotatoSlimeTemplate = c.getString("minigame.hot_potato.slime-template", "hot_potato_arena");
-        hotPotatoBombSeconds = c.getInt("minigame.hot_potato.bomb-seconds", 20);
-        hotPotatoThrowVelocity = c.getDouble("minigame.hot_potato.throw-velocity", 0.9);
-        hotPotatoMaxCycles = c.getInt("minigame.hot_potato.max-cycles", 10);
-        hotPotatoArena = new MinigameArenaSpec(
-                c.getString("minigame.hot_potato.arena.template", hotPotatoSlimeTemplate),
+        MinigameArenaSpec hotPotatoArena = new MinigameArenaSpec(
+                c.getString("minigame.hot_potato.arena.template", "hot_potato_arena"),
                 c.getDouble("minigame.hot_potato.arena.spawn.x", Double.NaN),
                 c.getDouble("minigame.hot_potato.arena.spawn.y", Double.NaN),
                 c.getDouble("minigame.hot_potato.arena.spawn.z", Double.NaN),
@@ -205,6 +197,19 @@ public final class PluginConfig {
                 c.getInt("minigame.hot_potato.arena.boundary.maxX", Integer.MIN_VALUE),
                 c.getInt("minigame.hot_potato.arena.boundary.maxY", Integer.MIN_VALUE),
                 c.getInt("minigame.hot_potato.arena.boundary.maxZ", Integer.MIN_VALUE)
+        );
+        int fuseSeconds = Math.max(5, c.getInt("minigame.hot_potato.fuse-seconds", 20));
+        hotPotato = new HotPotatoSettings(
+                hotPotatoArena,
+                Math.max(0.0, c.getDouble("minigame.hot_potato.spawn-radius", 4.0)),
+                fuseSeconds,
+                Math.max(0, c.getInt("minigame.hot_potato.fuse-step-seconds", 2)),
+                Math.clamp(c.getInt("minigame.hot_potato.min-fuse-seconds", 10), 5, fuseSeconds),
+                Math.max(1, c.getInt("minigame.hot_potato.break-ticks", 50)),
+                Math.max(1, c.getInt("minigame.hot_potato.players-per-potato", 4)),
+                Math.max(0.3, c.getDouble("minigame.hot_potato.throw-speed", 1.3)),
+                c.getInt("minigame.hot_potato.runner-speed-amplifier", 1),
+                c.getInt("minigame.hot_potato.holder-speed-amplifier", 2)
         );
 
         List<Material> spleefFloorMaterials = new ArrayList<>();
@@ -299,11 +304,11 @@ public final class PluginConfig {
         );
 
         laserTag = new LaserTagSettings(
-                Math.max(10, c.getInt("minigame.laser_tag.duration-seconds", 60)),
+                Math.max(10, c.getInt("minigame.laser_tag.duration-seconds", 90)),
                 Math.max(1, c.getInt("minigame.laser_tag.hit-score", 1)),
-                Math.max(1, c.getInt("minigame.laser_tag.cooldown-miss-ticks", 20)),
-                Math.max(1, c.getInt("minigame.laser_tag.cooldown-hit-ticks", 4)),
-                Math.clamp(c.getDouble("minigame.laser_tag.range", 30.0), 4.0, 128.0),
+                Math.max(1, c.getInt("minigame.laser_tag.miss-cooldown-ticks", 12)),
+                Math.max(1, c.getInt("minigame.laser_tag.hit-cooldown-ticks", 3)),
+                Math.clamp(c.getDouble("minigame.laser_tag.laser-range", 45.0), 4.0, 128.0),
                 Math.clamp(c.getDouble("minigame.laser_tag.ray-size", 0.2), 0.0, 1.0),
                 Math.max(1, c.getInt("minigame.laser_tag.respawn-delay-ticks", 10)),
                 Math.max(0, c.getInt("minigame.laser_tag.spawn-protection-ticks", 40)),
@@ -312,7 +317,9 @@ public final class PluginConfig {
                 intMap(c, "minigame.laser_tag.streak-coins", Map.of(3, 1, 5, 1, 7, 1)),
                 Math.max(0, c.getInt("minigame.laser_tag.streak-bonus-cap", 3)),
                 c.getBoolean("minigame.laser_tag.night-vision", true),
-                Math.max(0.0, c.getDouble("minigame.laser_tag.jump-pad.forward", 0.45)),
+                Math.clamp(c.getInt("minigame.laser_tag.speed-amplifier", 1), -1, 4),
+                Math.max(0, c.getInt("minigame.laser_tag.frenzy-seconds", 15)),
+                Math.max(0.0, c.getDouble("minigame.laser_tag.jump-pad.forward", 0.6)),
                 Math.max(0.0, c.getDouble("minigame.laser_tag.jump-pad.up", 0.95))
         );
 
@@ -347,7 +354,7 @@ public final class PluginConfig {
         speedRace = new SpeedRaceSettings(
                 Math.max(10, c.getInt("minigame.speed_race.timeout-seconds", 75)),
                 Math.max(1, c.getInt("minigame.speed_race.finish-grace-seconds", 20)),
-                Math.max(0, c.getInt("minigame.speed_race.reset-time-penalty-seconds", 2)),
+                Math.max(0, c.getInt("minigame.speed_race.reset-penalty-ticks", 20)),
                 Math.max(1, c.getInt("minigame.speed_race.reset-cooldown-ticks", 60)),
                 Math.clamp(c.getInt("minigame.speed_race.base-speed-amplifier", 1), 0, 9),
                 c.getBoolean("minigame.speed_race.invisible-racers", true),
@@ -371,16 +378,16 @@ public final class PluginConfig {
                 Math.max(3, c.getInt("minigame.hopper.generate-delay-ticks", 6)),
                 Math.max(0, c.getInt("minigame.hopper.max-checkpoints", 3)),
                 Math.max(0, c.getInt("minigame.hopper.checkpoint-delay-ticks", 20)),
-                Math.max(0, c.getInt("minigame.hopper.reset-time-penalty-seconds", 2)),
+                Math.max(1, c.getInt("minigame.hopper.reset-delay-ticks", 25)),
                 Math.max(0, c.getInt("minigame.hopper.clean-finish-bonus-coins", 2))
         );
 
         kingOfTheHill = new HillSettings(
-                Math.max(10, c.getInt("minigame.king_of_the_hill.timeout-seconds", 90)),
+                Math.max(10, c.getInt("minigame.king_of_the_hill.match-seconds", 150)),
                 Math.max(1, c.getInt("minigame.king_of_the_hill.hill-hold-seconds", 12)),
                 Math.max(0, c.getInt("minigame.king_of_the_hill.overtime-max-seconds", 10)),
                 Math.clamp(c.getInt("minigame.king_of_the_hill.bridge-blocks", 32), 1, 64),
-                Math.max(1, c.getInt("minigame.king_of_the_hill.respawn-delay-ticks", 40)),
+                Math.max(1, c.getInt("minigame.king_of_the_hill.respawn-hold-ticks", 20)),
                 Math.clamp(c.getDouble("minigame.king_of_the_hill.anti-trap-margin", 1.0), 0.0, 4.0),
                 Math.clamp(c.getDouble("minigame.king_of_the_hill.punch.push", 0.5), 0.0, 3.0),
                 Math.clamp(c.getDouble("minigame.king_of_the_hill.punch.lift", 0.36), 0.0, 2.0),
@@ -421,33 +428,17 @@ public final class PluginConfig {
 
         wardenEscape = new WardenSettings(
                 Math.max(20, c.getInt("minigame.warden_escape.timeout-seconds", 120)),
-                Math.max(1, c.getInt("minigame.warden_escape.opening-seconds", 8)),
-                Math.max(0, c.getInt("minigame.warden_escape.warden-count", 2)),
-                Math.max(1, c.getInt("minigame.warden_escape.extra-warden-at-players", 7)),
-                Math.clamp(c.getInt("minigame.warden_escape.distraction-items", 8), 1, 16),
-                c.getBoolean("minigame.warden_escape.eliminate-on-warden-hit", true),
-                new NoiseMeter.Rates(
-                        c.getDouble("minigame.warden_escape.noise.still-or-sneak-per-second", -10.0),
-                        c.getDouble("minigame.warden_escape.noise.walk-dampened-per-second", -6.0),
-                        c.getDouble("minigame.warden_escape.noise.walk-per-second", 2.0),
-                        c.getDouble("minigame.warden_escape.noise.sprint-per-second", 8.0),
-                        c.getDouble("minigame.warden_escape.noise.calm-below", 30.0),
-                        c.getDouble("minigame.warden_escape.noise.investigate-at", 40.0),
-                        c.getDouble("minigame.warden_escape.noise.chase-at", 75.0)
-                ),
-                c.getDouble("minigame.warden_escape.noise.jump", 8.0),
-                c.getDouble("minigame.warden_escape.noise.sensor", 15.0),
-                c.getDouble("minigame.warden_escape.noise.shrieker", 40.0),
-                c.getDouble("minigame.warden_escape.noise.fall", 40.0),
-                Math.max(1, c.getInt("minigame.warden_escape.noise.lock-seconds", 4)),
-                Math.clamp(c.getInt("minigame.warden_escape.noise.lock-release-anger", 60), 0, 79),
-                Math.max(4, c.getInt("minigame.warden_escape.noise.calm-per-second", 20)),
-                Math.max(0.0, c.getDouble("minigame.warden_escape.lure-radius", 24.0)),
-                Math.clamp(c.getInt("minigame.warden_escape.lure-anger-cap", 60), 0, 79),
+                Math.max(60, c.getInt("minigame.warden_escape.head-start-ticks", 90)),
+                Math.max(0.5, c.getDouble("minigame.warden_escape.start-speed", 4.6)),
+                Math.max(0.5, c.getDouble("minigame.warden_escape.top-speed", 6.2)),
+                Math.max(1, c.getInt("minigame.warden_escape.speed-up-seconds", 45)),
+                Math.max(5.0, c.getDouble("minigame.warden_escape.leash", 30.0)),
+                Math.max(0, c.getInt("minigame.warden_escape.surge-ticks", 40)),
+                Math.max(1, c.getInt("minigame.warden_escape.boost-cooldown-ticks", 200)),
+                Math.max(0, c.getInt("minigame.warden_escape.boost-ticks", 40)),
+                Math.clamp(c.getDouble("minigame.warden_escape.boost-push", 1.1), 0.0, 3.0),
                 Math.max(0, c.getInt("minigame.warden_escape.echo-shard-coins", 1)),
-                Math.max(0, c.getInt("minigame.warden_escape.echo-shard-cap", 5)),
-                Math.max(0, c.getInt("minigame.warden_escape.silent-escape-bonus-coins", 2)),
-                Math.max(0, c.getInt("minigame.warden_escape.bonus-coin-cap", 7))
+                Math.max(0, c.getInt("minigame.warden_escape.echo-shard-cap", 5))
         );
 
         int antwarDuration = Math.max(30, c.getInt("minigame.antwar.duration-seconds", 120));
@@ -481,8 +472,14 @@ public final class PluginConfig {
         if (elytraCourseId.isBlank()) {
             elytraCourseId = "default";
         }
-        elytraTimeoutSeconds = Math.max(30, c.getInt("minigame.elytra_race.timeout-seconds", 120));
-        elytraCenterBonusCoins = Math.max(0, c.getInt("minigame.elytra_race.center-bonus-coins", 2));
+        elytra = new ElytraSettings(
+                Math.max(30, c.getInt("minigame.elytra_race.timeout-seconds", 120)),
+                Math.max(1, c.getInt("minigame.elytra_race.finish-grace-seconds", 25)),
+                Math.clamp(c.getDouble("minigame.elytra_race.ring-push", 0.2), 0.0, 2.0),
+                Math.clamp(c.getDouble("minigame.elytra_race.center-push", 0.45), 0.0, 2.0),
+                Math.max(0, c.getInt("minigame.elytra_race.center-bonus-coins", 1)),
+                Math.max(0, c.getInt("minigame.elytra_race.bonus-coin-cap", 10))
+        );
         elytraDefaultRingRadius = Math.max(0.5, c.getDouble("minigame.elytra_race.default-ring-radius", 3.0));
 
         seamlessWorldChangeEnabled = c.getBoolean("seamless-world-change.enabled", true);
@@ -651,12 +648,7 @@ public final class PluginConfig {
     public int minigameIntroSeconds() { return minigameIntroSeconds; }
     public int minigameEndSeconds() { return minigameEndSeconds; }
 
-    public String hotPotatoSlimeTemplate() { return hotPotatoSlimeTemplate; }
-    public int hotPotatoBombSeconds() { return hotPotatoBombSeconds; }
-    public double hotPotatoThrowVelocity() { return hotPotatoThrowVelocity; }
-    public int hotPotatoMaxCycles() { return hotPotatoMaxCycles; }
-    public MinigameArenaSpec hotPotatoArena() { return hotPotatoArena; }
-
+    public HotPotatoSettings hotPotato() { return hotPotato; }
     public SpleefSettings spleef() { return spleef; }
     public ColorChaosSettings colorChaos() { return colorChaos; }
     public LaserTagSettings laserTag() { return laserTag; }
@@ -669,8 +661,7 @@ public final class PluginConfig {
     public AntwarSettings antwar() { return antwar; }
 
     public String elytraCourseId() { return elytraCourseId; }
-    public int elytraTimeoutSeconds() { return elytraTimeoutSeconds; }
-    public int elytraCenterBonusCoins() { return elytraCenterBonusCoins; }
+    public ElytraSettings elytra() { return elytra; }
     public double elytraDefaultRingRadius() { return elytraDefaultRingRadius; }
 
     public boolean seamlessWorldChangeEnabled() { return seamlessWorldChangeEnabled; }

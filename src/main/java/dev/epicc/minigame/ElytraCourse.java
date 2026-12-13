@@ -63,9 +63,9 @@ public record ElytraCourse(
         return new ElytraCourse(id, setupWorldName, updated, rings);
     }
 
-    public ElytraCourse withRing(Location center, double radius) {
+    public ElytraCourse withRing(ElytraRing ring) {
         List<ElytraRing> updated = new java.util.ArrayList<>(rings);
-        updated.add(ElytraRing.from(center, radius));
+        updated.add(ring);
         return new ElytraCourse(id, setupWorldName, arenaSpec, updated);
     }
 

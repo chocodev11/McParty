@@ -653,11 +653,9 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
             for (Player player : scope.onlinePlayers()) {
                 if (player.getUniqueId().equals(colony.owner)) {
                     player.setGlowing(false);
-                    player.setFireTicks(0);
-                    player.playSound(player, Sound.ENTITY_PLAYER_DEATH, 0.8f, 0.9f);
                 }
             }
-            scope.spectate(colony.owner);
+            scope.eliminate(colony.owner);
         }
         updateStandings();
         if (elimination.aliveCount() <= 1) {
@@ -780,10 +778,9 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
         victim.setFallDistance(0.0f);
         victim.setVelocity(new Vector());
         victim.addPotionEffect(effect(PotionEffectType.BLINDNESS, settings.respawnDelayTicks(), 0));
-        scope.hold(id, settings.respawnDelayTicks());
         victim.teleport(location(layout.spawns().get(colony.burrow)));
-        victim.showTitle(Title.title(messages.get("minigame.antwar-respawn-title"),
-                messages.get("minigame.antwar-respawn-subtitle", "lives", Integer.toString(colony.lives))));
+        scope.hold(victim, settings.respawnDelayTicks(),
+                messages.get("minigame.antwar-respawn-title", "lives", Integer.toString(colony.lives)));
         updateStandings();
     }
 

@@ -1,6 +1,5 @@
 package dev.epicc.minigame.wardenescape;
 
-import com.destroystokyo.paper.event.player.PlayerJumpEvent;
 import dev.epicc.bot.BotCourse;
 import dev.epicc.config.MessageService;
 import dev.epicc.minigame.ArenaMap;
@@ -17,31 +16,20 @@ import dev.epicc.minigame.MinigameSession;
 import dev.epicc.minigame.RaceKit;
 import dev.epicc.minigame.RaceTracker;
 import dev.epicc.minigame.RankedResult;
-import dev.epicc.minigame.TrackProgress;
 import dev.epicc.minigame.greybox.Marker;
-import dev.epicc.minigame.wardenescape.NoiseMeter.Pace;
-import io.papermc.paper.event.entity.WardenAngerChangeEvent;
-import net.kyori.adventure.title.Title;
+import net.kyori.adventure.bossbar.BossBar;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
 import org.bukkit.Sound;
-import org.bukkit.Tag;
 import org.bukkit.World;
-import org.bukkit.block.Block;
-import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
-import org.bukkit.entity.Snowball;
-import org.bukkit.entity.Warden;
-import org.bukkit.event.Event;
-import org.bukkit.event.block.BlockReceiveGameEvent;
-import org.bukkit.event.entity.EntityDamageEvent;
-import org.bukkit.event.entity.EntityTargetEvent;
-import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -57,32 +45,32 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
- * Warden Escape: sneak through the ancient city to its gate. Everything loud fills a player's noise meter, and the
- * meter is what the Wardens come for; a hit is the end of the run. Snowballs lure them away.
+ * Warden Escape: a run through the ancient city with a giant Warden on everyone's heels. It speeds up all the way and
+ * rips the course out behind the runners; whoever it reaches, or who falls, is out. First through the gate wins, the
+ * others rank by how far they came.
  */
 public final class WardenEscapeMinigame implements Minigame, MinigameSession, MatchListener {
 
     public static final String ID = "warden_escape";
-    /** A bot sneaks while its noise meter is at or above this. */
-    private static final double BOT_QUIET_LEVEL = 25.0;
-    private static final NamespacedKey LURE_MODEL = new NamespacedKey("mcparty", "noise_maker");
+    private static final NamespacedKey BOOST_MODEL = new NamespacedKey("mcparty", "speed_boost");
+    private static final int BOOST_SLOT = 0;
+    /** The Warden climbs for about seven seconds, most of them during the intro, and roars before it sets off. */
+    private static final int ROAR_TICKS = 50;
+    /** Closer than this along the course is caught. */
+    private static final double REACH = 2.5;
+    /** The threat bar is empty from this far away on. */
+    private static final double SAFE_LEAD = 40.0;
+    private static final double CLOSE_LEAD = 12.0;
     private static final int SHRIEKER_COOLDOWN_TICKS = 90;
-    private static final int SHRIEKER_DARKNESS_TICKS = 80;
-    private static final int FALL_HOLD_TICKS = 20;
-    private static final double HEARTBEAT_ABOVE = 60.0;
-    private static final int METER_CELLS = 10;
+    private static final int SHRIEKER_DARKNESS_TICKS = 50;
 
     private final WardenSettings settings;
     private final ArenaMap map;
     private final WardenLayout layout;
     private final List<Integer> coinRewards;
-    private final TrackProgress progress;
 
-    private final Map<UUID, Marker> starts = new HashMap<>();
-    private final Map<UUID, NoiseMeter> noise = new HashMap<>();
-    private final Map<UUID, Location> sampled = new HashMap<>();
+    private final Map<UUID, Double> progress = new HashMap<>();
     private final Map<UUID, Integer> shards = new HashMap<>();
-    private final Map<UUID, Integer> silent = new HashMap<>();
     private final Map<Marker, Long> shriekerReadyAt = new HashMap<>();
 
     private MessageService messages;
@@ -90,10 +78,10 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
     private MatchHud hud;
     private RaceTracker race;
     private RaceKit kit;
-    private WardenDirector director;
+    private WardenChase chase;
     private World world;
     private long tick;
-    private int ticksLeft;
+    private long surgeUntil;
 
     public WardenEscapeMinigame(WardenSettings settings, ArenaMap map, WardenLayout layout,
                                 List<Integer> coinRewards) {
@@ -101,7 +89,6 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
         this.map = map;
         this.layout = layout;
         this.coinRewards = coinRewards;
-        this.progress = new TrackProgress(layout.poses());
     }
 
     @Override
@@ -139,297 +126,194 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
         scope.lockInventory();
         world.setTime(18000L);
         kit = new RaceKit(scope, context, 0);
-        director = new WardenDirector(scope, world, settings, layout);
         placePlayers();
+        scope.fadePlayers();
         CoinPickups.spawn(scope, context.plugin(), world, layout.coins(), Material.ECHO_SHARD, this::collectShard);
+        chase = new WardenChase(scope, world, layout.line());
         hud = MatchHud.attach(scope, displayName(), false);
-        hud.hideNameTags();
         updateStandings();
-        IntroSequence.run(scope, displayName(), this::go, "minigame.warden-started",
-                MessageService.ph("opening", settings.openingSeconds()),
-                MessageService.ph("items", settings.distractionItems()));
+        IntroSequence.run(scope, displayName(), this::go, "minigame.warden-rules");
     }
 
     private void placePlayers() {
         List<Player> players = new ArrayList<>(scope.onlinePlayers());
         Collections.shuffle(players);
+        ItemStack boost = new ItemStack(Material.FEATHER);
+        boost.editMeta(meta -> {
+            meta.itemName(messages.get("minigame.warden-item-boost"));
+            meta.setItemModel(BOOST_MODEL);
+        });
         for (int i = 0; i < players.size(); i++) {
             Player player = players.get(i);
-            UUID id = player.getUniqueId();
             Marker spawn = layout.spawns().get(i % layout.spawns().size());
-            starts.put(id, spawn);
-            noise.put(id, new NoiseMeter(settings.rates()));
-            player.teleport(location(spawn));
+            player.teleport(new Location(world, spawn.x(), spawn.y(), spawn.z(), spawn.yaw(), 0.0f));
             player.setGameMode(GameMode.ADVENTURE);
-            ItemStack lure = new ItemStack(Material.SNOWBALL, settings.distractionItems());
-            lure.editMeta(meta -> {
-                meta.itemName(messages.get("minigame.warden-item-lure"));
-                meta.setItemModel(LURE_MODEL);
-            });
-            player.getInventory().setItem(0, lure);
-            player.getInventory().setHeldItemSlot(0);
+            player.getInventory().setItem(BOOST_SLOT, boost);
+            kit.giveToggle(player);
+            player.getInventory().setHeldItemSlot(BOOST_SLOT);
         }
     }
 
     private void go() {
-        ticksLeft = settings.timeoutSeconds() * 20;
+        chase.roar();
         scope.repeating(1L, 1L, this::tick);
-        // Sneaks to let the noise meter drain when it runs high or a Warden is near
-        scope.drive(() -> new BotCourse(
-                layout.poses().stream().map(pose -> new Vector(pose.x(), pose.y(), pose.z())).toList(),
-                race::step, false, me -> noise.get(me.getUniqueId()).level() >= BOT_QUIET_LEVEL
-                        || me.getNearbyEntities(20, 10, 20).stream().anyMatch(Warden.class::isInstance)));
+        List<Vector> points = layout.line().points().stream()
+                .map(point -> new Vector(point.x(), point.y(), point.z())).toList();
+        // The end of the line is the finish plane; a bot has to aim behind it
+        Vector beyond = points.getLast().clone().add(points.getLast().clone().subtract(points.get(points.size() - 2))
+                .normalize().multiply(2.0));
+        List<Vector> course = new ArrayList<>(points);
+        course.add(beyond);
+        scope.drive(() -> new BotCourse(course, id -> layout.line().next(progress.getOrDefault(id, 0.0) + 1.0), true));
     }
 
     private void tick() {
         tick++;
-        ticksLeft--;
-        hud.timer(ticksLeft, settings.timeoutSeconds() * 20);
-        if (tick == settings.openingSeconds() * 20L) {
-            wakeWardens();
+        hud.clock((int) (settings.timeoutSeconds() * 20L - tick));
+        if (tick == ROAR_TICKS) {
+            chase.setOff();
         }
-        if (tick % WardenDirector.PERIOD_TICKS == 0) {
-            for (Player player : scope.onlinePlayers()) {
-                if (race.isRacing(player.getUniqueId())) {
-                    listen(player);
-                }
+        if (tick > settings.headStartTicks()) {
+            chase.advance(settings.step(tick - settings.headStartTicks(), lead(), tick < surgeUntil));
+        }
+        for (Player player : scope.onlinePlayers()) {
+            if (race.isRacing(player.getUniqueId())) {
+                follow(player);
             }
-            director.update(tick);
         }
-        if (tick % 20 == 0) {
+        if (tick % 10 == 0) {
             updateStandings();
         }
-        if (ticksLeft <= 0) {
+        if (race.racingCount() == 0 || tick >= settings.timeoutSeconds() * 20L) {
             finish();
         }
     }
 
-    private void wakeWardens() {
-        int extra = scope.playerIds().size() >= settings.extraWardenAtPlayers() ? 1 : 0;
-        director.wake(settings.wardenCount() + extra, tick);
-        for (Player player : scope.onlinePlayers()) {
-            player.showTitle(Title.title(messages.get("minigame.warden-awake-title"),
-                    messages.get("minigame.warden-awake-subtitle")));
-            player.playSound(player, Sound.ENTITY_WARDEN_ROAR, 0.7f, 0.8f);
-        }
-        darken(SHRIEKER_DARKNESS_TICKS);
-    }
-
-    private void darken(int ticks) {
-        for (Player player : scope.onlinePlayers()) {
-            if (race.isRacing(player.getUniqueId())) {
-                player.addPotionEffect(effect(PotionEffectType.DARKNESS, ticks));
+    /** How far the last runner is ahead of the Warden. */
+    private double lead() {
+        double lead = Double.MAX_VALUE;
+        for (Map.Entry<UUID, Double> runner : progress.entrySet()) {
+            if (race.isRacing(runner.getKey())) {
+                lead = Math.min(lead, runner.getValue() - chase.distance());
             }
         }
+        return lead;
     }
 
-    private void listen(Player player) {
-        NoiseMeter meter = noise.get(player.getUniqueId());
-        meter.pass(pace(player), WardenDirector.PERIOD_TICKS / 20.0);
-        director.hear(player, meter, tick);
-        showNoise(player, meter);
-        if (meter.level() > HEARTBEAT_ABOVE && tick % (meter.level() >= settings.rates().chaseAt() ? 10 : 20) == 0) {
-            player.playSound(player, Sound.ENTITY_WARDEN_HEARTBEAT, 1.0f, 1.0f);
-        }
-    }
-
-    private Pace pace(Player player) {
+    private void follow(Player player) {
+        UUID id = player.getUniqueId();
         Location at = player.getLocation();
-        Location before = sampled.put(player.getUniqueId(), at);
-        if (before == null || player.isSneaking()) {
-            return Pace.QUIET;
+        double reached = layout.line().progress(at.getX(), at.getY(), at.getZ());
+        progress.put(id, reached);
+        race.remaining(id, layout.line().length() - reached);
+        double ahead = reached - chase.distance();
+        if (tick > settings.headStartTicks() && ahead < REACH) {
+            chase.strike(at);
+            out(player, "minigame.warden-out-caught");
+            return;
         }
-        double dx = at.getX() - before.getX();
-        double dz = at.getZ() - before.getZ();
-        if (dx * dx + dz * dz < 0.01) {
-            return Pace.QUIET;
+        if (tick % 4 == 0) {
+            hud.bar(player, messages.get("minigame.warden-bar", "distance", Long.toString(Math.round(ahead))),
+                    (float) Math.clamp(1.0 - ahead / SAFE_LEAD, 0.0, 1.0),
+                    ahead < CLOSE_LEAD ? BossBar.Color.RED : BossBar.Color.BLUE);
         }
-        if (player.isSprinting()) {
-            return Pace.SPRINT;
+        // The heartbeat doubles its pace when the Warden is right behind
+        if (ahead < SAFE_LEAD && tick % (ahead < CLOSE_LEAD ? 8 : 16) == 0) {
+            player.playSound(player, Sound.ENTITY_WARDEN_HEARTBEAT, 1.0f, ahead < CLOSE_LEAD ? 1.3f : 1.0f);
         }
-        Block feet = at.getBlock();
-        return Tag.DAMPENS_VIBRATIONS.isTagged(feet.getType())
-                || Tag.DAMPENS_VIBRATIONS.isTagged(feet.getRelative(BlockFace.DOWN).getType())
-                ? Pace.DAMPENED : Pace.WALK;
-    }
-
-    private void showNoise(Player player, NoiseMeter meter) {
-        int level = (int) Math.round(meter.level());
-        int filled = Math.ceilDiv(level * METER_CELLS, (int) NoiseMeter.MAX);
-        String key = meter.level() >= settings.rates().chaseAt() ? "minigame.warden-noise-loud"
-                : meter.level() >= settings.rates().investigateAt() ? "minigame.warden-noise-heard"
-                : "minigame.warden-noise-quiet";
-        player.sendActionBar(messages.get(key,
-                "filled", "▮".repeat(filled),
-                "empty", "▯".repeat(METER_CELLS - filled),
-                "level", Integer.toString(level)));
     }
 
     private void updateStandings() {
-        for (Player player : scope.onlinePlayers()) {
-            UUID id = player.getUniqueId();
-            if (race.isRacing(id)) {
-                Location at = player.getLocation();
-                race.remaining(id, progress.remaining(race.step(id), at.getX(), at.getY(), at.getZ()));
-            }
-        }
-        hud.rows(race.ranked(), this::metric, race::hasLeft);
-    }
-
-    /** Checkpoints only: how close someone is to the next one stays a secret. */
-    private String metric(UUID id) {
-        return race.hasFinished(id) ? "★ " + RaceTracker.time(race.finishTick(id))
-                : "▲" + race.step(id) + "/" + (layout.gates().size() - 1);
+        hud.rows(race.ranked(), id -> race.hasFinished(id) ? RaceTracker.time(race.finishTick(id))
+                : Math.round(progress.getOrDefault(id, 0.0)) + "m", race::hasLeft);
     }
 
     @Override
     public void onMove(PlayerMoveEvent event) {
         Player player = event.getPlayer();
-        UUID id = player.getUniqueId();
-        if (!race.isRacing(id)) {
+        if (!race.isRacing(player.getUniqueId())) {
             return;
         }
         Location from = event.getFrom();
         Location to = event.getTo();
-        while (race.isRacing(id) && layout.gates().get(race.step(id))
-                .crossed(from.getX(), from.getY(), from.getZ(), to.getX(), to.getY(), to.getZ())) {
-            pass(player);
-        }
-        if (!race.isRacing(id)) {
+        if (layout.finish().crossed(from.getX(), from.getY(), from.getZ(), to.getX(), to.getY(), to.getZ())) {
+            escape(player);
             return;
         }
         if (to.getY() < layout.fallY()) {
-            noise.get(id).add(settings.fallNoise());
-            toCheckpoint(player);
-            messages.send(player, "minigame.warden-fell");
+            out(player, "minigame.warden-out-fell");
             return;
         }
         for (Marker shrieker : layout.shriekers()) {
-            if (to.getBlockX() == Math.floor(shrieker.x()) && to.getBlockZ() == Math.floor(shrieker.z())
-                    && to.getBlockY() == (int) shrieker.y() && tick >= shriekerReadyAt.getOrDefault(shrieker, 0L)) {
-                shriekerReadyAt.put(shrieker, tick + SHRIEKER_COOLDOWN_TICKS);
+            if (Math.abs(to.getX() - shrieker.x()) < 0.8 && Math.abs(to.getZ() - shrieker.z()) < 0.8
+                    && Math.abs(to.getY() - shrieker.y()) < 1.0) {
                 shriek(player, shrieker);
             }
         }
     }
 
-    private void pass(Player player) {
-        UUID id = player.getUniqueId();
-        int passed = race.step(id) + 1;
-        if (passed < layout.gates().size()) {
-            race.step(id, passed, tick);
-            player.playSound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.6f);
-            return;
-        }
-        director.forget(player);
-        kit.celebrate(player, race.finish(id, tick), tick);
-        if (noise.get(id).silentRun() && settings.silentBonusCoins() > 0) {
-            silent.put(id, settings.silentBonusCoins());
-            messages.send(player, "minigame.warden-silent", "coins", Integer.toString(settings.silentBonusCoins()));
-        }
-        updateStandings();
-        if (race.racingCount() == 0) {
-            finish();
-        }
-    }
-
+    /** Stepping on a shrieker calls the Warden: it surges, and the runner sees little for a moment. */
     private void shriek(Player player, Marker shrieker) {
-        Location at = location(shrieker);
-        noise.get(player.getUniqueId()).add(settings.shriekerNoise());
+        if (tick < shriekerReadyAt.getOrDefault(shrieker, 0L)) {
+            return;
+        }
+        shriekerReadyAt.put(shrieker, tick + SHRIEKER_COOLDOWN_TICKS);
+        surgeUntil = tick + settings.surgeTicks();
+        Location at = new Location(world, shrieker.x(), shrieker.y() + 0.5, shrieker.z());
         world.playSound(at, Sound.BLOCK_SCULK_SHRIEKER_SHRIEK, 2.0f, 1.0f);
-        darken(SHRIEKER_DARKNESS_TICKS);
-        director.alert(at, tick);
-        scope.broadcast("minigame.warden-shriek", MessageService.ph("player", player.getName()));
-    }
-
-    private void collectShard(Player player) {
-        if (race.isRacing(player.getUniqueId())) {
-            shards.merge(player.getUniqueId(), 1, Integer::sum);
-        }
-    }
-
-    private void toCheckpoint(Player player) {
-        UUID id = player.getUniqueId();
-        int passed = race.step(id);
-        scope.hold(id, FALL_HOLD_TICKS);
-        player.setVelocity(new Vector());
-        player.teleport(location(passed == 0 ? starts.get(id) : layout.poses().get(passed - 1)));
-        player.playSound(player, Sound.ENTITY_ENDERMAN_TELEPORT, 0.6f, 0.8f);
-    }
-
-    @Override
-    public void onJump(PlayerJumpEvent event) {
-        makeNoise(event.getPlayer(), settings.jumpNoise());
-    }
-
-    @Override
-    public void onGameEvent(Player player, BlockReceiveGameEvent event) {
-        if (event.getBlock().getType() == Material.SCULK_SENSOR) {
-            makeNoise(player, settings.sensorNoise());
-        }
-    }
-
-    private void makeNoise(Player player, double amount) {
-        if (race.isRacing(player.getUniqueId())) {
-            noise.get(player.getUniqueId()).add(amount);
-        }
-    }
-
-    @Override
-    public void onProjectileHit(Player shooter, ProjectileHitEvent event) {
-        if (event.getEntity() instanceof Snowball ball) {
-            world.playSound(ball.getLocation(), Sound.BLOCK_BELL_USE, 1.5f, 0.7f);
-            director.lure(ball.getLocation(), tick);
-        }
-    }
-
-    @Override
-    public void onDamaged(Player victim, EntityDamageEvent event) {
-        if (!(event.getDamageSource().getCausingEntity() instanceof Warden) || !race.isRacing(victim.getUniqueId())) {
-            return;
-        }
-        director.forget(victim);
-        if (!settings.eliminateOnHit()) {
-            noise.get(victim.getUniqueId()).set(50.0);
-            victim.addPotionEffect(effect(PotionEffectType.BLINDNESS, 60));
-            toCheckpoint(victim);
-            return;
-        }
-        updateStandings();
-        race.leave(victim.getUniqueId());
-        scope.spectate(victim.getUniqueId());
-        victim.showTitle(Title.title(messages.get("minigame.warden-caught-title"),
-                messages.get("minigame.warden-caught-subtitle")));
-        scope.broadcast("minigame.warden-caught", MessageService.ph("player", victim.getName()),
-                MessageService.ph("left", race.racingCount()));
-        updateStandings();
-        if (race.racingCount() == 0) {
-            finish();
-        }
-    }
-
-    @Override
-    public void onTrackedDamage(EntityDamageEvent event) {
-        event.setCancelled(true);
-    }
-
-    @Override
-    public void onTrackedTarget(EntityTargetEvent event) {
-        if (event.getTarget() != null && !race.isRacing(event.getTarget().getUniqueId())) {
-            event.setCancelled(true);
-        }
-    }
-
-    @Override
-    public void onWardenAnger(WardenAngerChangeEvent event) {
-        if (!director.changingAnger()) {
-            event.setCancelled(true);
+        world.spawnParticle(Particle.SCULK_SOUL, at, 10, 0.3, 0.5, 0.3, 0.05);
+        player.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, SHRIEKER_DARKNESS_TICKS, 0,
+                false, false, false));
+        for (Player other : scope.onlinePlayers()) {
+            other.sendActionBar(messages.get("minigame.warden-surge", "player", player.getName()));
         }
     }
 
     @Override
     public void onInteract(PlayerInteractEvent event) {
-        event.setUseInteractedBlock(Event.Result.DENY);
+        Player player = event.getPlayer();
+        if (event.getMaterial() != Material.FEATHER) {
+            kit.onInteract(event, runner -> {
+            });
+            return;
+        }
+        event.setCancelled(true);
+        if (event.getHand() != EquipmentSlot.HAND || !event.getAction().isRightClick()
+                || player.hasCooldown(Material.FEATHER) || !race.isRacing(player.getUniqueId())) {
+            return;
+        }
+        player.setCooldown(Material.FEATHER, settings.boostCooldownTicks());
+        Vector push = player.getLocation().getDirection().setY(0.0);
+        if (push.lengthSquared() > 1.0E-4) {
+            player.setVelocity(push.normalize().multiply(settings.boostPush()).setY(0.3));
+        }
+        player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, settings.boostTicks(), 1, false, false, false));
+        world.spawnParticle(Particle.CLOUD, player.getLocation(), 12, 0.2, 0.1, 0.2, 0.05);
+        world.playSound(player.getLocation(), Sound.ENTITY_BREEZE_WIND_BURST, 0.8f, 1.3f);
+    }
+
+    private void collectShard(Player player) {
+        UUID id = player.getUniqueId();
+        if (race.isRacing(id) && shards.merge(id, 1, Integer::sum) <= settings.shardCap()) {
+            player.sendActionBar(messages.get("minigame.warden-shard", "coins", Integer.toString(settings.shardCoins())));
+        }
+    }
+
+    private void escape(Player player) {
+        UUID id = player.getUniqueId();
+        int place = race.finish(id, tick);
+        hud.clearBar(player);
+        kit.celebrate(player, place, tick);
+        updateStandings();
+    }
+
+    private void out(Player player, String messageKey) {
+        UUID id = player.getUniqueId();
+        race.leave(id);
+        hud.clearBar(player);
+        scope.eliminate(id);
+        scope.broadcast(messageKey, MessageService.ph("player", player.getName()));
+        updateStandings();
     }
 
     @Override
@@ -439,20 +323,17 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
 
     @Override
     public void onQuit(Player player) {
-        director.forget(player);
         race.leave(player.getUniqueId());
         updateStandings();
-        if (race.racingCount() == 0 || scope.playerIds().size() < 2) {
+        if (race.racingCount() == 0) {
             finish();
         }
     }
 
     private void finish() {
-        updateStandings();
-        Map<UUID, Integer> bonus = new HashMap<>(silent);
-        shards.forEach((id, count) ->
-                bonus.merge(id, Math.min(count * settings.shardCoins(), settings.shardCap()), Integer::sum));
-        scope.conclude(RankedResult.of(race.ranked(), coinRewards, bonus, settings.bonusCoinCap()));
+        Map<UUID, Integer> bonus = new HashMap<>();
+        shards.forEach((id, count) -> bonus.put(id, Math.min(count, settings.shardCap()) * settings.shardCoins()));
+        scope.conclude(RankedResult.of(race.ranked(), coinRewards, bonus, settings.shardCap() * settings.shardCoins()));
     }
 
     @Override
@@ -460,13 +341,5 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
         if (scope != null) {
             scope.close();
         }
-    }
-
-    private static PotionEffect effect(PotionEffectType type, int ticks) {
-        return new PotionEffect(type, ticks, 0, false, false, false);
-    }
-
-    private Location location(Marker marker) {
-        return new Location(world, marker.x(), marker.y(), marker.z(), marker.yaw(), 0.0f);
     }
 }

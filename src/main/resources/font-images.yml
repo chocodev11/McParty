@@ -52,6 +52,27 @@ images:
     # Compensate for transparent left padding counted by bitmap-font glyph width.
     x-offset: -18
     codepoint: E008
+  # Minigame sidebar: the logo stands on the title line, the icons replace the labels.
+  hud_logo:
+    texture: hud/logo.png
+    scale: 36
+    y-position: 33
+    codepoint: E029
+  hud_time:
+    texture: hud/time.png
+    scale: 8
+    y-position: 7
+    codepoint: E02A
+  hud_place:
+    texture: hud/place.png
+    scale: 8
+    y-position: 7
+    codepoint: E02B
+  hud_alive:
+    texture: hud/alive.png
+    scale: 8
+    y-position: 7
+    codepoint: E02C
   # Minigame icons shown next to the name on the final reveal title (mg_<minigame id>).
   mg_hot_potato:
     texture: minigame/hot_potato.png
