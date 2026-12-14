@@ -20,6 +20,7 @@ public final class MinigameContext {
     private final MinigameArena arena;
     private final int introSeconds;
     private final int endSeconds;
+    private final String minigameId;
 
     public MinigameContext(
             JavaPlugin plugin,
@@ -32,6 +33,21 @@ public final class MinigameContext {
             int introSeconds,
             int endSeconds
     ) {
+        this(plugin, messages, events, bots, instance, onlinePlayers, arena, introSeconds, endSeconds, "");
+    }
+
+    public MinigameContext(
+            JavaPlugin plugin,
+            MessageService messages,
+            MinigameEventBus events,
+            BotService bots,
+            PartyInstance instance,
+            List<Player> onlinePlayers,
+            MinigameArena arena,
+            int introSeconds,
+            int endSeconds,
+            String minigameId
+    ) {
         this.plugin = plugin;
         this.messages = messages;
         this.events = events;
@@ -41,6 +57,7 @@ public final class MinigameContext {
         this.arena = arena;
         this.introSeconds = introSeconds;
         this.endSeconds = endSeconds;
+        this.minigameId = minigameId == null ? "" : minigameId;
     }
 
     public JavaPlugin plugin() { return plugin; }
@@ -52,4 +69,5 @@ public final class MinigameContext {
     public Optional<MinigameArena> arena() { return Optional.ofNullable(arena); }
     public int introSeconds() { return introSeconds; }
     public int endSeconds() { return endSeconds; }
+    public String minigameId() { return minigameId; }
 }

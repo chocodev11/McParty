@@ -48,11 +48,15 @@ import dev.epicc.minigame.wardenescape.WardenEscapeMinigame;
 import dev.epicc.minigame.wardenescape.WardenLayout;
 import dev.epicc.hologram.HologramService;
 import dev.epicc.lobby.parkour.LobbyParkourListener;
+import dev.epicc.lobby.parkour.ParkourLeaderboardEntry;
 import dev.epicc.lobby.parkour.ParkourLeaderboardStore;
 import dev.epicc.lobby.parkour.LobbyParkourService;
 import dev.epicc.lobby.parkour.SqliteParkourLeaderboardStore;
+import dev.epicc.party.LobbyHotbarListener;
+import dev.epicc.party.LobbyHotbarService;
 import dev.epicc.party.LobbyMatchmaker;
 import dev.epicc.party.LobbyProtectionListener;
+import dev.epicc.party.PartyHudService;
 import dev.epicc.party.PartyManager;
 import dev.epicc.player.PlayerSessionService;
 import dev.epicc.resourcepack.ResourcePackListener;
@@ -104,6 +108,8 @@ public final class McPartyPlugin extends JavaPlugin {
     private ArenaMapStore arenaMaps;
     private BotService botService;
     private TabListService tabList;
+    private PartyHudService partyHud;
+    private LobbyHotbarService lobbyHotbar;
 
     @Override
     public void onEnable() {
@@ -189,16 +195,8 @@ public final class McPartyPlugin extends JavaPlugin {
             minigameRegistry.register(dummyMinigames.get(i));
         }
 
-        if (config.hotPotato().arena().isValid()) {
-            minigameRegistry.register(new HotPotatoMinigame(config.hotPotato(), config.dummyCoinRewards()));
-        } else {
-            getLogger().severe("Hot Potato is disabled: minigame.hot_potato.arena requires a template, spawn, and valid boundary.");
-        }
-        if (config.spleef().isValid()) {
-            minigameRegistry.register(new SpleefMinigame(config.spleef(), config.dummyCoinRewards()));
-        } else {
-            getLogger().severe("Spleef is disabled: minigame.spleef.arena is invalid or fall-y is not above boundary.minY.");
-        }
+        registerHotPotato(minigameRegistry);
+        registerSpleef(minigameRegistry);
         registerElytraMinigame(minigameRegistry);
         registerColorChaos(minigameRegistry);
         registerMapGames(minigameRegistry);
@@ -227,6 +225,7 @@ public final class McPartyPlugin extends JavaPlugin {
         pathHopMover = new PathHopMover(
                 this,
                 config.hopUpVelocity(),
+                config.hopApexHeight(),
                 config.hopRiseMaxSeconds(),
                 config.hopFallMaxSeconds()
         );
@@ -253,10 +252,47 @@ public final class McPartyPlugin extends JavaPlugin {
         holograms.registerPlaceholder("mcparty.space", context -> partyManager.instanceOf(context.player().getUniqueId())
                 .flatMap(instance -> instance.player(context.player().getUniqueId()))
                 .map(player -> Component.text(player.boardIndex())).orElse(Component.empty()));
-        holograms.start();
         lobbyParkour = new LobbyParkourService(this, config, messages, parkourLeaderboard);
         partyManager.setLobbyParkour(lobbyParkour);
         lobbyParkour.refreshConfiguredWorld();
+        partyHud = new PartyHudService(
+                this,
+                messages,
+                botService,
+                lobbyParkour,
+                partyManager::instanceOf,
+                config::slimeTemplateWorld
+        );
+        lobbyHotbar = new LobbyHotbarService(this, messages, botService, lobbyParkour, minigames.registry());
+        partyManager.setPartyHud(partyHud);
+        partyManager.setLobbyHotbar(lobbyHotbar);
+        holograms.registerPlaceholder("mcparty.party_players", context -> partyManager.instanceOf(context.player().getUniqueId())
+                .map(instance -> Component.text(instance.playerCount())).orElse(Component.text(0)));
+        holograms.registerPlaceholder("mcparty.party_max", context -> partyManager.instanceOf(context.player().getUniqueId())
+                .map(instance -> Component.text(instance.settings().maxPlayers())).orElse(Component.text(config.maxPlayers())));
+        holograms.registerPlaceholder("mcparty.parkour_best", context -> lobbyParkour.cachedBestMs(context.player().getUniqueId())
+                .stream().mapToObj(LobbyParkourService::formatTime)
+                .<Component>map(Component::text)
+                .findFirst()
+                .orElseGet(() -> messages.get("parkour.hologram-no-record")));
+        for (int rank = 1; rank <= 5; rank++) {
+            final int index = rank - 1;
+            final String rankLabel = Integer.toString(rank);
+            holograms.registerPlaceholder("mcparty.parkour_top_" + rank, context -> {
+                List<ParkourLeaderboardEntry> entries = lobbyParkour.cachedTop();
+                if (index >= entries.size()) {
+                    return messages.get("parkour.hologram-top-empty", "place", rankLabel);
+                }
+                ParkourLeaderboardEntry entry = entries.get(index);
+                return messages.get(
+                        "parkour.hologram-top-line",
+                        "place", rankLabel,
+                        "player", entry.playerName(),
+                        "time", LobbyParkourService.formatTime(entry.bestTimeMs())
+                );
+            });
+        }
+        holograms.start();
         lobbyMatchmaker = new LobbyMatchmaker(
                 this, partyManager, config, messages, slimeWorldService, sessions, lobbyParkour, holograms, botService
         );
@@ -275,7 +311,10 @@ public final class McPartyPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(tabList, this);
         getServer().getPluginManager().registerEvents(lobbyMatchmaker, this);
         getServer().getPluginManager().registerEvents(new LobbyProtectionListener(lobbyMatchmaker), this);
-        getServer().getPluginManager().registerEvents(new LobbyParkourListener(lobbyParkour, partyManager), this);
+        getServer().getPluginManager().registerEvents(new LobbyHotbarListener(lobbyHotbar, partyManager), this);
+        getServer().getPluginManager().registerEvents(
+                new LobbyParkourListener(lobbyParkour, partyManager, config.fallbackWorld()), this
+        );
         getServer().getPluginManager().registerEvents(holograms, this);
         tabList.start();
 
@@ -351,6 +390,7 @@ public final class McPartyPlugin extends JavaPlugin {
         );
         pathHopMover.reconfigure(
                 config.hopUpVelocity(),
+                config.hopApexHeight(),
                 config.hopRiseMaxSeconds(),
                 config.hopFallMaxSeconds()
         );
@@ -365,27 +405,56 @@ public final class McPartyPlugin extends JavaPlugin {
             dummy.reconfigure(config.dummyDurationSeconds(), config.dummyCoinRewards());
         }
         minigames.reconfigure(config.minigameIntroSeconds(), config.minigameEndSeconds());
-        minigames.registry().unregister("hot_potato");
-        if (config.hotPotato().arena().isValid()) {
-            minigames.registry().register(new HotPotatoMinigame(config.hotPotato(), config.dummyCoinRewards()));
-        } else {
-            getLogger().severe("Hot Potato remains disabled: minigame.hot_potato.arena is invalid or missing.");
-        }
-        minigames.registry().unregister("spleef");
-        if (config.spleef().isValid()) {
-            minigames.registry().register(new SpleefMinigame(config.spleef(), config.dummyCoinRewards()));
-        } else {
-            getLogger().severe("Spleef remains disabled: minigame.spleef.arena is invalid or fall-y is not above boundary.minY.");
-        }
+        registerHotPotato(minigames.registry());
+        registerSpleef(minigames.registry());
         registerElytraMinigame(minigames.registry());
         registerColorChaos(minigames.registry());
         registerMapGames(minigames.registry());
 
         resourcePackService.reload();
         tabList.reload();
+        if (partyHud != null) {
+            partyHud.reload();
+        }
         lobbyParkour.refreshConfiguredWorld();
         lobbyMatchmaker.configureFallbackWorld();
         getLogger().info("Config reloaded");
+    }
+
+    public void registerHotPotato() {
+        registerHotPotato(minigames.registry());
+    }
+
+    private void registerHotPotato(MinigameRegistry registry) {
+        registry.unregister("hot_potato");
+        if (!config.hotPotato().arena().isValid()) {
+            getLogger().severe("Hot Potato is disabled: minigame.hot_potato.arena requires a template, spawn, and valid boundary.");
+            return;
+        }
+        String template = config.hotPotato().arena().template();
+        if (slimeWorldService.isReady() && !slimeWorldService.listTemplates().contains(template)) {
+            getLogger().warning("Hot Potato is disabled: run /partyadmin hotpotato generate to create '" + template + ".slime'.");
+            return;
+        }
+        registry.register(new HotPotatoMinigame(config.hotPotato(), config.dummyCoinRewards()));
+    }
+
+    public void registerSpleef() {
+        registerSpleef(minigames.registry());
+    }
+
+    private void registerSpleef(MinigameRegistry registry) {
+        registry.unregister("spleef");
+        if (!config.spleef().isValid()) {
+            getLogger().severe("Spleef is disabled: minigame.spleef.arena is invalid or fall-y is not above boundary.minY.");
+            return;
+        }
+        String template = config.spleef().arena().template();
+        if (slimeWorldService.isReady() && !slimeWorldService.listTemplates().contains(template)) {
+            getLogger().warning("Spleef is disabled: run /partyadmin spleef generate to create '" + template + ".slime'.");
+            return;
+        }
+        registry.register(new SpleefMinigame(config.spleef(), config.dummyCoinRewards()));
     }
 
     private void registerElytraMinigame(MinigameRegistry registry) {
@@ -503,6 +572,9 @@ public final class McPartyPlugin extends JavaPlugin {
         }
         if (partyManager != null) {
             partyManager.shutdown();
+        }
+        if (partyHud != null) {
+            partyHud.shutdown();
         }
         if (botService != null) {
             botService.removeAll();

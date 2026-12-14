@@ -90,6 +90,16 @@ public final class SqliteParkourLeaderboardStore implements ParkourLeaderboardSt
     }
 
     @Override
+    public CompletableFuture<Long> bestTime(String courseId, UUID playerId) {
+        String validCourseId = validateCourseId(courseId);
+        Objects.requireNonNull(playerId, "playerId");
+        return execute(connection -> {
+            ExistingRecord record = find(connection, validCourseId, playerId);
+            return record == null ? null : record.bestTimeMs();
+        });
+    }
+
+    @Override
     public void close() {
         if (!closed.compareAndSet(false, true)) {
             return;

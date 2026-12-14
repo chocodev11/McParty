@@ -49,8 +49,6 @@ images:
     scale: 112
     # The vanilla subtitle baseline is 5 pixels below screen center.
     y-position: 65
-    # Compensate for transparent left padding counted by bitmap-font glyph width.
-    x-offset: -18
     codepoint: E008
   # Minigame sidebar: the logo stands on the title line, the icons replace the labels.
   hud_logo:
@@ -73,6 +71,11 @@ images:
     scale: 8
     y-position: 7
     codepoint: E02C
+  hud_coin:
+    texture: hud/coin.png
+    scale: 8
+    y-position: 7
+    codepoint: E02D
   # Minigame icons shown next to the name on the final reveal title (mg_<minigame id>).
   mg_hot_potato:
     texture: minigame/hot_potato.png
@@ -235,3 +238,325 @@ images:
     scale: 16
     y-position: 12
     codepoint: E028
+  # Cytooxien-style sidebar banner & pixel pill badges
+  hud_banner:
+    texture: hud/logo_banner.png
+    scale: 12
+    y-position: 10
+    codepoint: E030
+  pill_map:
+    texture: hud/pill_map.png
+    scale: 10
+    y-position: 8
+    codepoint: E031
+  pill_space:
+    texture: hud/pill_space.png
+    scale: 10
+    y-position: 8
+    codepoint: E032
+  pill_minigame:
+    texture: hud/pill_minigame.png
+    scale: 10
+    y-position: 8
+    codepoint: E033
+  pill_players:
+    texture: hud/pill_players.png
+    scale: 10
+    y-position: 8
+    codepoint: E034
+  pill_rank:
+    texture: hud/pill_rank.png
+    scale: 10
+    y-position: 8
+    codepoint: E035
+  pill_time:
+    texture: hud/pill_time.png
+    scale: 10
+    y-position: 8
+    codepoint: E036
+  pill_room:
+    texture: hud/pill_room.png
+    scale: 10
+    y-position: 8
+    codepoint: E037
+  pill_coins:
+    texture: hud/pill_coins.png
+    scale: 10
+    y-position: 8
+    codepoint: E038
+  pill_round:
+    texture: hud/pill_round.png
+    scale: 10
+    y-position: 8
+    codepoint: E039
+  pill_parkour:
+    texture: hud/pill_parkour.png
+    scale: 10
+    y-position: 8
+    codepoint: E03A
+  pill_price:
+    texture: hud/pill_price.png
+    scale: 10
+    y-position: 8
+    codepoint: E03B
+  pill_owned:
+    texture: hud/pill_owned.png
+    scale: 10
+    y-position: 8
+    codepoint: E03C
+  pill_top:
+    texture: hud/pill_top.png
+    scale: 10
+    y-position: 8
+    codepoint: E03D
+  # Modular dark rounded BossBar pill tiles
+  bossbar_cap_l:
+    texture: hud/bossbar_cap_l.png
+    scale: 14
+    y-position: 10
+    codepoint: E040
+  bossbar_cap_r:
+    texture: hud/bossbar_cap_r.png
+    scale: 14
+    y-position: 10
+    codepoint: E041
+  bossbar_mid_1:
+    texture: hud/bossbar_mid_1.png
+    scale: 14
+    y-position: 10
+    codepoint: E042
+  bossbar_mid_2:
+    texture: hud/bossbar_mid_2.png
+    scale: 14
+    y-position: 10
+    codepoint: E043
+  bossbar_mid_4:
+    texture: hud/bossbar_mid_4.png
+    scale: 14
+    y-position: 10
+    codepoint: E044
+  bossbar_mid_8:
+    texture: hud/bossbar_mid_8.png
+    scale: 14
+    y-position: 10
+    codepoint: E045
+  bossbar_mid_16:
+    texture: hud/bossbar_mid_16.png
+    scale: 14
+    y-position: 10
+    codepoint: E046
+  bossbar_mid_32:
+    texture: hud/bossbar_mid_32.png
+    scale: 14
+    y-position: 10
+    codepoint: E047
+  bossbar_mid_64:
+    texture: hud/bossbar_mid_64.png
+    scale: 14
+    y-position: 10
+    codepoint: E048
+  # Custom 4-row Chest GUI overlays (176x90, shifted -8 to cover left chest frame)
+  gui_shop_bg:
+    texture: gui/shop_bg.png
+    scale: 90
+    y-position: 13
+    x-offset: -8
+    codepoint: E04A
+  gui_menu_bg:
+    texture: gui/menu_bg.png
+    scale: 90
+    y-position: 13
+    x-offset: -8
+    codepoint: E04B
+  # Big 26x26 golden beveled reveal cards (mg_card_<minigame id>)
+  mg_card_antwar:
+    texture: minigame/card_antwar.png
+    scale: 26
+    y-position: 25
+    codepoint: E050
+  mg_card_color_chaos:
+    texture: minigame/card_color_chaos.png
+    scale: 26
+    y-position: 25
+    codepoint: E051
+  mg_card_elytra_race:
+    texture: minigame/card_elytra_race.png
+    scale: 26
+    y-position: 25
+    codepoint: E052
+  mg_card_hopper:
+    texture: minigame/card_hopper.png
+    scale: 26
+    y-position: 25
+    codepoint: E053
+  mg_card_hot_potato:
+    texture: minigame/card_hot_potato.png
+    scale: 26
+    y-position: 25
+    codepoint: E054
+  mg_card_king_of_the_hill:
+    texture: minigame/card_king_of_the_hill.png
+    scale: 26
+    y-position: 25
+    codepoint: E055
+  mg_card_laser_tag:
+    texture: minigame/card_laser_tag.png
+    scale: 26
+    y-position: 25
+    codepoint: E056
+  mg_card_mini_skywars:
+    texture: minigame/card_mini_skywars.png
+    scale: 26
+    y-position: 25
+    codepoint: E057
+  mg_card_shooting_range:
+    texture: minigame/card_shooting_range.png
+    scale: 26
+    y-position: 25
+    codepoint: E058
+  mg_card_speed_race:
+    texture: minigame/card_speed_race.png
+    scale: 26
+    y-position: 25
+    codepoint: E059
+  mg_card_spleef:
+    texture: minigame/card_spleef.png
+    scale: 26
+    y-position: 25
+    codepoint: E05A
+  mg_card_warden_escape:
+    texture: minigame/card_warden_escape.png
+    scale: 26
+    y-position: 25
+    codepoint: E05B
+  # 2D Actionbar dice faces (Cytooxien height=22, ascent=20)
+  hud_dice_1:
+    texture: item/dice_1.png
+    scale: 22
+    y-position: 20
+    codepoint: E060
+  hud_dice_2:
+    texture: item/dice_2.png
+    scale: 22
+    y-position: 20
+    codepoint: E061
+  hud_dice_3:
+    texture: item/dice_3.png
+    scale: 22
+    y-position: 20
+    codepoint: E062
+  hud_dice_4:
+    texture: item/dice_4.png
+    scale: 22
+    y-position: 20
+    codepoint: E063
+  hud_dice_5:
+    texture: item/dice_5.png
+    scale: 22
+    y-position: 20
+    codepoint: E064
+  hud_dice_6:
+    texture: item/dice_6.png
+    scale: 22
+    y-position: 20
+    codepoint: E065
+  hud_dice_bronze_1:
+    texture: item/dice_bronze_1.png
+    scale: 22
+    y-position: 20
+    codepoint: E066
+  hud_dice_bronze_2:
+    texture: item/dice_bronze_2.png
+    scale: 22
+    y-position: 20
+    codepoint: E067
+  hud_dice_bronze_3:
+    texture: item/dice_bronze_3.png
+    scale: 22
+    y-position: 20
+    codepoint: E068
+  hud_dice_silver_2:
+    texture: item/dice_silver_2.png
+    scale: 22
+    y-position: 20
+    codepoint: E069
+  hud_dice_silver_3:
+    texture: item/dice_silver_3.png
+    scale: 22
+    y-position: 20
+    codepoint: E06A
+  hud_dice_silver_4:
+    texture: item/dice_silver_4.png
+    scale: 22
+    y-position: 20
+    codepoint: E06B
+  hud_dice_silver_5:
+    texture: item/dice_silver_5.png
+    scale: 22
+    y-position: 20
+    codepoint: E06C
+  hud_dice_gold_4:
+    texture: item/dice_gold_4.png
+    scale: 22
+    y-position: 20
+    codepoint: E06D
+  hud_dice_gold_5:
+    texture: item/dice_gold_5.png
+    scale: 22
+    y-position: 20
+    codepoint: E06E
+  hud_dice_gold_6:
+    texture: item/dice_gold_6.png
+    scale: 22
+    y-position: 20
+    codepoint: E06F
+  hud_dice_chaos_m3:
+    texture: item/dice_chaos_m3.png
+    scale: 22
+    y-position: 20
+    codepoint: E070
+  hud_dice_chaos_m2:
+    texture: item/dice_chaos_m2.png
+    scale: 22
+    y-position: 20
+    codepoint: E071
+  hud_dice_chaos_m1:
+    texture: item/dice_chaos_m1.png
+    scale: 22
+    y-position: 20
+    codepoint: E072
+  hud_dice_chaos_0:
+    texture: item/dice_chaos_0.png
+    scale: 22
+    y-position: 20
+    codepoint: E073
+  hud_dice_chaos_1:
+    texture: item/dice_chaos_1.png
+    scale: 22
+    y-position: 20
+    codepoint: E074
+  hud_dice_chaos_2:
+    texture: item/dice_chaos_2.png
+    scale: 22
+    y-position: 20
+    codepoint: E075
+  hud_dice_chaos_3:
+    texture: item/dice_chaos_3.png
+    scale: 22
+    y-position: 20
+    codepoint: E076
+  hud_dice_chaos_4:
+    texture: item/dice_chaos_4.png
+    scale: 22
+    y-position: 20
+    codepoint: E077
+  hud_dice_chaos_5:
+    texture: item/dice_chaos_5.png
+    scale: 22
+    y-position: 20
+    codepoint: E078
+  hud_dice_chaos_6:
+    texture: item/dice_chaos_6.png
+    scale: 22
+    y-position: 20
+    codepoint: E079

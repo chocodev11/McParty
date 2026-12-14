@@ -10,8 +10,22 @@ public record EconomySettings(
         int priceIncreasePercent,
         int maxPurchasesPerRound,
         int maxUsesPerRound,
+        boolean usableSameRound,
         Map<ShopItem, Integer> prices
 ) {
+    public EconomySettings(
+            boolean placementBonusDice,
+            boolean shopEnabled,
+            int prepSeconds,
+            int priceIncreasePercent,
+            int maxPurchasesPerRound,
+            int maxUsesPerRound,
+            Map<ShopItem, Integer> prices
+    ) {
+        this(placementBonusDice, shopEnabled, prepSeconds, priceIncreasePercent, maxPurchasesPerRound, maxUsesPerRound,
+                false, prices);
+    }
+
     public EconomySettings {
         prices = Map.copyOf(prices);
     }

@@ -1,6 +1,8 @@
 package dev.epicc.board;
 
 import org.bukkit.Location;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -26,6 +28,7 @@ public final class PathHopMover implements Listener {
 
     private final JavaPlugin plugin;
     private double upVelocity;
+    private double apexHeight;
     private int riseMaxTicks;
     private int fallMaxTicks;
 
@@ -36,15 +39,17 @@ public final class PathHopMover implements Listener {
     public PathHopMover(
             JavaPlugin plugin,
             double upVelocity,
+            double apexHeight,
             double riseMaxSeconds,
             double fallMaxSeconds
     ) {
         this.plugin = plugin;
-        reconfigure(upVelocity, riseMaxSeconds, fallMaxSeconds);
+        reconfigure(upVelocity, apexHeight, riseMaxSeconds, fallMaxSeconds);
     }
 
-    public void reconfigure(double upVelocity, double riseMaxSeconds, double fallMaxSeconds) {
+    public void reconfigure(double upVelocity, double apexHeight, double riseMaxSeconds, double fallMaxSeconds) {
         this.upVelocity = Math.max(0.1, upVelocity);
+        this.apexHeight = Math.max(2.0, apexHeight);
         this.riseMaxTicks = Math.max(10, (int) Math.round(Math.max(0.5, riseMaxSeconds) * 20.0));
         this.fallMaxTicks = Math.max(10, (int) Math.round(Math.max(0.5, fallMaxSeconds) * 20.0));
     }
@@ -77,6 +82,8 @@ public final class PathHopMover implements Listener {
         player.setAllowFlight(false);
         // Single upward impulse — gravity brings vy down to ≤ 0 at the apex
         player.setVelocity(new Vector(0, upVelocity, 0));
+        player.getWorld().playSound(player.getLocation(), Sound.ENTITY_SLIME_JUMP, 0.55f, 1.35f);
+        player.getWorld().spawnParticle(Particle.CLOUD, player.getLocation(), 8, 0.3, 0.1, 0.3, 0.04);
 
         if (globalTask == null || globalTask.isCancelled()) {
             globalTask = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tickAll, 1L, 1L);
@@ -156,8 +163,8 @@ public final class PathHopMover implements Listener {
                 return;
             }
 
-            // Teleport over the next path point, 15 blocks above its configured Y, then fall.
-            double peakY = hop.land.getY() + TARGET_HEIGHT_OFFSET;
+            // Teleport over the next path point, apexHeight blocks above its configured Y, then fall.
+            double peakY = hop.land.getY() + apexHeight;
             hop.phase = Phase.FALL;
             hop.tick = 0;
 
@@ -176,6 +183,8 @@ public final class PathHopMover implements Listener {
         if (player.isOnGround() || hop.tick >= fallMaxTicks) {
             player.setFallDistance(0f);
             player.setVelocity(new Vector(0, 0, 0));
+            player.getWorld().playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.55f, 1.4f);
+            player.getWorld().spawnParticle(Particle.CLOUD, player.getLocation(), 10, 0.35, 0.05, 0.35, 0.03);
             finish(hop, true);
         }
     }

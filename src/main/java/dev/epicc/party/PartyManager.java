@@ -25,11 +25,18 @@ import dev.epicc.seamless.SeamlessWorldChangeService;
 import dev.epicc.slime.SlimeWorldService;
 import dev.epicc.store.InstanceStore;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.object.ObjectContents;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
+import org.bukkit.Color;
+import org.bukkit.FireworkEffect;
 import org.bukkit.Location;
+import org.bukkit.Sound;
 import org.bukkit.World;
+import org.bukkit.entity.Firework;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.meta.FireworkMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
@@ -45,7 +52,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public final class PartyManager {
 
-    private static final long FIRST_BOARD_DICE_DELAY_TICKS = 100L;
+    private static final long FIRST_BOARD_DICE_DELAY_TICKS = 30L;
 
     private final JavaPlugin plugin;
     private final PluginConfig config;
@@ -63,9 +70,13 @@ public final class PartyManager {
     private final HologramService holograms;
     private final PartyTransitionService transitions;
     private final BotService bots;
+    private final WaitingQueueTracker waitingQueues;
     private final Map<UUID, BoardTurnController> controllers = new ConcurrentHashMap<>();
+    private final Map<UUID, List<BukkitTask>> podiumTasks = new ConcurrentHashMap<>();
     private LobbyParkourService lobbyParkour;
     private LobbyMatchmaker lobbyMatchmaker;
+    private PartyHudService partyHud;
+    private LobbyHotbarService lobbyHotbar;
     private Runnable tabListRefresh = () -> { };
 
 
@@ -103,6 +114,7 @@ public final class PartyManager {
         this.holograms = holograms;
         this.bots = bots;
         this.transitions = new PartyTransitionService(seamless);
+        this.waitingQueues = new WaitingQueueTracker(plugin, config, messages, bots);
     }
 
     public JavaPlugin plugin() {
@@ -123,6 +135,14 @@ public final class PartyManager {
 
     public void setTabListRefresh(Runnable tabListRefresh) {
         this.tabListRefresh = tabListRefresh == null ? () -> { } : tabListRefresh;
+    }
+
+    public void setPartyHud(PartyHudService partyHud) {
+        this.partyHud = partyHud;
+    }
+
+    public void setLobbyHotbar(LobbyHotbarService lobbyHotbar) {
+        this.lobbyHotbar = lobbyHotbar;
     }
 
     public Optional<PartyInstance> instanceOf(UUID playerId) {
@@ -182,6 +202,7 @@ public final class PartyManager {
         }
         offerResourcePack(player);
         tabListRefresh.run();
+        refreshLobbyQueue(instance);
         return Optional.empty();
     }
 
@@ -224,12 +245,30 @@ public final class PartyManager {
                 if (host != null && host.isOnline()) {
                     start(host);
                 }
-            } else {
+            } else if (!config.autoStartEnabled() || instance.players().stream().allMatch(m -> bots.isBot(m.uuid()))) {
                 startInstance(instance);
             }
         }
+        refreshLobbyQueue(instance);
 
         return Optional.empty();
+    }
+
+    public void refreshLobbyQueue(PartyInstance instance) {
+        waitingQueues.sync(instance, this::startInstance);
+        refreshWaitingUi(instance);
+    }
+
+    private void refreshWaitingUi(PartyInstance instance) {
+        if (instance == null || instance.state() == PartyState.CLEANUP) {
+            return;
+        }
+        if (lobbyHotbar != null && (instance.state() == PartyState.WAITING || instance.state() == PartyState.STARTING)) {
+            lobbyHotbar.refreshHotbar(instance);
+        }
+        if (partyHud != null) {
+            partyHud.refresh(instance);
+        }
     }
 
     public Optional<Component> addBot(Player requester) {
@@ -297,6 +336,7 @@ public final class PartyManager {
         }
         bots.remove(bot.get().uuid());
         instance.broadcast(messages.get("party.left-broadcast", "player", bot.get().name()));
+        refreshLobbyQueue(instance);
         return Optional.empty();
     }
 
@@ -341,6 +381,13 @@ public final class PartyManager {
             controller.onPlayerLeft(player);
         }
         PrepItems.strip(plugin, player);
+        if (lobbyHotbar != null) {
+            lobbyHotbar.clearHotbar(player);
+        }
+        if (partyHud != null) {
+            partyHud.detach(player);
+        }
+        waitingQueues.clearPlayer(player);
         tabListRefresh.run();
 
         if (!silent) {
@@ -360,11 +407,14 @@ public final class PartyManager {
                         messages.get("party.host-transferred", "player", newHost.name())
                 ));
             }
+            refreshLobbyQueue(instance);
             return Optional.empty();
         }
 
         if (instance.playerCount() < 2) {
             endInternal(instance);
+        } else if (partyHud != null) {
+            partyHud.refresh(instance);
         }
         return Optional.empty();
     }
@@ -399,6 +449,10 @@ public final class PartyManager {
 
         long token = instance.beginStarting();
         if (token < 0) return Optional.of(messages.get("party.already-starting"));
+        waitingQueues.clearParty(instance);
+        if (partyHud != null) {
+            partyHud.refresh(instance);
+        }
         instance.setSlot(templateSlot);
         beginCountdown(instance, templateSlot, token);
 
@@ -461,8 +515,9 @@ public final class PartyManager {
                     loadBoardWorld(instance, templateSlot, token);
                     return;
                 }
+                String titleKey = left == 1 ? "party.countdown-title-urgent" : "party.countdown-title";
                 Title title = Title.title(
-                        messages.get("party.countdown-title", "seconds", Integer.toString(left)),
+                        messages.get(titleKey, "seconds", Integer.toString(left)),
                         messages.get("party.countdown-subtitle", "seconds", Integer.toString(left)),
                         times
                 );
@@ -470,6 +525,8 @@ public final class PartyManager {
                     Player p = plugin.getServer().getPlayer(pp.uuid());
                     if (p != null && p.isOnline()) {
                         p.showTitle(title);
+                        float pitch = Math.min(2.0f, 0.9f + (Math.max(1, countdown) - left) * 0.15f);
+                        p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, pitch);
                     }
                 }
                 left--;
@@ -531,6 +588,7 @@ public final class PartyManager {
     }
 
     public void shutdown() {
+        waitingQueues.shutdown();
         for (UUID id : new ArrayList<>(store.all().stream().map(PartyInstance::id).toList())) {
             store.get(id).ifPresent(instance -> cleanup(instance, false));
         }
@@ -570,9 +628,13 @@ public final class PartyManager {
                 if (lobbyParkour != null) {
                     lobbyParkour.stopSilently(p);
                 }
+                if (lobbyHotbar != null) {
+                    lobbyHotbar.clearHotbar(p);
+                }
                 PlayerStateSnapshot.preparePhase(p);
                 online.add(p);
                 p.showTitle(startTitle);
+                p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.9f, 1.2f);
             }
         }
         transitions.transitionSeamlessly(online, boardArea, player -> {
@@ -599,6 +661,8 @@ public final class PartyManager {
                 diceHats,
                 pathHopMover,
                 config.economy(),
+                config.boardSpaceSettings(),
+                config.concurrentHops(),
                 bots
         );
         // The controller has already paid coins and bonus dice for this result
@@ -616,6 +680,22 @@ public final class PartyManager {
                 () -> exitArena(instance)
         ));
         controllers.put(instance.id(), controller);
+        controller.setHudRefresh(() -> {
+            if (partyHud != null) {
+                partyHud.refresh(instance);
+            }
+        });
+        controller.setBoardHotbarRefresh(() -> {
+            if (lobbyHotbar != null) {
+                lobbyHotbar.refreshBoardHotbar(instance);
+            }
+        });
+        if (partyHud != null) {
+            partyHud.refresh(instance);
+        }
+        if (lobbyHotbar != null) {
+            lobbyHotbar.refreshBoardHotbar(instance);
+        }
         // Give the player five seconds in the board before adding dice passengers.
         // Cross-world player teleports with passengers are not supported by Paper.
         final UUID instanceId = instance.id();
@@ -631,11 +711,27 @@ public final class PartyManager {
         }, SeamlessWorldChangeService.TRANSITION_DURATION_TICKS + FIRST_BOARD_DICE_DELAY_TICKS);
     }
 
+    public void requeuePlayer(Player player) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        PartyInstance instance = instanceOf(player.getUniqueId()).orElse(null);
+        if (instance == null || instance.state() != PartyState.ENDING || lobbyMatchmaker == null) {
+            return;
+        }
+        UUID id = player.getUniqueId();
+        boolean fadeReturn = slime.isReady() && isBoardWorld(instance, player);
+        leave(player, true);
+        long delay = fadeReturn ? SeamlessWorldChangeService.TELEPORT_DELAY_TICKS + 2L : 1L;
+        plugin.getServer().getScheduler().runTaskLater(plugin, () -> lobbyMatchmaker.requeue(List.of(id)), delay);
+    }
+
     private void endInternal(PartyInstance instance) {
-        boolean requeuePlayers = instance.state() == PartyState.PLAYING;
-        List<UUID> playerIds = requeuePlayers
+        boolean fromPlaying = instance.state() == PartyState.PLAYING;
+        List<UUID> playerIds = fromPlaying
                 ? onlinePlayers(instance).stream().map(Player::getUniqueId).toList()
                 : List.of();
+        waitingQueues.clearParty(instance);
         if (!instance.beginEnding()) return;
         instance.cancelPendingTasks();
         slime.cancelLoads(instance.id());
@@ -643,29 +739,142 @@ public final class PartyManager {
         if (controller != null) {
             controller.stop();
         }
-        announcePodium(instance);
-        cleanup(instance);
+        boolean celebrate = fromPlaying && plugin.isEnabled() && !playerIds.isEmpty();
+        announcePodium(instance, celebrate);
+        if (celebrate) {
+            if (lobbyHotbar != null) {
+                lobbyHotbar.refreshEndgameHotbar(instance);
+            }
+            List<BukkitTask> tasks = new ArrayList<>(2);
+            tasks.add(plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+                if (instance.state() == PartyState.ENDING) {
+                    launchPodiumFireworks(instance);
+                }
+            }, 30L));
+            tasks.add(plugin.getServer().getScheduler().runTaskLater(
+                    plugin,
+                    () -> finishEnding(instance, playerIds),
+                    100L
+            ));
+            podiumTasks.put(instance.id(), tasks);
+            return;
+        }
+        finishEnding(instance, playerIds);
+    }
 
-        if (!playerIds.isEmpty() && lobbyMatchmaker != null) {
-            plugin.getServer().getScheduler().runTask(plugin, () -> lobbyMatchmaker.requeue(playerIds));
+    private void finishEnding(PartyInstance instance, List<UUID> candidateRequeueIds) {
+        List<UUID> requeueIds = candidateRequeueIds.stream()
+                .filter(id -> instance.player(id).isPresent())
+                .toList();
+        cleanup(instance);
+        if (!requeueIds.isEmpty() && lobbyMatchmaker != null && plugin.isEnabled()) {
+            plugin.getServer().getScheduler().runTask(plugin, () -> lobbyMatchmaker.requeue(requeueIds));
         }
     }
 
-    private void announcePodium(PartyInstance instance) {
+    private void announcePodium(PartyInstance instance, boolean celebrate) {
         List<PartyPlayer> ranked = new ArrayList<>(instance.players());
+        if (ranked.isEmpty()) {
+            return;
+        }
         ranked.sort(Comparator
                 .comparingInt(PartyPlayer::boardIndex).reversed()
                 .thenComparing(Comparator.comparingInt(PartyPlayer::coins).reversed()));
+        PartyPlayer winner = ranked.getFirst();
+        int roundsPlayed = instance.settings().roundLimitReached(instance.round())
+                ? instance.round()
+                : instance.round() + 1;
+
+        instance.broadcast(Component.empty());
         instance.broadcast(messages.get("party.results-header"));
         for (int i = 0; i < ranked.size(); i++) {
             PartyPlayer pp = ranked.get(i);
+            Player entryPlayer = plugin.getServer().getPlayer(pp.uuid());
+            Component head = entryPlayer != null
+                    ? Component.object(ObjectContents.playerHead(entryPlayer.getPlayerProfile())).color(NamedTextColor.WHITE)
+                    : Component.empty();
             instance.broadcast(messages.get(
                     "party.results-line",
-                    "place", Integer.toString(i + 1),
-                    "player", pp.name(),
-                    "space", Integer.toString(pp.boardIndex()),
-                    "coins", Integer.toString(pp.coins())
+                    MessageService.ph("place", i + 1),
+                    MessageService.ph("head", head),
+                    MessageService.ph("player", pp.name()),
+                    MessageService.ph("space", pp.boardIndex()),
+                    MessageService.ph("coins", pp.coins())
             ));
+        }
+        for (int i = 0; i < ranked.size(); i++) {
+            PartyPlayer pp = ranked.get(i);
+            Player player = plugin.getServer().getPlayer(pp.uuid());
+            if (player == null || !player.isOnline() || bots.isBot(player)) {
+                continue;
+            }
+            String placeText = Integer.toString(i + 1);
+            messages.send(
+                    player,
+                    "party.results-self",
+                    MessageService.ph("place", placeText),
+                    MessageService.ph("space", pp.boardIndex()),
+                    MessageService.ph("coins", pp.coins()),
+                    MessageService.ph("wins", pp.minigameWins()),
+                    MessageService.ph("rounds", roundsPlayed)
+            );
+            if (celebrate) {
+                messages.send(player, "party.results-next");
+            }
+            player.sendMessage(Component.empty());
+            if (celebrate) {
+                player.showTitle(Title.title(
+                        messages.get("party.results-winner-title", "winner", winner.name()),
+                        messages.get(
+                                "party.results-winner-subtitle",
+                                "place", placeText,
+                                "space", Integer.toString(pp.boardIndex()),
+                                "coins", Integer.toString(pp.coins())
+                        ),
+                        Title.Times.times(Duration.ofMillis(250), Duration.ofMillis(3800), Duration.ofMillis(500))
+                ));
+                player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.85f, 1.0f);
+                player.playSound(player.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 0.8f, 1.15f);
+            }
+        }
+        if (celebrate) {
+            if (partyHud != null) {
+                partyHud.refresh(instance);
+            }
+            launchPodiumFireworks(instance);
+        }
+    }
+
+    private void launchPodiumFireworks(PartyInstance instance) {
+        if (!plugin.isEnabled()) {
+            return;
+        }
+        FireworkEffect effect = FireworkEffect.builder()
+                .with(FireworkEffect.Type.BALL_LARGE)
+                .withColor(Color.fromRGB(0xFC, 0xCA, 0x32), Color.AQUA, Color.WHITE)
+                .withFade(Color.ORANGE)
+                .trail(true)
+                .flicker(true)
+                .build();
+        for (Player player : onlinePlayers(instance)) {
+            if (bots.isBot(player)) {
+                continue;
+            }
+            Location base = player.getLocation();
+            World world = base.getWorld();
+            if (world == null) {
+                continue;
+            }
+            for (int side = -1; side <= 1; side += 2) {
+                Location at = base.clone().add(side * 2.5, 3.0, -side * 2.0);
+                world.spawn(at, Firework.class, firework -> {
+                    FireworkMeta meta = firework.getFireworkMeta();
+                    meta.clearEffects();
+                    meta.addEffect(effect);
+                    meta.setPower(1);
+                    firework.setFireworkMeta(meta);
+                });
+            }
         }
     }
 
@@ -675,6 +884,14 @@ public final class PartyManager {
 
     private void cleanup(PartyInstance instance, boolean animateBoardTransitions) {
         if (!instance.beginCleanup()) return;
+        List<BukkitTask> pendingPodium = podiumTasks.remove(instance.id());
+        if (pendingPodium != null) {
+            pendingPodium.forEach(BukkitTask::cancel);
+        }
+        waitingQueues.clearParty(instance);
+        if (partyHud != null) {
+            partyHud.clearParty(instance.id());
+        }
         boolean animateTransitions = animateBoardTransitions && plugin.isEnabled();
         boolean hadBoardWorld = instance.boardPlayArea() != null;
         holograms.closeLobbyScope(instance.id());
@@ -699,6 +916,12 @@ public final class PartyManager {
                     lobbyParkour.stopSilently(player);
                 }
                 PrepItems.strip(plugin, player);
+                if (lobbyHotbar != null) {
+                    lobbyHotbar.clearHotbar(player);
+                }
+                if (partyHud != null) {
+                    partyHud.detach(player);
+                }
                 Location fallback = fallbackLocation();
                 if (animateTransitions && isBoardWorld(instance, player)) {
                     transitions.teleportSeamlessly(player, fallback);
@@ -740,14 +963,30 @@ public final class PartyManager {
 
     private void enterArena(PartyInstance instance, MinigameArena arena) {
         if (instance.state() != PartyState.PLAYING) return;
+        if (partyHud != null) {
+            partyHud.setMinigameActive(instance.id(), true);
+        }
+        List<Player> online = onlinePlayers(instance);
+        if (lobbyHotbar != null) {
+            for (Player player : online) {
+                lobbyHotbar.clearHotbar(player);
+            }
+        }
         instance.setActivePlayArea(arena.playArea());
         // The client drops the whole board world here, so its fake barriers need no restoring
-        transitions.transition(onlinePlayers(instance), arena.playArea());
+        transitions.transition(online, arena.playArea());
     }
 
     private void exitArena(PartyInstance instance) {
         PartyPlayArea board = instance.boardPlayArea();
         if (board == null || instance.state() != PartyState.PLAYING) return;
+        if (partyHud != null) {
+            partyHud.setMinigameActive(instance.id(), false);
+            partyHud.refresh(instance);
+        }
+        if (lobbyHotbar != null) {
+            lobbyHotbar.refreshBoardHotbar(instance);
+        }
         instance.setActivePlayArea(board);
         for (Player player : onlinePlayers(instance)) {
             Location destination = board.spawn();

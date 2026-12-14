@@ -2,8 +2,11 @@ package dev.epicc.minigame;
 
 import dev.epicc.config.MessageService;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.title.Title;
+import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -15,16 +18,16 @@ import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Minigame pick reveal (name on subtitle; final selection fades in and out):
- * 1) Spin: title "???", subtitle cycles names (slow → fast → stop)
- * 2) Expand: title "Get ready!", subtitle grows middle → sides
- * 3) Tint: full subtitle white → yellow
+ * 1) Spin: title cycles reveal card (mg_card_&lt;id&gt;), subtitle cycles names in gold (slow → fast → stop)
+ * 2) Expand: title shows picked card, subtitle grows middle → sides
+ * 3) Tint: full subtitle white → gold
  */
 final class MinigameRevealAnimator {
 
     private static final Duration FADE_IN = Duration.ZERO;
     private static final Duration FINAL_FADE_IN = Duration.ZERO;
     private static final Duration FRAME_STAY = Duration.ofMillis(800);
-    private static final Duration STAY_HOLD = Duration.ofSeconds(2);
+    private static final Duration STAY_HOLD = Duration.ofSeconds(3);
     private static final Duration FADE_OUT_HOLD = Duration.ofMillis(400);
 
     /** One tick per frame with no transition while the content changes. */
@@ -34,7 +37,7 @@ final class MinigameRevealAnimator {
     private static final long FINAL_TITLE_DURATION_TICKS = ticks(STAY_HOLD.plus(FADE_OUT_HOLD));
 
     private static final TextColor WHITE = TextColor.color(255, 255, 255);
-    private static final TextColor YELLOW = TextColor.color(255, 255, 85);
+    private static final TextColor GOLD = TextColor.color(0xFC, 0xCA, 0x32);
 
     private static final int SPIN_DURATION_TICKS = 100;
     private static final int INTERVAL_MIN_TICKS = 1;
@@ -56,26 +59,26 @@ final class MinigameRevealAnimator {
         this.messages = messages;
     }
 
-    void start(List<Player> players, Minigame picked, List<String> poolNames, Runnable onDone) {
+    void start(List<Player> players, Minigame picked, List<Minigame> pool, Runnable onDone) {
         cancel();
         stopped = false;
         List<Player> audience = new ArrayList<>(players);
-        List<String> names = poolNames.isEmpty()
-                ? List.of(picked.displayName())
-                : List.copyOf(poolNames);
+        List<Minigame> candidates = (pool == null || pool.isEmpty())
+                ? List.of(picked)
+                : List.copyOf(pool);
         String finalName = picked.displayName();
         int expandMax = expandMaxStep(finalName);
 
         Phase[] phase = {Phase.SPIN};
         int[] spinTick = {0};
         int[] nextSwapAt = {0};
-        String[] currentSubtitle = {randomName(names, null)};
+        Minigame[] currentCandidate = {randomCandidate(candidates, null)};
         int[] expandStep = {0};
         int[] expandWait = {0};
         int[] colorStep = {0};
         int[] colorWait = {0};
 
-        showSpinFrame(audience, currentSubtitle[0]);
+        showSpinFrame(audience, currentCandidate[0], 0f);
 
         task = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
             if (stopped) {
@@ -88,7 +91,7 @@ final class MinigameRevealAnimator {
                     phase[0] = Phase.EXPAND;
                     expandStep[0] = 0;
                     expandWait[0] = 0;
-                    showExpandFrame(audience, finalName, 0, WHITE);
+                    showExpandFrame(audience, picked, 0, WHITE);
                     return;
                 }
                 if (spinTick[0] >= nextSwapAt[0]) {
@@ -98,14 +101,13 @@ final class MinigameRevealAnimator {
                             + (int) Math.round((INTERVAL_MAX_TICKS - INTERVAL_MIN_TICKS) * eased);
                     interval = Math.max(1, interval);
 
-
                     boolean nearEnd = spinTick[0] + interval >= SPIN_DURATION_TICKS;
                     if (nearEnd) {
-                        currentSubtitle[0] = finalName;
+                        currentCandidate[0] = picked;
                     } else {
-                        currentSubtitle[0] = randomName(names, currentSubtitle[0]);
+                        currentCandidate[0] = randomCandidate(candidates, currentCandidate[0]);
                     }
-                    showSpinFrame(audience, currentSubtitle[0]);
+                    showSpinFrame(audience, currentCandidate[0], (float) progress);
                     nextSwapAt[0] = spinTick[0] + interval;
                 }
                 return;
@@ -122,14 +124,14 @@ final class MinigameRevealAnimator {
                     phase[0] = Phase.COLOR;
                     colorStep[0] = 0;
                     colorWait[0] = 0;
-                    showNameFrame(audience, finalName, WHITE);
+                    showNameFrame(audience, picked, finalName, WHITE);
                     return;
                 }
-                showExpandFrame(audience, finalName, expandStep[0], WHITE);
+                showExpandFrame(audience, picked, expandStep[0], WHITE);
                 return;
             }
 
-            // COLOR — full name white → yellow on subtitle (few steps, longer pause)
+            // COLOR — full name white → gold on subtitle (few steps, longer pause)
             colorWait[0]++;
             if (colorWait[0] < COLOR_INTERVAL_TICKS) {
                 return;
@@ -148,8 +150,8 @@ final class MinigameRevealAnimator {
                 return;
             }
             float t = (float) colorStep[0] / COLOR_STEPS;
-            TextColor color = lerp(WHITE, YELLOW, t);
-            showNameFrame(audience, finalName, color);
+            TextColor color = lerp(WHITE, GOLD, t);
+            showNameFrame(audience, picked, finalName, color);
         }, 1L, 1L);
     }
 
@@ -165,17 +167,14 @@ final class MinigameRevealAnimator {
         }
     }
 
-    private static String randomName(List<String> names, String avoidIfPossible) {
-        if (names.isEmpty()) {
-            return "";
-        }
-        if (names.size() == 1) {
-            return names.get(0);
+    private static Minigame randomCandidate(List<Minigame> candidates, Minigame avoidIfPossible) {
+        if (candidates.size() == 1) {
+            return candidates.get(0);
         }
         ThreadLocalRandom r = ThreadLocalRandom.current();
-        String pick = names.get(r.nextInt(names.size()));
-        if (avoidIfPossible != null && pick.equals(avoidIfPossible)) {
-            pick = names.get(r.nextInt(names.size()));
+        Minigame pick = candidates.get(r.nextInt(candidates.size()));
+        if (avoidIfPossible != null && pick.id().equals(avoidIfPossible.id())) {
+            pick = candidates.get(r.nextInt(candidates.size()));
         }
         return pick;
     }
@@ -222,44 +221,66 @@ final class MinigameRevealAnimator {
         return Math.max(1L, (duration.toMillis() + 49L) / 50L);
     }
 
-    private void showSpinFrame(List<Player> players, String subtitle) {
-        show(players, Title.title(
-                messages.get("minigame.reveal-spin-title"),
-                Component.text(subtitle == null ? "" : subtitle, WHITE),
+    private void showSpinFrame(List<Player> players, Minigame candidate, float progress) {
+        float pitch = 0.85f + 0.75f * Math.clamp(progress, 0f, 1f);
+        String name = candidate.displayName();
+        Title frame = Title.title(
+                cardOrFallback(candidate, "minigame.reveal-spin-title"),
+                Component.text(name == null ? "" : name, GOLD),
                 FRAME
-        ));
+        );
+        for (Player player : players) {
+            if (player.isOnline()) {
+                player.showTitle(frame);
+                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.55f, pitch);
+            }
+        }
     }
 
-    private void showExpandFrame(List<Player> players, String fullName, int step, TextColor color) {
-        showNameFrame(players, expandFrame(fullName, step), color);
+    private void showExpandFrame(List<Player> players, Minigame picked, int step, TextColor color) {
+        showNameFrame(players, picked, expandFrame(picked.displayName(), step), color);
     }
 
-    private void showNameFrame(List<Player> players, String subtitle, TextColor color) {
+    private void showNameFrame(List<Player> players, Minigame picked, String subtitle, TextColor color) {
         show(players, Title.title(
-                messages.get("minigame.reveal-ready-title"),
+                cardOrFallback(picked, "minigame.reveal-ready-title"),
                 Component.text(subtitle == null ? "" : subtitle, color),
                 FRAME
         ));
     }
 
     private void showFinal(List<Player> players, Minigame picked) {
-        Component name = Component.text(picked.displayName(), YELLOW);
-        String icon = "mg_" + picked.id();
-        // Icon stays uncoloured so the bitmap glyph is not tinted yellow
-        Component subtitle = messages.hasImage(icon)
-                ? Component.textOfChildren(messages.image(icon), Component.text(" "), name)
-                : name;
-        Title title = Title.title(
-                messages.get("minigame.reveal-ready-title"),
-                subtitle,
-                HOLD
-        );
+        String cardId = "mg_card_" + picked.id();
+        Title title;
+        if (messages.hasImage(cardId)) {
+            Component cardTitle = messages.image(cardId).color(NamedTextColor.WHITE);
+            Component subtitle = Component.text(picked.displayName(), GOLD)
+                    .decorate(TextDecoration.BOLD);
+            title = Title.title(cardTitle, subtitle, HOLD);
+        } else {
+            Component name = Component.text(picked.displayName(), GOLD);
+            String icon = "mg_" + picked.id();
+            Component subtitle = messages.hasImage(icon)
+                    ? Component.textOfChildren(messages.image(icon), Component.text(" "), name)
+                    : name;
+            title = Title.title(messages.get("minigame.reveal-ready-title"), subtitle, HOLD);
+        }
         for (Player player : players) {
             if (player.isOnline()) {
                 player.showTitle(title);
+                player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.9f, 1.3f);
+                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.9f, 1.5f);
                 messages.send(player, "minigame.selected", "name", picked.displayName());
             }
         }
+    }
+
+    private Component cardOrFallback(Minigame game, String fallbackKey) {
+        String cardId = "mg_card_" + game.id();
+        if (messages.hasImage(cardId)) {
+            return messages.image(cardId).color(NamedTextColor.WHITE);
+        }
+        return messages.get(fallbackKey);
     }
 
     private static void show(List<Player> players, Title title) {

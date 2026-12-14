@@ -19,15 +19,15 @@ public final class LobbyParkourItems {
     }
 
     public static ItemStack restart(Plugin plugin, MessageService messages) {
-        return create(plugin, Material.PRISMARINE_SHARD, RESTART, messages.get("parkour.item-restart"));
+        return create(plugin, Material.PRISMARINE_SHARD, "ui_restart", RESTART, messages.get("parkour.item-restart"));
     }
 
     public static ItemStack checkpoint(Plugin plugin, MessageService messages) {
-        return create(plugin, Material.AMETHYST_SHARD, CHECKPOINT, messages.get("parkour.item-checkpoint"));
+        return create(plugin, Material.AMETHYST_SHARD, "checkpoint_flag", CHECKPOINT, messages.get("parkour.item-checkpoint"));
     }
 
     public static ItemStack leave(Plugin plugin, MessageService messages) {
-        return create(plugin, Material.ECHO_SHARD, LEAVE, messages.get("parkour.item-leave"));
+        return create(plugin, Material.ECHO_SHARD, "ui_leave", LEAVE, messages.get("parkour.item-leave"));
     }
 
     public static String action(Plugin plugin, ItemStack stack) {
@@ -37,10 +37,17 @@ public final class LobbyParkourItems {
         return stack.getItemMeta().getPersistentDataContainer().get(key(plugin), PersistentDataType.STRING);
     }
 
-    private static ItemStack create(Plugin plugin, Material material, String action, net.kyori.adventure.text.Component name) {
+    private static ItemStack create(
+            Plugin plugin,
+            Material material,
+            String model,
+            String action,
+            net.kyori.adventure.text.Component name
+    ) {
         ItemStack stack = new ItemStack(material);
         stack.editMeta(meta -> {
             meta.displayName(name.decoration(TextDecoration.ITALIC, false));
+            meta.setItemModel(new NamespacedKey("mcparty", model));
             meta.getPersistentDataContainer().set(key(plugin), PersistentDataType.STRING, action);
         });
         return stack;

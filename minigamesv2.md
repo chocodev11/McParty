@@ -75,9 +75,9 @@ Values Cytooxien does not publish (fuse lengths, point tables, timings) are alwa
 | Other nine | Not implemented |
 | Selection | Five `DummyMinigame` roulette entries sit in the registry next to the real games, and `pickRandom()` is uniform over all of them (§9) |
 
-### 0.4 Differences from this spec (code as of 2026-12-12)
+### 0.4 Differences from this spec (code as of 2026-12-14)
 
-None of this has been played on a server yet, so every number is still a starting value.
+Only the first playtest (2026-12-12) and bot runs have seen this, so every number is still a starting value.
 
 | Area | In code |
 |------|---------|
@@ -85,9 +85,12 @@ None of this has been played on a server yet, so every number is still a startin
 | Respawns | Teleport at once, then hold the player for the penalty, instead of a spectator wait |
 | `shooting_range` | Shared gallery only; no separate lanes |
 | `hopper` | Everyone gets the same jump shapes, each turned into their own slice of the arena; gap limits come from fixed tiers |
-| `king_of_the_hill` | No eliminate mode and no bridge decay |
+| `king_of_the_hill` | No eliminate mode and no bridge decay; 150 s; wool is refilled at every checkpoint and after a fall |
+| `hot_potato` | One potato per 4 players; the fuse starts at 20 s and shortens 2 s a round down to 10 s |
+| `laser_tag` | 90 s; tags count double in the last 15 s; a tagged player respawns out of sight about 25 blocks from the nearest rival |
+| `elytra_race` | Rings are redrawn within their `shift` every match and some sway; a missed ring or a crash relaunches the racer before the last ring instead of ending the run |
 | `mini_skywars` | Kill credit also covers falls, lava and the border; snowballs push with plugin velocity; lava and fire spread is not limited, as the clone is thrown away |
-| `warden_escape` | 120 s timeout instead of 90, because the course is about 320 blocks long; a landing adds no noise beyond the jump that started it |
+| `warden_escape` | Endless run, Dragon Escape style: one giant Warden climbs out of a den behind 16 spawns and chases down one straight road of about 720 blocks, speeding up from 4.6 to 11 blocks a second over 90 s and tearing the road out behind it. Caught or fallen is out; there is no finish, the last runner wins and the others rank by how long they lasted. A 150 s time limit is only a backstop |
 | `antwar` | Scouting shows private display outlines instead of glow packets; ore destroyed by TNT pays nothing but grows back; core material and ore weights are part of the map, not config |
 
 ---

@@ -135,17 +135,49 @@ public final class PrepPhase {
         return Optional.empty();
     }
 
-    /** Runs inside the click event: buys, re-renders, never closes the inventory. */
+    /** Runs inside the click event: supports 2-step select+confirm as well as double-click fast buy. */
     public void menuClick(Player player, ShopMenu menu, int slot) {
         UUID id = player.getUniqueId();
         if (stopped || finishing || menu.round() != round || !participants.contains(id)) {
             return;
         }
-        ShopItem item = menu.itemAt(slot).orElse(null);
         PartyPlayer partyPlayer = instance.player(id).orElse(null);
-        if (item == null || partyPlayer == null) {
+        if (partyPlayer == null) {
             return;
         }
+        if (ShopMenu.isConfirmSlot(slot)) {
+            ShopItem chosen = menu.selected();
+            if (chosen != null) {
+                menu.select(null);
+                executePurchase(player, menu, partyPlayer, chosen);
+                return;
+            }
+            ready.add(id);
+            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.3f);
+            player.closeInventory();
+            render(player);
+            finishIfAllReady();
+            return;
+        }
+        if (ShopMenu.isBalanceSlot(slot)) {
+            return;
+        }
+        ShopItem item = ShopMenu.catalogItemAt(slot).orElse(null);
+        if (item == null || !economy.offered(item)) {
+            return;
+        }
+        if (menu.selected() == item) {
+            menu.select(null);
+            executePurchase(player, menu, partyPlayer, item);
+            return;
+        }
+        menu.select(item);
+        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7f, 1.2f);
+        menu.render(messages, economy, partyPlayer);
+    }
+
+    private void executePurchase(Player player, ShopMenu menu, PartyPlayer partyPlayer, ShopItem item) {
+        UUID id = partyPlayer.uuid();
         int price = economy.price(id, item);
         BoardEconomy.Purchase purchase = economy.buy(partyPlayer, item, round);
         player.sendMessage(switch (purchase) {
@@ -303,7 +335,11 @@ public final class PrepPhase {
         if (partyPlayer == null) {
             return;
         }
-        ShopMenu menu = new ShopMenu(instance.id(), round, messages.get("shop.title"));
+        ShopMenu menu = new ShopMenu(
+                instance.id(),
+                round,
+                messages.guiTitle("gui_shop_bg", messages.get("shop.title"))
+        );
         menu.render(messages, economy, partyPlayer);
         player.openInventory(menu.getInventory());
     }

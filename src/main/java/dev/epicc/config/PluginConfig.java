@@ -1,5 +1,6 @@
 package dev.epicc.config;
 
+import dev.epicc.board.BoardSpaceSettings;
 import dev.epicc.board.economy.EconomySettings;
 import dev.epicc.board.economy.ShopItem;
 import dev.epicc.minigame.ColorChaosSettings;
@@ -41,6 +42,10 @@ public final class PluginConfig {
     private int maxPlayers;
     private int maxInstances;
     private int startCountdownSeconds;
+    private boolean autoStartEnabled;
+    private int autoStartWaitSeconds;
+    private int autoStartHalfFullSeconds;
+    private int autoStartFullSeconds;
     private int startingCoins;
     private int maxRounds;
     private int diceMin;
@@ -51,8 +56,14 @@ public final class PluginConfig {
     private float diceSpinScale;
     private float diceHatScale;
     private double hopUpVelocity;
+    private double hopApexHeight;
     private double hopRiseMaxSeconds;
     private double hopFallMaxSeconds;
+    private boolean concurrentHops;
+    private boolean boardSpacesEnabled;
+    private int boardSpaceCoinMin;
+    private int boardSpaceCoinMax;
+    private int boardSpaceTrapCoins;
     private EconomySettings economy;
     private int dummyDurationSeconds;
     private List<Integer> dummyCoinRewards;
@@ -148,22 +159,32 @@ public final class PluginConfig {
         plugin.reloadConfig();
         FileConfiguration c = plugin.getConfig();
 
-        minPlayers = c.getInt("party.min-players", 4);
+        minPlayers = c.getInt("party.min-players", 2);
         maxPlayers = c.getInt("party.max-players", 8);
         maxInstances = c.getInt("party.max-instances", 12);
         startCountdownSeconds = c.getInt("party.start-countdown-seconds", 5);
+        autoStartEnabled = c.getBoolean("party.auto-start.enabled", true);
+        autoStartWaitSeconds = Math.max(3, c.getInt("party.auto-start.wait-seconds", 30));
+        autoStartHalfFullSeconds = Math.max(3, c.getInt("party.auto-start.half-full-seconds", 15));
+        autoStartFullSeconds = Math.max(1, c.getInt("party.auto-start.full-seconds", 5));
         startingCoins = c.getInt("party.starting-coins", 10);
-        maxRounds = Math.max(0, c.getInt("party.max-rounds", 0));
+        maxRounds = Math.max(0, c.getInt("party.max-rounds", 15));
         diceMin = c.getInt("board.dice-min", 1);
         diceMax = c.getInt("board.dice-max", 6);
-        diceInteractSeconds = c.getInt("board.dice-interact-seconds", 5);
+        diceInteractSeconds = c.getInt("board.dice-interact-seconds", 8);
         diceSpinIntervalTicks = c.getInt("board.dice-spin-interval-ticks", 4);
         diceSpawnDistance = c.getDouble("board.dice-spawn-distance", 2.5);
-        diceSpinScale = (float) c.getDouble("board.dice-spin-scale", 0.5);
-        diceHatScale = (float) c.getDouble("board.dice-hat-scale", 0.55);
-        hopUpVelocity = c.getDouble("board.hop-up-velocity", 1.70);
-        hopRiseMaxSeconds = c.getDouble("board.hop-rise-max-seconds", 3.0);
-        hopFallMaxSeconds = c.getDouble("board.hop-fall-max-seconds", 6.0);
+        diceSpinScale = (float) c.getDouble("board.dice-spin-scale", 0.7);
+        diceHatScale = (float) c.getDouble("board.dice-hat-scale", 0.8);
+        hopUpVelocity = c.getDouble("board.hop-up-velocity", 1.25);
+        hopApexHeight = Math.max(2.0, c.getDouble("board.hop-apex-height", 8.0));
+        hopRiseMaxSeconds = c.getDouble("board.hop-rise-max-seconds", 2.0);
+        hopFallMaxSeconds = c.getDouble("board.hop-fall-max-seconds", 4.0);
+        concurrentHops = c.getBoolean("board.concurrent-hops", true);
+        boardSpacesEnabled = c.getBoolean("board.spaces.enabled", true);
+        boardSpaceCoinMin = Math.max(1, c.getInt("board.spaces.coin-min", 5));
+        boardSpaceCoinMax = Math.max(boardSpaceCoinMin, c.getInt("board.spaces.coin-max", 10));
+        boardSpaceTrapCoins = Math.max(1, c.getInt("board.spaces.trap-coins", 6));
         Map<ShopItem, Integer> shopPrices = new EnumMap<>(ShopItem.class);
         for (ShopItem item : ShopItem.values()) {
             shopPrices.put(item, Math.max(0, c.getInt("board.shop.prices." + item.id(), item.defaultPrice())));
@@ -171,10 +192,11 @@ public final class PluginConfig {
         economy = new EconomySettings(
                 c.getBoolean("board.placement-bonus-dice", true),
                 c.getBoolean("board.shop.enabled", true),
-                Math.clamp(c.getInt("board.prep-seconds", 10), 3, 60),
+                Math.clamp(c.getInt("board.prep-seconds", 8), 3, 60),
                 Math.max(0, c.getInt("board.shop.price-increase-percent", 50)),
                 Math.max(0, c.getInt("board.shop.max-purchases-per-round", 1)),
                 Math.max(0, c.getInt("board.shop.max-uses-per-round", 1)),
+                c.getBoolean("board.shop.usable-same-round", true),
                 shopPrices
         );
 
@@ -427,11 +449,11 @@ public final class PluginConfig {
         );
 
         wardenEscape = new WardenSettings(
-                Math.max(20, c.getInt("minigame.warden_escape.timeout-seconds", 120)),
+                Math.max(20, c.getInt("minigame.warden_escape.time-limit-seconds", 150)),
                 Math.max(60, c.getInt("minigame.warden_escape.head-start-ticks", 90)),
                 Math.max(0.5, c.getDouble("minigame.warden_escape.start-speed", 4.6)),
-                Math.max(0.5, c.getDouble("minigame.warden_escape.top-speed", 6.2)),
-                Math.max(1, c.getInt("minigame.warden_escape.speed-up-seconds", 45)),
+                Math.max(0.5, c.getDouble("minigame.warden_escape.final-speed", 11.0)),
+                Math.max(1, c.getInt("minigame.warden_escape.final-speed-seconds", 90)),
                 Math.max(5.0, c.getDouble("minigame.warden_escape.leash", 30.0)),
                 Math.max(0, c.getInt("minigame.warden_escape.surge-ticks", 40)),
                 Math.max(1, c.getInt("minigame.warden_escape.boost-cooldown-ticks", 200)),
@@ -538,12 +560,12 @@ public final class PluginConfig {
         lobbySpawnZ = c.getDouble("lobby.spawn.z", 0.5);
         lobbySpawnYaw = (float) c.getDouble("lobby.spawn.yaw", 0.0);
         lobbySpawnPitch = (float) c.getDouble("lobby.spawn.pitch", 0.0);
-        lobbyBoundMinX = c.getInt("lobby.boundary.minX", -50);
+        lobbyBoundMinX = c.getInt("lobby.boundary.minX", -115);
         lobbyBoundMinY = c.getInt("lobby.boundary.minY", 0);
-        lobbyBoundMinZ = c.getInt("lobby.boundary.minZ", -50);
-        lobbyBoundMaxX = c.getInt("lobby.boundary.maxX", 50);
+        lobbyBoundMinZ = c.getInt("lobby.boundary.minZ", -100);
+        lobbyBoundMaxX = c.getInt("lobby.boundary.maxX", 115);
         lobbyBoundMaxY = c.getInt("lobby.boundary.maxY", 256);
-        lobbyBoundMaxZ = c.getInt("lobby.boundary.maxZ", 50);
+        lobbyBoundMaxZ = c.getInt("lobby.boundary.maxZ", 85);
         lobbyParkourCourseId = nullToEmpty(c.getString("lobby.parkour.course-id", "lobby"));
         if (!lobbyParkourCourseId.matches("[a-z0-9_-]{1,64}")) {
             plugin.getLogger().warning("Invalid lobby.parkour.course-id; using 'lobby'");
@@ -630,6 +652,10 @@ public final class PluginConfig {
     public int maxPlayers() { return maxPlayers; }
     public int maxInstances() { return maxInstances; }
     public int startCountdownSeconds() { return startCountdownSeconds; }
+    public boolean autoStartEnabled() { return autoStartEnabled; }
+    public int autoStartWaitSeconds() { return autoStartWaitSeconds; }
+    public int autoStartHalfFullSeconds() { return autoStartHalfFullSeconds; }
+    public int autoStartFullSeconds() { return autoStartFullSeconds; }
     public int startingCoins() { return startingCoins; }
     public int maxRounds() { return maxRounds; }
     public int diceMin() { return diceMin; }
@@ -640,8 +666,13 @@ public final class PluginConfig {
     public float diceSpinScale() { return diceSpinScale; }
     public float diceHatScale() { return diceHatScale; }
     public double hopUpVelocity() { return hopUpVelocity; }
+    public double hopApexHeight() { return hopApexHeight; }
     public double hopRiseMaxSeconds() { return hopRiseMaxSeconds; }
     public double hopFallMaxSeconds() { return hopFallMaxSeconds; }
+    public boolean concurrentHops() { return concurrentHops; }
+    public BoardSpaceSettings boardSpaceSettings() {
+        return new BoardSpaceSettings(boardSpacesEnabled, boardSpaceCoinMin, boardSpaceCoinMax, boardSpaceTrapCoins);
+    }
     public EconomySettings economy() { return economy; }
     public int dummyDurationSeconds() { return dummyDurationSeconds; }
     public List<Integer> dummyCoinRewards() { return dummyCoinRewards; }

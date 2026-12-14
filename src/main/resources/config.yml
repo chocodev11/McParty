@@ -3,17 +3,23 @@ party:
   max-players: 8
   max-instances: 12
   start-countdown-seconds: 5
-  starting-coins: 10
+  auto-start:
+    enabled: true
+    # Dynamic waiting-lobby countdown for matchmade parties once min-players join.
+    wait-seconds: 30
+    half-full-seconds: 15
+    full-seconds: 5
+  starting-coins: 0
   # End the game after this many minigames (0 = off; first to the last space still wins).
   # Ranking stays board space, then coins.
-  max-rounds: 0
+  max-rounds: 15
 
 board:
   dice-min: 1
   dice-max: 6
   # Visual dice (ItemDisplay). Needs resource pack mcparty:dice_1..6
   # Stops only on click or this timeout (everyone rolls each round)
-  dice-interact-seconds: 10
+  dice-interact-seconds: 8
   # Face-texture shuffle interval while the die tumbles at a fixed smooth rate
   dice-spin-interval-ticks: 4
   dice-spawn-distance: 2.5
@@ -21,24 +27,34 @@ board:
   dice-spin-scale: 0.7
   # Public hat above head (larger than the old 0.35)
   dice-hat-scale: 0.8
-  # Path hop: upward velocity → when vy≤0 TP to target XZ at its configured Y + 15, then fall
-  # ~1.70 ≈ 15-block apex under vanilla living gravity/drag
-  hop-up-velocity: 1.70
-  hop-rise-max-seconds: 3
-  hop-fall-max-seconds: 6
+  # Path hop: upward velocity → when vy≤0 TP to target XZ at its configured Y + hop-apex-height, then fall
+  hop-up-velocity: 1.25
+  hop-apex-height: 8.0
+  hop-rise-max-seconds: 2
+  hop-fall-max-seconds: 4
+  # Hop everyone together instead of one by one to keep board pacing snappy.
+  concurrent-hops: true
   # 1st/2nd/3rd of each minigame roll an extra gold (4-6) / silver (2-5) / bronze (1-3) die
   # next round (needs at least 2 placed players).
   placement-bonus-dice: true
+  # Special spaces generated deterministically along the path (coins, lucky ?, events, traps).
+  spaces:
+    enabled: true
+    coin-min: 5
+    coin-max: 10
+    trap-coins: 6
   # Shop and item phase before the dice. Ends early once everyone is ready and is skipped
   # when nobody can buy or use anything.
-  prep-seconds: 10
+  prep-seconds: 8
   shop:
     enabled: true
+    # Bought items can be used immediately during the same prep phase.
+    usable-same-round: true
     # Each purchase raises that player's price for the item by this share of the base price.
-    price-increase-percent: 50
+    price-increase-percent: 34
     max-purchases-per-round: 1
     max-uses-per-round: 1
-    # Base prices. A bought item is usable from the next round; 0 removes it from the shop.
+    # Base prices; 0 removes an item from the shop.
     prices:
       double-coins: 30
       chaos-die: 40
@@ -49,8 +65,8 @@ board:
 
 minigame:
   # Frozen countdown before every real minigame, and the placement screen after it (0 = skip).
-  intro-seconds: 5
-  end-seconds: 3
+  intro-seconds: 10
+  end-seconds: 4
   dummy-duration-seconds: 5
   # Placement coins for every minigame (1st, 2nd, ...); ranks beyond the list get 1 coin.
   dummy-coin-rewards:
@@ -404,13 +420,14 @@ minigame:
           - "30 ender_pearl:2"
 
   warden_escape:
-    timeout-seconds: 120
+    # Nobody is meant to last this long: the Warden outruns a sprint after 15 seconds and a sprint jump after 35.
+    time-limit-seconds: 150
     # The Warden roars and sets off this long after the start (20 ticks are one second).
     head-start-ticks: 90
-    # Blocks per second along the course: at first, and after speed-up-seconds. A sprint is 5.6, sprint jumping 7.1.
+    # Blocks per second along the course: at first, and from final-speed-seconds on. A sprint is 5.6, sprint jumping 7.1.
     start-speed: 4.6
-    top-speed: 6.2
-    speed-up-seconds: 45
+    final-speed: 11.0
+    final-speed-seconds: 90
     # It hurries while the last runner is further ahead than this, and for surge-ticks after someone steps on a shrieker.
     leash: 30.0
     surge-ticks: 40
@@ -547,12 +564,12 @@ lobby:
     yaw: 0.0
     pitch: 0.0
   boundary:
-    minX: -50
+    minX: -115
     minY: 0
-    minZ: -50
-    maxX: 50
+    minZ: -100
+    maxX: 115
     maxY: 256
-    maxZ: 50
+    maxZ: 85
   parkour:
     course-id: lobby
     world: lobby

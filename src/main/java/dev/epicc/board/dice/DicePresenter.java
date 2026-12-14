@@ -3,6 +3,7 @@ package dev.epicc.board.dice;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Particle;
+import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
@@ -198,6 +199,9 @@ public final class DicePresenter {
                     display.setItemStack(spinFace(die.spec));
                 }
             }
+            if (swapFace) {
+                rolling.playSound(rolling.getLocation(), Sound.UI_BUTTON_CLICK, 0.35f, 1.4f);
+            }
         }, ENTRY_ANIMATION_TICKS + 1L, 1L);
 
         session.timeoutTask = plugin.getServer().getScheduler().runTaskLater(
@@ -281,6 +285,8 @@ public final class DicePresenter {
         if (online) {
             hats.setHat(player, faces);
             spawnPastelSmoke(floatingInFront(player, 0f).add(0, 0.05, 0));
+            player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9f, 1.45f);
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.7f, 1.8f);
         }
 
         // Finish the short detach motion, then hold the floating result for one second.

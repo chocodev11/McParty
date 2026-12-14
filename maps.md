@@ -4,7 +4,7 @@ Builder-facing brief for every map the plugin needs, ordered by what blocks laun
 
 Reference footage informs scale, pacing and readability only. Every McParty map gets its own theme, layout and name. Do not copy a reference layout, prop arrangement, name or Nintendo-themed element (question blocks, character names, "Wario's Arena" and similar).
 
-One exception, asked for by the owner on 2026-12-08: Warden Escape takes the course layout of the reference's Dragon Escape, with an Ancient City theme and McParty's own blocks and names.
+One exception, asked for by the owner on 2026-12-08: Warden Escape takes the course layout of the reference's Dragon Escape, with an Ancient City theme and McParty's own blocks and names. On 2026-12-14 the owner changed it to an endless run down one straight road, with the rules of the reference's Dragon Escape.
 
 Evidence tags: **[V]** seen in footage, **[T]** heard in auto-generated German captions (may be misheard), **[I]** inference, **[D]** McParty design decision. Review date: 2026-12-07; footage measurements and demo map status updated 2026-12-08.
 
@@ -78,7 +78,7 @@ All 12 minigames of `minigamesv2.md` have a generated demo map. Needs `slime.ena
 | Template | Command | What you get |
 |----------|---------|--------------|
 | `hot_potato_arena` | `/partyadmin hotpotato generate` | Lantern festival on an island town around `minigame.hot_potato.arena.spawn`: an open 61×61 field with a flat medallion in the middle and four props to juke round in each quarter, a six-wide deck at +4 as one loop with red bridges over the water gates, eight five-wide flights; pagoda, weeping cherry, torii and Ferris wheel on the lake. Fits the default ±50 boundary and needs ±37, 1 below and 13 above the spawn |
-| `elytra_demo` + course `demo` | `/partyadmin elytra generate`, then `/partyadmin elytra activate demo` | Perch at Y 250 and 16 rings, 700 long and 102 down, S-bends of ±28, radii 4 / 3 / 5, inside a volcanic gorge. Its falls, river steps and volcano flows are real lava, painted at rest (`LavaFlow`) |
+| `elytra_demo` + course `demo` | `/partyadmin elytra generate`, then `/partyadmin elytra activate demo` | Perch at Y 250 and 16 rings, 700 long and 102 down, S-bends of ±34, radii 4 down to 2.6 and 5 at the finish, redrawn every match within each ring's shift, inside a volcanic gorge. Its falls, river steps and volcano flows are real lava, painted at rest (`LavaFlow`) |
 | `spleef_arena` | `/partyadmin spleef generate` | The snow layers inside an icy mountain bowl |
 | `color_chaos_arena` | `/partyadmin colorchaos generate` | The floor inside a colonnaded stone hall |
 | `speed_race_arena` | `/partyadmin greybox generate speed_race` | U-shaped track in a copper-mine canyon over slag |
@@ -87,7 +87,7 @@ All 12 minigames of `minigamesv2.md` have a generated demo map. Needs `slime.ena
 | `king_of_the_hill_arena` | `/partyadmin greybox generate king_of_the_hill` | The World Tree: 16 launches, nine stages one and a half turns up a colossal trunk, a 23-wide glade in the crown |
 | `block_jump_arena` | `/partyadmin greybox generate hopper` | A giant's workbench as the 96×96 fall plane |
 | `mini_skywars_arena` | `/partyadmin greybox generate mini_skywars` | Crystal isles: 8 player islands, 4 satellites, two-level centre |
-| `warden_escape_arena` | `/partyadmin greybox generate warden_escape` | Ancient City run in the Dragon Escape layout, with three patrolling Wardens |
+| `warden_escape_arena` | `/partyadmin greybox generate warden_escape` | Endless run: one straight road of ≈720 blocks over the void through six ruined deep-dark districts; the Warden climbs out of the `den` behind 16 spawns and tears the road out behind the runners |
 | `antwar_arena` | `/partyadmin greybox generate antwar` | 12 colony chambers around a diamond hall inside a 64×64×20 mine |
 
 - **Checked:** unit tests on every blueprint, previews rendered with the game's textures, and a review round that scored the maps 7.7–8.3 of 10. **Not checked:** anything on a running server (lighting, ring models, Warden AI, real flight feel).
@@ -97,7 +97,7 @@ All 12 minigames of `minigamesv2.md` have a generated demo map. Needs `slime.ena
 
 - Spleef: the two lower layers are lit by invisible `light` blocks halfway between the floors. Their snow reads warm yellow under block light.
 - The generators set no world time. Laser Tag and Warden Escape switch to night themselves; Hot Potato keeps the default time, although its plaza has a night theme.
-- Warden Escape: the Wardens stay on their own rocks, so a Dragon Escape pursuit from behind would need to be scripted. Streets are 5–9 wide against 3–5 in the footage.
+- Warden Escape: there is no finish; the Warden follows the `route` line from the `den`, speeds up over the match and tears out everything within 8 blocks of the line, so nobody reaches the last platform and the last runner wins. The road is 5 wide between its curbs, 3 on the forks and in the last district.
 - Template names `speed_race_arena` and `laser_tag_arena` differ from `speed_race_ashstone` and `laser_tag_port` in `minigamesv2.md`.
 
 ### Markers for a hand-built map
@@ -112,7 +112,7 @@ The eight marker-driven games read these kinds from `minigame-maps.yml`. Place t
 | `hopper` | one `center`; `spawn` ×2 or more, in order around it | — |
 | `king_of_the_hill` | `spawn` ×2 or more; `corridor_min` + `corridor_max` build boxes, the first ones matching the spawns; `checkpoint`; one `hill`; one `fall` height | `route` (waypoints from the launch to the hill, in order; bots follow them) |
 | `mini_skywars` | `spawn` ×2 or more; at least as many `chest`; one `fall` height | `chest_satellite`, `chest_t2`, `chest_t3` |
-| `warden_escape` | `spawn` ×2 or more; `checkpoint` in running order, looking along the track; one `finish`; one `fall` height; `warden`, the n-th with `patrol_a`, `patrol_b`, … points | `coin`, `shrieker` (use `block`) |
+| `warden_escape` | `spawn` ×2 or more; one `den` behind them; `route` points in running order, from behind the spawns to the last platform; one `fall` height | `coin`, `shrieker` (use `block`) |
 | `antwar` | one `center`; `spawn` ×2 or more and one `core` each, paired by order and evenly spaced around it | `diamond` |
 
 ---

@@ -72,6 +72,7 @@ public final class LobbyMatchmaker implements Listener {
             return;
         }
         preparePlayer(player);
+        lobbyParkour.loadPersonalBest(player.getUniqueId());
 
         if (sessions.isInParty(player.getUniqueId())) {
             // Player is already in a party (e.g. rejoining after disconnect)
@@ -80,19 +81,23 @@ public final class LobbyMatchmaker implements Listener {
                 PartyInstance instance = opt.get();
                 if (instance.state() == PartyState.WAITING) {
                     teleportToLobby(player, instance.id());
+                    partyManager.refreshLobbyQueue(instance);
                 }
             }
             return;
         }
 
+        joinOrCreateMatchmade(player);
+    }
+
+    private void joinOrCreateMatchmade(Player player) {
         // 1. Try to find an open WAITING party
         for (PartyInstance instance : partyManager.all()) {
             if (instance.state() == PartyState.WAITING && instance.playerCount() < instance.settings().maxPlayers()) {
-                // We found one! Try to join.
                 Optional<net.kyori.adventure.text.Component> error = partyManager.join(player, instance.shortId());
                 if (error.isEmpty()) {
-                    // Joined successfully, teleport to its lobby
                     teleportToLobby(player, instance.id());
+                    partyManager.refreshLobbyQueue(instance);
                 } else {
                     messages.send(player, "party.join-failed");
                 }
@@ -112,10 +117,11 @@ public final class LobbyMatchmaker implements Listener {
             return; // Should not happen
         }
         PartyInstance newInstance = newInstanceOpt.get();
+        partyManager.refreshLobbyQueue(newInstance);
         loadLobby(newInstance);
     }
 
-    /** Moves the online players from a finished game into one fresh party. */
+    /** Moves the online players from a finished game into one fresh party (or joins an open queue if solo). */
     public void requeue(Collection<UUID> playerIds) {
         if (playerIds == null || playerIds.isEmpty()) {
             return;
@@ -129,6 +135,11 @@ public final class LobbyMatchmaker implements Listener {
             }
         }
         if (onlinePlayers.isEmpty()) {
+            return;
+        }
+
+        if (onlinePlayers.size() == 1) {
+            joinOrCreateMatchmade(onlinePlayers.getFirst());
             return;
         }
 
@@ -147,6 +158,7 @@ public final class LobbyMatchmaker implements Listener {
             partyManager.join(player, instance.shortId());
         }
         instance.broadcast(messages.get("party.requeued", "id", instance.shortId()));
+        partyManager.refreshLobbyQueue(instance);
         loadLobby(instance);
     }
 
@@ -177,6 +189,7 @@ public final class LobbyMatchmaker implements Listener {
                 if (player != null && player.isOnline()) teleportToLobby(player, world);
             }
             bindLobbyArea(instance, world);
+            partyManager.refreshLobbyQueue(instance);
         });
     }
 

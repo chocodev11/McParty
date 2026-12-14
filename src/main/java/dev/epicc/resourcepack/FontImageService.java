@@ -26,6 +26,8 @@ public final class FontImageService {
 
     private static final int PRIVATE_USE_START = 0xE000;
     private static final int PRIVATE_USE_END = 0xF8FF;
+    private static final int NEG_SPACE_BASE = 0xF001; // U+F001..U+F008 -> -1..-128
+    private static final int POS_SPACE_BASE = 0xF011; // U+F011..U+F018 -> +1..+128
     private static final int MAX_SCALE = 256;
     private static final Key FONT_KEY = Key.key("mcparty", "images");
     private static final Pattern PLACEHOLDER_ALIAS = Pattern.compile("%img_([a-z0-9_-]+)%");
@@ -44,6 +46,7 @@ public final class FontImageService {
         FileConfiguration yaml = loadConfiguration();
         Map<String, FontImageDefinition> loaded = new LinkedHashMap<>();
         Set<Integer> usedCodepoints = new LinkedHashSet<>();
+        reserveSpaceCodepoints(usedCodepoints);
         warnedAliases.clear();
 
         ConfigurationSection section = yaml.getConfigurationSection("images");
@@ -98,8 +101,8 @@ public final class FontImageService {
                 continue;
             }
             Integer codepoint = parseCodepoint(rawCodepoint);
-            if (codepoint == null || !isPrivateUse(codepoint)) {
-                warn("Ignoring font image '" + id + "': codepoint must be a BMP private-use value between E000 and F8FF");
+            if (codepoint == null || !isPrivateUse(codepoint) || isReservedSpaceCodepoint(codepoint)) {
+                warn("Ignoring font image '" + id + "': codepoint must be a non-reserved BMP private-use value");
                 continue;
             }
             if (!usedCodepoints.add(codepoint)) {
@@ -188,36 +191,76 @@ public final class FontImageService {
         return Component.text(renderedGlyph(image)).font(FONT_KEY);
     }
 
+    /** Shift cursor horizontally in {@code mcparty:images} pixel units using binary bitmap spaces. */
+    public Component space(int pixels) {
+        if (pixels == 0) {
+            return Component.empty();
+        }
+        return Component.text(spaceRaw(pixels)).font(FONT_KEY);
+    }
+
+    public static String spaceRaw(int pixels) {
+        if (pixels == 0) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        boolean negative = pixels < 0;
+        int remaining = Math.abs(pixels);
+        int base = negative ? NEG_SPACE_BASE : POS_SPACE_BASE;
+        while (remaining >= 128) {
+            sb.append((char) (base + 7));
+            remaining -= 128;
+        }
+        for (int bit = 6; bit >= 0; bit--) {
+            int step = 1 << bit;
+            if (remaining >= step) {
+                sb.append((char) (base + bit));
+                remaining -= step;
+            }
+        }
+        return sb.toString();
+    }
+
     /** Generate the dedicated font file for the bundled local resource pack. */
     public String resourcePackFontJson(Set<String> packEntries) {
+        return buildFontJson(images.values(), packEntries, this::warn);
+    }
+
+    static String buildFontJson(
+            Iterable<FontImageDefinition> defs,
+            Set<String> packEntries,
+            java.util.function.Consumer<String> warnings
+    ) {
         StringBuilder json = new StringBuilder("{\n  \"providers\": [\n");
-        int written = 0;
-        for (FontImageDefinition image : images.values()) {
+        json.append("    {\n      \"type\": \"space\",\n      \"advances\": {\n");
+        boolean firstAdvance = true;
+        for (int bit = 0; bit < 8; bit++) {
+            int mag = 1 << bit;
+            if (!firstAdvance) {
+                json.append(",\n");
+            }
+            firstAdvance = false;
+            json.append("        \"").append(unicodeEscape(NEG_SPACE_BASE + bit)).append("\": ").append(-mag)
+                    .append(",\n        \"").append(unicodeEscape(POS_SPACE_BASE + bit)).append("\": ").append(mag);
+        }
+        for (FontImageDefinition image : defs) {
             if (!image.hasXOffset()) {
                 continue;
             }
-            if (written++ > 0) {
-                json.append(",\n");
-            }
-            json.append("    {\n")
-                    .append("      \"type\": \"space\",\n")
-                    .append("      \"advances\": {\"")
-                    .append(unicodeEscape(image.xOffsetCodepoint()))
-                    .append("\": ")
-                    .append(image.xOffset())
-                    .append("}\n")
-                    .append("    }");
+            json.append(",\n        \"").append(unicodeEscape(image.xOffsetCodepoint())).append("\": ")
+                    .append(image.xOffset());
         }
-        for (FontImageDefinition image : images.values()) {
+        json.append("\n      }\n    }");
+
+        for (FontImageDefinition image : defs) {
             String texturePath = "assets/mcparty/textures/" + image.texture().replace('\\', '/');
             if (!packEntries.contains(texturePath)) {
-                warn("Font image '" + image.id() + "' texture is missing from the bundled pack: " + image.texture());
+                if (warnings != null) {
+                    warnings.accept("Font image '" + image.id() + "' texture is missing from the bundled pack: " + image.texture());
+                }
                 continue;
             }
-            if (written++ > 0) {
-                json.append(",\n");
-            }
-            json.append("    {\n")
+            json.append(",\n    {\n")
                     .append("      \"type\": \"bitmap\",\n")
                     .append("      \"file\": \"mcparty:")
                     .append(jsonEscape(image.texture()))
@@ -314,6 +357,18 @@ public final class FontImageService {
 
     private static boolean isPrivateUse(int codepoint) {
         return codepoint >= PRIVATE_USE_START && codepoint <= PRIVATE_USE_END;
+    }
+
+    private static void reserveSpaceCodepoints(Set<Integer> used) {
+        for (int i = 0; i < 8; i++) {
+            used.add(NEG_SPACE_BASE + i);
+            used.add(POS_SPACE_BASE + i);
+        }
+    }
+
+    static boolean isReservedSpaceCodepoint(int codepoint) {
+        return (codepoint >= NEG_SPACE_BASE && codepoint < NEG_SPACE_BASE + 8)
+                || (codepoint >= POS_SPACE_BASE && codepoint < POS_SPACE_BASE + 8);
     }
 
     private static String formatCodepoint(int codepoint) {

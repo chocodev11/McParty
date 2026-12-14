@@ -260,6 +260,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
             VoxelPainter.paint(world, SpleefBowl.build(spleef));
         }).whenComplete((ignored, error) -> {
             if (error == null) {
+                plugin.registerSpleef();
                 messages.send(sender, "admin.spleef-generated",
                         "template", template, "layers", Integer.toString(platform.layers()));
             } else {
@@ -281,8 +282,10 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
         }
         HotPotatoPlaza plaza = new HotPotatoPlaza();
         generate(sender, arena.template(), args.length >= 3 && args[2].equalsIgnoreCase("overwrite"),
-                world -> plaza.paint(world, arena),
-                () -> messages.send(sender, "admin.hotpotato-generated", "template", arena.template()));
+                world -> plaza.paint(world, arena), () -> {
+                    plugin.registerHotPotato();
+                    messages.send(sender, "admin.hotpotato-generated", "template", arena.template());
+                });
     }
 
     /** Bakes the demo perch and saves its ring line as course {@code demo}; activating it stays a separate step. */

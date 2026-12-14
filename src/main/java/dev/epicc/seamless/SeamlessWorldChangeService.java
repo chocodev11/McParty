@@ -1,6 +1,8 @@
 package dev.epicc.seamless;
 
 import dev.epicc.resourcepack.FontImageService;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.ShadowColor;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -28,14 +30,14 @@ import java.util.logging.Level;
 public final class SeamlessWorldChangeService {
 
     /** Ticks needed to reach full opacity before the world change. */
-    public static final long TELEPORT_DELAY_TICKS = 21L;
-    /** Total title transition time: fade-in followed immediately by fade-out. */
-    public static final long TRANSITION_DURATION_TICKS = 40L;
+    public static final long TELEPORT_DELAY_TICKS = 15L;
+    /** Total title transition time: fade-in, brief opaque hold, fade-out. */
+    public static final long TRANSITION_DURATION_TICKS = 33L;
 
     private static final int MARK_TIMEOUT_TICKS = 5;
-    private static final Duration FADE_IN = Duration.ofSeconds(1);
-    private static final Duration HOLD = Duration.ZERO;
-    private static final Duration FADE_OUT = Duration.ofSeconds(1);
+    private static final Duration FADE_IN = Duration.ofMillis(650);
+    private static final Duration HOLD = Duration.ofMillis(350);
+    private static final Duration FADE_OUT = Duration.ofMillis(650);
 
     private final JavaPlugin plugin;
     private final FontImageService fontImages;
@@ -158,8 +160,8 @@ public final class SeamlessWorldChangeService {
 
     private Title transitionTitle() {
         return Title.title(
-                fontImages.image("background"),
-                fontImages.image("logo"),
+                fontImages.image("background").color(NamedTextColor.WHITE).shadowColor(ShadowColor.none()),
+                fontImages.image("logo").color(NamedTextColor.WHITE).shadowColor(ShadowColor.none()),
                 Title.Times.times(FADE_IN, HOLD, FADE_OUT));
     }
 

@@ -21,7 +21,7 @@ public final class GreyboxMaps {
         MAPS.put(WorldTree.ID, WorldTree::build);
         MAPS.put(BlockJumpWorkshop.ID, BlockJumpWorkshop::build);
         MAPS.put(SkywarsCrystalIsles.ID, SkywarsCrystalIsles::build);
-        MAPS.put(WardenAncientCity.ID, WardenAncientCity::build);
+        MAPS.put(WardenRun.ID, WardenRun::build);
         MAPS.put(AntwarNest.ID, AntwarNest::build);
     }
 

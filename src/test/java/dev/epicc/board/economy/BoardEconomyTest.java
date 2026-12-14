@@ -201,6 +201,49 @@ final class BoardEconomyTest {
         return new EconomySettings(true, true, 10, 50, 1, 1, prices);
     }
 
+    @Test
+    void usableSameRoundAllowsImmediateUse() {
+        Map<ShopItem, Integer> prices = new EnumMap<>(ShopItem.class);
+        for (ShopItem item : ShopItem.values()) {
+            prices.put(item, item.defaultPrice());
+        }
+        BoardEconomy economy = new BoardEconomy(new EconomySettings(true, true, 10, 50, 1, 1, true, prices));
+        PartyPlayer buyer = player(200);
+
+        assertEquals(BoardEconomy.Purchase.OK, economy.buy(buyer, ShopItem.DOUBLE_COINS, 0));
+        assertEquals(1, economy.usable(buyer.uuid(), ShopItem.DOUBLE_COINS, 0));
+        assertEquals(BoardEconomy.Use.OK, economy.use(buyer.uuid(), ShopItem.DOUBLE_COINS, 0));
+    }
+
+    @Test
+    void grantItemIsFreeAndUsableImmediately() {
+        BoardEconomy economy = new BoardEconomy(settings(Map.of()));
+        PartyPlayer recipient = player(25);
+
+        economy.grantItem(recipient.uuid(), ShopItem.BRONZE_DIE, 2);
+        assertEquals(25, recipient.coins());
+        assertEquals(1, economy.usable(recipient.uuid(), ShopItem.BRONZE_DIE, 2));
+        assertEquals(BoardEconomy.Use.OK, economy.use(recipient.uuid(), ShopItem.BRONZE_DIE, 2));
+    }
+
+    @Test
+    void payoutIncrementsMinigameWinsForFirstPlaceOnly() {
+        BoardEconomy economy = new BoardEconomy(settings(Map.of()));
+        PartyPlayer first = player(50);
+        PartyPlayer second = player(50);
+        PartyInstance instance = party(first, second);
+
+        MinigameResult result = new MinigameResult();
+        result.setPlacement(first.uuid(), 1);
+        result.setPlacement(second.uuid(), 2);
+        result.setCoins(first.uuid(), 15);
+        result.setCoins(second.uuid(), 10);
+
+        economy.payout(instance, result);
+        assertEquals(1, first.minigameWins());
+        assertEquals(0, second.minigameWins());
+    }
+
     private static PartyPlayer player(int coins) {
         return new PartyPlayer(UUID.randomUUID(), "player", coins);
     }

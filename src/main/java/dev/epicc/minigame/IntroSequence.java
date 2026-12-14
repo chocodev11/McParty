@@ -1,6 +1,7 @@
 package dev.epicc.minigame;
 
 import dev.epicc.config.MessageService;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Sound;
@@ -9,8 +10,8 @@ import org.bukkit.entity.Player;
 import java.time.Duration;
 
 /**
- * INTRO phase shared by every minigame: the rules go to chat and players stay frozen while a
- * title counts down to GO. Scheduled on the scope, so a cancel or an early conclude stops it.
+ * INTRO phase shared by every minigame: a framed Cytooxien-style rules card goes to chat and
+ * players stay frozen while a title with the minigame icon counts down to GO.
  */
 public final class IntroSequence {
 
@@ -33,7 +34,13 @@ public final class IntroSequence {
             String rulesKey,
             TagResolver... placeholders
     ) {
+        for (Player player : scope.onlinePlayers()) {
+            player.sendMessage(Component.empty());
+        }
         scope.broadcast(rulesKey, placeholders);
+        for (Player player : scope.onlinePlayers()) {
+            player.sendMessage(Component.empty());
+        }
         int seconds = scope.introSeconds();
         if (seconds <= 0) {
             onGo.run();
@@ -48,7 +55,11 @@ public final class IntroSequence {
         scope.later(seconds * 20L, () -> {
             scope.unfreeze();
             MessageService messages = scope.messages();
-            Title go = Title.title(messages.get("minigame.intro-go-title"), messages.get("minigame.intro-go-subtitle"), GO_TIMES);
+            Title go = Title.title(
+                    messages.get("minigame.intro-go-title", "name", displayName),
+                    messages.get("minigame.intro-go-subtitle"),
+                    GO_TIMES
+            );
             for (Player player : scope.onlinePlayers()) {
                 player.showTitle(go);
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1.0f, 2.0f);
@@ -61,7 +72,11 @@ public final class IntroSequence {
         MessageService messages = scope.messages();
         Title title = Title.title(
                 messages.get("minigame.intro-title", "name", displayName),
-                messages.get("minigame.intro-subtitle", "seconds", Integer.toString(left)),
+                messages.get(
+                        "minigame.intro-subtitle",
+                        "name", displayName,
+                        "seconds", Integer.toString(left)
+                ),
                 COUNT_TIMES
         );
         for (Player player : scope.onlinePlayers()) {

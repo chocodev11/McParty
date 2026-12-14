@@ -9,6 +9,7 @@ public final class PartyPlayer {
     private int coins;
     private int stars;
     private int boardIndex;
+    private int minigameWins;
 
     public PartyPlayer(UUID uuid, String name, int startingCoins) {
         this.uuid = uuid;
@@ -16,6 +17,7 @@ public final class PartyPlayer {
         this.coins = startingCoins;
         this.stars = 0;
         this.boardIndex = 0;
+        this.minigameWins = 0;
     }
 
     public UUID uuid() { return uuid; }
@@ -23,6 +25,11 @@ public final class PartyPlayer {
     public int coins() { return coins; }
     public int stars() { return stars; }
     public int boardIndex() { return boardIndex; }
+    public int minigameWins() { return minigameWins; }
+
+    public void addMinigameWin() {
+        minigameWins++;
+    }
 
     public void addCoins(int amount) {
         coins = Math.max(0, coins + amount);

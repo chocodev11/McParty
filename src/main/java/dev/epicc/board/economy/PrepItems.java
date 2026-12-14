@@ -32,13 +32,19 @@ public final class PrepItems {
 
     public static ItemStack ready(Plugin plugin, MessageService messages, boolean done) {
         ItemStack stack = new ItemStack(done ? Material.GRAY_DYE : Material.LIME_DYE);
-        stack.editMeta(meta -> meta.displayName(line(messages.get(done ? "shop.item-ready-done" : "shop.item-ready"))));
+        stack.editMeta(meta -> {
+            meta.displayName(line(messages.get(done ? "shop.item-ready-done" : "shop.item-ready")));
+            meta.setItemModel(new NamespacedKey("mcparty", done ? "ui_ready_done" : "ui_ready"));
+        });
         return tag(plugin, stack, READY);
     }
 
     public static ItemStack shop(Plugin plugin, MessageService messages) {
         ItemStack stack = new ItemStack(Material.EMERALD);
-        stack.editMeta(meta -> meta.displayName(line(messages.get("shop.item-shop"))));
+        stack.editMeta(meta -> {
+            meta.displayName(line(messages.get("shop.item-shop")));
+            meta.setItemModel(new NamespacedKey("mcparty", "ui_shop"));
+        });
         return tag(plugin, stack, SHOP);
     }
 
@@ -64,13 +70,38 @@ public final class PrepItems {
     /** Untagged stack with the item's look and name, shared by the hotbar and the shop menu. */
     public static ItemStack icon(MessageService messages, ShopItem item) {
         ItemStack stack = switch (item) {
-            case DOUBLE_COINS -> new ItemStack(Material.GOLD_NUGGET);
-            case WARP_PIPE -> new ItemStack(Material.ENDER_PEARL);
+            case DOUBLE_COINS -> {
+                ItemStack s = new ItemStack(Material.GOLD_NUGGET);
+                s.editMeta(meta -> meta.setItemModel(new NamespacedKey("mcparty", "ui_double_coins")));
+                yield s;
+            }
+            case WARP_PIPE -> {
+                ItemStack s = new ItemStack(Material.ENDER_PEARL);
+                s.editMeta(meta -> meta.setItemModel(new NamespacedKey("mcparty", "ui_warp_pipe")));
+                yield s;
+            }
             default -> item.die()
                     .map(skin -> DiceItems.face(skin, skin.maxFace()))
                     .orElseGet(() -> new ItemStack(Material.PAPER));
         };
         stack.editMeta(meta -> meta.displayName(line(messages.get("shop.names." + item.id()))));
+        return stack;
+    }
+
+    /** Transparent clickable item sitting over painted regions of a custom GUI overlay. */
+    public static ItemStack invisibleButton(Component name, List<Component> lore) {
+        ItemStack stack = new ItemStack(Material.PAPER);
+        stack.editMeta(meta -> {
+            meta.setItemModel(new NamespacedKey("mcparty", "ui_blank"));
+            meta.displayName(line(name == null ? Component.empty() : name));
+            if (lore != null && !lore.isEmpty()) {
+                List<Component> cleaned = new ArrayList<>(lore.size());
+                for (Component c : lore) {
+                    cleaned.add(line(c));
+                }
+                meta.lore(cleaned);
+            }
+        });
         return stack;
     }
 
@@ -99,7 +130,7 @@ public final class PrepItems {
         }
     }
 
-    static Component line(Component text) {
+    public static Component line(Component text) {
         return text.decoration(TextDecoration.ITALIC, false);
     }
 

@@ -4,7 +4,9 @@ import dev.epicc.bot.BotBrain;
 import dev.epicc.bot.BotService;
 import dev.epicc.config.MessageService;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import net.kyori.adventure.text.object.ObjectContents;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Location;
 import org.bukkit.Sound;
@@ -59,6 +61,7 @@ public final class MatchScope {
     private final Spectators spectators;
     private final int introSeconds;
     private final int endSeconds;
+    private final String minigameId;
 
     /** A single player held in place until a server tick. */
     private record Hold(int until, int ticks, Component title) {
@@ -87,6 +90,7 @@ public final class MatchScope {
         this.done = done;
         this.introSeconds = context.introSeconds();
         this.endSeconds = context.endSeconds();
+        this.minigameId = context.minigameId();
         this.spectators = new Spectators(this, plugin, messages);
         this.liveSince = plugin.getServer().getCurrentTick();
     }
@@ -225,6 +229,10 @@ public final class MatchScope {
 
     int introSeconds() {
         return introSeconds;
+    }
+
+    String minigameId() {
+        return minigameId;
     }
 
     /** Name at match start; also resolves players who have since gone offline. */
@@ -459,16 +467,26 @@ public final class MatchScope {
             String coins = Integer.toString(result.coinRewards().getOrDefault(player.getUniqueId(), 0));
             player.showTitle(Title.title(
                     messages.get("minigame.end-title", "place", placeText),
-                    messages.get("minigame.end-subtitle", "coins", coins),
+                    messages.get("minigame.end-subtitle", "place", placeText, "coins", coins),
                     times
             ));
+            player.sendMessage(Component.empty());
             messages.send(player, "minigame.end-header");
             for (Map.Entry<UUID, Integer> entry : podium) {
-                messages.send(player, "minigame.end-line",
-                        "place", Integer.toString(entry.getValue()),
-                        "player", name(entry.getKey()));
+                Player entryPlayer = plugin.getServer().getPlayer(entry.getKey());
+                Component head = entryPlayer != null
+                        ? Component.object(ObjectContents.playerHead(entryPlayer.getPlayerProfile())).color(NamedTextColor.WHITE)
+                        : Component.empty();
+                messages.send(
+                        player,
+                        "minigame.end-line",
+                        MessageService.ph("place", entry.getValue()),
+                        MessageService.ph("head", head),
+                        MessageService.ph("player", name(entry.getKey()))
+                );
             }
             messages.send(player, "minigame.end-self", "place", placeText, "coins", coins);
+            player.sendMessage(Component.empty());
             player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.0f);
         }
     }

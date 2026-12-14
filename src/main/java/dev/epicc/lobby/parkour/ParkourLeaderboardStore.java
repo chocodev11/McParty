@@ -15,6 +15,10 @@ public interface ParkourLeaderboardStore extends AutoCloseable {
 
     CompletableFuture<List<ParkourLeaderboardEntry>> top(String courseId, int limit);
 
+    default CompletableFuture<Long> bestTime(String courseId, UUID playerId) {
+        return CompletableFuture.completedFuture(null);
+    }
+
     @Override
     void close();
 }

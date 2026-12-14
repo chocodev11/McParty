@@ -6,6 +6,8 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.Particle;
+import org.bukkit.Sound;
 import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.entity.ArmorStand;
@@ -23,10 +25,12 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 
 public final class LobbyParkourService {
@@ -36,6 +40,7 @@ public final class LobbyParkourService {
     private static final double LAUNCH_VELOCITY = 5.0;
     private static final long LAUNCH_TIMEOUT_TICKS = 160L;
     private static final long HOTBAR_ITEM_COOLDOWN_NANOS = 500_000_000L;
+    private static final int CACHED_TOP_LIMIT = 5;
 
     private final JavaPlugin plugin;
     private final PluginConfig config;
@@ -43,6 +48,8 @@ public final class LobbyParkourService {
     private final ParkourLeaderboardStore leaderboard;
     private final NamespacedKey triggerKey;
     private final Map<UUID, Run> runs = new ConcurrentHashMap<>();
+    private final AtomicReference<List<ParkourLeaderboardEntry>> cachedTop = new AtomicReference<>(List.of());
+    private final Map<UUID, Long> cachedBests = new ConcurrentHashMap<>();
 
     public LobbyParkourService(
             JavaPlugin plugin,
@@ -76,6 +83,48 @@ public final class LobbyParkourService {
         return leaderboard.top(config.lobbyParkourCourseId(), limit);
     }
 
+    public List<ParkourLeaderboardEntry> cachedTop() {
+        return cachedTop.get();
+    }
+
+    public OptionalLong cachedBestMs(UUID playerId) {
+        Long value = cachedBests.get(playerId);
+        return value == null ? OptionalLong.empty() : OptionalLong.of(value);
+    }
+
+    public OptionalLong elapsedMs(UUID playerId) {
+        Run run = runs.get(playerId);
+        return run == null ? OptionalLong.empty() : OptionalLong.of(run.elapsedMs());
+    }
+
+    public void refreshLeaderboardCache() {
+        if (leaderboard == null) {
+            cachedTop.set(List.of());
+            return;
+        }
+        leaderboard.top(config.lobbyParkourCourseId(), CACHED_TOP_LIMIT)
+                .whenComplete((entries, error) -> {
+                    if (error == null && entries != null) {
+                        cachedTop.set(List.copyOf(entries));
+                        for (ParkourLeaderboardEntry entry : entries) {
+                            cachedBests.merge(entry.playerId(), entry.bestTimeMs(), Math::min);
+                        }
+                    }
+                });
+    }
+
+    public void loadPersonalBest(UUID playerId) {
+        if (leaderboard == null || playerId == null) {
+            return;
+        }
+        leaderboard.bestTime(config.lobbyParkourCourseId(), playerId)
+                .whenComplete((best, error) -> {
+                    if (error == null && best != null) {
+                        cachedBests.put(playerId, best);
+                    }
+                });
+    }
+
     public boolean tryUseHotbarItem(Player player) {
         Run run = runs.get(player.getUniqueId());
         if (run == null) {
@@ -85,6 +134,7 @@ public final class LobbyParkourService {
     }
 
     public void refreshConfiguredWorld() {
+        refreshLeaderboardCache();
         String worldName = definition().fallbackWorld();
         if (!worldName.isBlank()) {
             World world = Bukkit.getWorld(worldName);
@@ -165,6 +215,9 @@ public final class LobbyParkourService {
         Run run = new Run(hotbar, definition.start(), System.nanoTime());
         runs.put(player.getUniqueId(), run);
         startTimerDisplay(player, run);
+        player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.9f, 1.5f);
+        player.getWorld().spawnParticle(Particle.HAPPY_VILLAGER,
+                player.getLocation().add(0.0, 0.5, 0.0), 12, 0.4, 0.3, 0.4, 0.02);
         messages.send(player, "parkour.started");
     }
 
@@ -185,6 +238,9 @@ public final class LobbyParkourService {
             return;
         }
         run.setCheckpoint(checkpoint);
+        player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9f, 1.4f);
+        player.getWorld().spawnParticle(Particle.END_ROD,
+                player.getLocation().add(0.0, 0.8, 0.0), 10, 0.3, 0.3, 0.3, 0.02);
         messages.send(player, "parkour.checkpoint-reached");
     }
 
@@ -199,6 +255,7 @@ public final class LobbyParkourService {
         run.restartTimer();
         startTimerDisplay(player, run);
         player.teleport(run.start().teleportLocation(player.getLocation()));
+        player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.8f, 1.2f);
         messages.send(player, "parkour.restarted");
     }
 
@@ -208,6 +265,7 @@ public final class LobbyParkourService {
             return;
         }
         player.teleport(run.checkpoint().teleportLocation(player.getLocation()));
+        player.playSound(player.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 0.6f, 1.3f);
     }
 
     public void handleSlimeLanding(Player player, Location location) {
@@ -220,6 +278,9 @@ public final class LobbyParkourService {
         }
 
         player.setVelocity(new Vector(0.0, LAUNCH_VELOCITY, 0.0));
+        player.playSound(player.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 0.9f, 1.3f);
+        player.getWorld().spawnParticle(Particle.CLOUD,
+                player.getLocation(), 16, 0.5, 0.2, 0.5, 0.08);
         run.setLaunchTask(plugin.getServer().getScheduler().runTaskTimer(plugin, new Runnable() {
             private long ticks;
 
@@ -276,6 +337,9 @@ public final class LobbyParkourService {
         long completionTimeMs = run.stopTimer();
         cancelTimerDisplay(run);
         run.setGoalReached(true);
+        player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.8f, 1.2f);
+        player.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING,
+                player.getLocation().add(0.0, 1.0, 0.0), 25, 0.4, 0.4, 0.4, 0.15);
         recordCompletion(player, completionTimeMs);
         messages.send(player, "parkour.goal-reached");
     }
@@ -284,6 +348,7 @@ public final class LobbyParkourService {
         if (leaderboard == null) {
             return;
         }
+        cachedBests.merge(player.getUniqueId(), completionTimeMs, Math::min);
         leaderboard.submit(
                 config.lobbyParkourCourseId(),
                 player.getUniqueId(),
@@ -295,11 +360,14 @@ public final class LobbyParkourService {
                         "Could not save parkour result for " + player.getUniqueId(), error);
                 return;
             }
+            cachedBests.put(player.getUniqueId(), submission.entry().bestTimeMs());
+            refreshLeaderboardCache();
             if (!submission.personalBest()) {
                 return;
             }
             plugin.getServer().getScheduler().runTask(plugin, () -> {
                 if (player.isOnline()) {
+                    player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.9f, 1.5f);
                     messages.send(player, "parkour.personal-best", "time", formatTime(completionTimeMs));
                 }
             });
@@ -400,7 +468,7 @@ public final class LobbyParkourService {
         return new LobbyParkourPoint(location.getBlockX(), location.getBlockY(), location.getBlockZ());
     }
 
-    private static String formatTime(long milliseconds) {
+    public static String formatTime(long milliseconds) {
         return String.format(Locale.ROOT, "%.3fs", milliseconds / 1000.0);
     }
 

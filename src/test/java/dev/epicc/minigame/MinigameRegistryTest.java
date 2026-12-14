@@ -41,5 +41,25 @@ final class MinigameRegistryTest {
         registry.register(dummy("second"));
 
         assertInstanceOf(DummyMinigame.class, registry.pickRandom());
+        assertEquals(List.of("first", "second"), registry.rouletteNames());
+    }
+
+    @Test
+    void rouletteNamesExcludesDummiesOnceRealGamesExist() {
+        MinigameRegistry registry = new MinigameRegistry(dummy("dummy_one"));
+        registry.register(dummy("dummy_two"));
+        registry.register(new Minigame() {
+            @Override public String id() { return "real_one"; }
+            @Override public String displayName() { return "Real One"; }
+            @Override public MinigameSession createSession() {
+                return new MinigameSession() {
+                    @Override public void start(MinigameContext context, Consumer<MinigameResult> done) {}
+                    @Override public void cancel() {}
+                };
+            }
+        });
+
+        assertEquals(List.of("Real One"), registry.rouletteNames());
+        assertEquals(3, registry.displayNames().size());
     }
 }

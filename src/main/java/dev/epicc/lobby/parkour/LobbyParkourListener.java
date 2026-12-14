@@ -22,10 +22,12 @@ public final class LobbyParkourListener implements Listener {
 
     private final LobbyParkourService parkour;
     private final PartyManager parties;
+    private final String fallbackWorld;
 
-    public LobbyParkourListener(LobbyParkourService parkour, PartyManager parties) {
+    public LobbyParkourListener(LobbyParkourService parkour, PartyManager parties, String fallbackWorld) {
         this.parkour = parkour;
         this.parties = parties;
+        this.fallbackWorld = fallbackWorld == null ? "" : fallbackWorld;
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -133,9 +135,10 @@ public final class LobbyParkourListener implements Listener {
     }
 
     private boolean isWaitingInLobby(Player player) {
+        String worldName = player.getWorld().getName();
         PartyInstance instance = parties.instanceOf(player.getUniqueId()).orElse(null);
         if (instance == null) {
-            return parkour.definition().fallbackWorld().equals(player.getWorld().getName());
+            return parkour.definition().fallbackWorld().equals(worldName) || fallbackWorld.equals(worldName);
         }
         if (instance.state() != PartyState.WAITING) {
             return false;
@@ -144,6 +147,6 @@ public final class LobbyParkourListener implements Listener {
         if (area != null) {
             return area.world().equals(player.getWorld());
         }
-        return parkour.definition().fallbackWorld().equals(player.getWorld().getName());
+        return parkour.definition().fallbackWorld().equals(worldName) || fallbackWorld.equals(worldName);
     }
 }

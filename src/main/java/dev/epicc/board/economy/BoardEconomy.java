@@ -51,6 +51,11 @@ public final class BoardEconomy {
      */
     public List<Payout> payout(PartyInstance instance, MinigameResult result) {
         List<Payout> payouts = new ArrayList<>();
+        result.placements().forEach((id, place) -> {
+            if (place == 1) {
+                instance.player(id).ifPresent(PartyPlayer::addMinigameWin);
+            }
+        });
         result.coinRewards().forEach((id, coins) -> instance.player(id).ifPresent(player -> {
             Account account = account(id);
             boolean doubled = account.doubleCoins;
@@ -123,10 +128,19 @@ public final class BoardEconomy {
         if (!player.spendCoins(price(player.uuid(), item))) {
             return Purchase.NOT_ENOUGH_COINS;
         }
-        account.held.computeIfAbsent(item, ignored -> new ArrayList<>()).add(round + 1);
+        int usableFrom = settings.usableSameRound() ? round : round + 1;
+        account.held.computeIfAbsent(item, ignored -> new ArrayList<>()).add(usableFrom);
         account.purchases.merge(item, 1, Integer::sum);
         account.countPurchase(round);
         return Purchase.OK;
+    }
+
+    /** Grant a free item (e.g. from a Lucky ? space), immediately usable from {@code round}. */
+    public void grantItem(UUID id, ShopItem item, int round) {
+        if (id == null || item == null) {
+            return;
+        }
+        account(id).held.computeIfAbsent(item, ignored -> new ArrayList<>()).add(round);
     }
 
     /** Use one held unit. A Warp Pipe is only consumed here; the caller moves the player. */

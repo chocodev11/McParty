@@ -58,7 +58,7 @@ public final class MinigameRunner {
             return; // arena unusable — done already accepted, must not also start the reveal
         }
         reveal = new MinigameRevealAnimator(manager.plugin(), manager.messages());
-        reveal.start(online, definition, manager.registry().displayNames(), () -> {
+        reveal.start(online, definition, manager.registry().realGames(), () -> {
             if (!isCurrent(runGeneration)) return;
             reveal = null;
             revealFinished.set(true);
@@ -128,7 +128,7 @@ public final class MinigameRunner {
         active = session;
         MinigameContext context = new MinigameContext(
                 manager.plugin(), manager.messages(), manager.events(), manager.bots(), instance, stillOnline, arena,
-                manager.introSeconds(), manager.endSeconds()
+                manager.introSeconds(), manager.endSeconds(), definition.id()
         );
         session.start(context, result -> {
             if (!isCurrent(runGeneration) || active != session) return;

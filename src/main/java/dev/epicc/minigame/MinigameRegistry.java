@@ -49,6 +49,28 @@ public final class MinigameRegistry {
         return names;
     }
 
+    /** Names shown on the reveal roulette: excludes dummy placeholders once real games exist. */
+    public List<String> rouletteNames() {
+        List<String> real = new ArrayList<>(byId.size());
+        for (Minigame m : byId.values()) {
+            if (!(m instanceof DummyMinigame)) {
+                real.add(m.displayName());
+            }
+        }
+        return real.isEmpty() ? displayNames() : real;
+    }
+
+    /** Active minigame definitions (falls back to all registered definitions if only dummies exist). */
+    public List<Minigame> realGames() {
+        List<Minigame> real = new ArrayList<>(byId.size());
+        for (Minigame m : byId.values()) {
+            if (!(m instanceof DummyMinigame)) {
+                real.add(m);
+            }
+        }
+        return real.isEmpty() ? List.copyOf(byId.values()) : real;
+    }
+
     /** Real games only; dummies stay roulette names and are picked just when nothing else exists. */
     public Minigame pickRandom() {
         List<Minigame> pool = new ArrayList<>(byId.size());

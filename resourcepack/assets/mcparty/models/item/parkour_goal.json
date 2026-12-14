@@ -1,6 +1,6 @@
 {
-  "parent": "minecraft:block/cube_all",
+  "parent": "minecraft:item/generated",
   "textures": {
-    "all": "minecraft:block/gold_block"
+    "layer0": "mcparty:item/parkour_goal"
   }
 }

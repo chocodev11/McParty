@@ -4,6 +4,7 @@ import dev.epicc.bot.BotCourse;
 import dev.epicc.config.MessageService;
 import dev.epicc.minigame.ArenaMap;
 import dev.epicc.minigame.CoinPickups;
+import dev.epicc.minigame.EliminationTracker;
 import dev.epicc.minigame.IntroSequence;
 import dev.epicc.minigame.MatchHud;
 import dev.epicc.minigame.MatchListener;
@@ -37,6 +38,7 @@ import org.bukkit.util.Vector;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,9 +47,9 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
- * Warden Escape: a run through the ancient city with a giant Warden on everyone's heels. It speeds up all the way and
- * rips the course out behind the runners; whoever it reaches, or who falls, is out. First through the gate wins, the
- * others rank by how far they came.
+ * Warden Escape: an endless run down a straight ruined road with a giant Warden on everyone's heels. It speeds up
+ * until it outruns a sprint and rips the road out behind the runners; whoever it reaches, or who falls, is out. The
+ * last one running wins, the others rank by how long they lasted.
  */
 public final class WardenEscapeMinigame implements Minigame, MinigameSession, MatchListener {
 
@@ -70,13 +72,14 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
     private final List<Integer> coinRewards;
 
     private final Map<UUID, Double> progress = new HashMap<>();
+    private final Map<UUID, Long> lasted = new HashMap<>();
     private final Map<UUID, Integer> shards = new HashMap<>();
     private final Map<Marker, Long> shriekerReadyAt = new HashMap<>();
 
     private MessageService messages;
     private MatchScope scope;
     private MatchHud hud;
-    private RaceTracker race;
+    private EliminationTracker runners;
     private RaceKit kit;
     private WardenChase chase;
     private World world;
@@ -115,7 +118,7 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
     public void start(MinigameContext context, Consumer<MinigameResult> done) {
         messages = context.messages();
         scope = MatchScope.open(context, this, done);
-        race = new RaceTracker(scope.playerIds());
+        runners = new EliminationTracker(scope.playerIds(), coinRewards);
         if (context.arena().isEmpty()) {
             scope.finish(new MinigameResult());
             return;
@@ -132,7 +135,7 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
         chase = new WardenChase(scope, world, layout.line());
         hud = MatchHud.attach(scope, displayName(), false);
         updateStandings();
-        IntroSequence.run(scope, displayName(), this::go, "minigame.warden-rules");
+        IntroSequence.run(scope, displayName(), this::go, "minigame.warden-run-rules");
     }
 
     private void placePlayers() {
@@ -157,13 +160,8 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
     private void go() {
         chase.roar();
         scope.repeating(1L, 1L, this::tick);
-        List<Vector> points = layout.line().points().stream()
+        List<Vector> course = layout.line().points().stream()
                 .map(point -> new Vector(point.x(), point.y(), point.z())).toList();
-        // The end of the line is the finish plane; a bot has to aim behind it
-        Vector beyond = points.getLast().clone().add(points.getLast().clone().subtract(points.get(points.size() - 2))
-                .normalize().multiply(2.0));
-        List<Vector> course = new ArrayList<>(points);
-        course.add(beyond);
         scope.drive(() -> new BotCourse(course, id -> layout.line().next(progress.getOrDefault(id, 0.0) + 1.0), true));
     }
 
@@ -177,14 +175,14 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
             chase.advance(settings.step(tick - settings.headStartTicks(), lead(), tick < surgeUntil));
         }
         for (Player player : scope.onlinePlayers()) {
-            if (race.isRacing(player.getUniqueId())) {
+            if (runners.isAlive(player.getUniqueId())) {
                 follow(player);
             }
         }
         if (tick % 10 == 0) {
             updateStandings();
         }
-        if (race.racingCount() == 0 || tick >= settings.timeoutSeconds() * 20L) {
+        if (decided() || tick >= settings.timeoutSeconds() * 20L) {
             finish();
         }
     }
@@ -193,7 +191,7 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
     private double lead() {
         double lead = Double.MAX_VALUE;
         for (Map.Entry<UUID, Double> runner : progress.entrySet()) {
-            if (race.isRacing(runner.getKey())) {
+            if (runners.isAlive(runner.getKey())) {
                 lead = Math.min(lead, runner.getValue() - chase.distance());
             }
         }
@@ -205,7 +203,6 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
         Location at = player.getLocation();
         double reached = layout.line().progress(at.getX(), at.getY(), at.getZ());
         progress.put(id, reached);
-        race.remaining(id, layout.line().length() - reached);
         double ahead = reached - chase.distance();
         if (tick > settings.headStartTicks() && ahead < REACH) {
             chase.strike(at);
@@ -223,23 +220,28 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
         }
     }
 
+    /** Runners ahead first, then everyone who is out, the longest lasting first. */
+    private List<UUID> ranked() {
+        return runners.ranked(Comparator.comparingDouble((UUID id) -> progress.getOrDefault(id, 0.0)).reversed());
+    }
+
     private void updateStandings() {
-        hud.rows(race.ranked(), id -> race.hasFinished(id) ? RaceTracker.time(race.finishTick(id))
-                : Math.round(progress.getOrDefault(id, 0.0)) + "m", race::hasLeft);
+        hud.rows(ranked(), id -> lasted.containsKey(id) ? RaceTracker.time(lasted.get(id))
+                : Math.round(progress.getOrDefault(id, 0.0)) + "m", id -> !runners.isAlive(id));
+    }
+
+    /** With rivals, the last one running has won; alone, the run goes on until it ends. */
+    private boolean decided() {
+        return runners.aliveCount() == 0 || runners.aliveCount() == 1 && scope.playerIds().size() > 1;
     }
 
     @Override
     public void onMove(PlayerMoveEvent event) {
         Player player = event.getPlayer();
-        if (!race.isRacing(player.getUniqueId())) {
+        if (!runners.isAlive(player.getUniqueId())) {
             return;
         }
-        Location from = event.getFrom();
         Location to = event.getTo();
-        if (layout.finish().crossed(from.getX(), from.getY(), from.getZ(), to.getX(), to.getY(), to.getZ())) {
-            escape(player);
-            return;
-        }
         if (to.getY() < layout.fallY()) {
             out(player, "minigame.warden-out-fell");
             return;
@@ -279,7 +281,11 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
         }
         event.setCancelled(true);
         if (event.getHand() != EquipmentSlot.HAND || !event.getAction().isRightClick()
-                || player.hasCooldown(Material.FEATHER) || !race.isRacing(player.getUniqueId())) {
+                || !runners.isAlive(player.getUniqueId())) {
+            return;
+        }
+        if (player.hasCooldown(Material.FEATHER)) {
+            player.sendActionBar(messages.get("minigame.warden-boost-wait"));
             return;
         }
         player.setCooldown(Material.FEATHER, settings.boostCooldownTicks());
@@ -294,22 +300,15 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
 
     private void collectShard(Player player) {
         UUID id = player.getUniqueId();
-        if (race.isRacing(id) && shards.merge(id, 1, Integer::sum) <= settings.shardCap()) {
+        if (runners.isAlive(id) && shards.merge(id, 1, Integer::sum) <= settings.shardCap()) {
             player.sendActionBar(messages.get("minigame.warden-shard", "coins", Integer.toString(settings.shardCoins())));
         }
     }
 
-    private void escape(Player player) {
-        UUID id = player.getUniqueId();
-        int place = race.finish(id, tick);
-        hud.clearBar(player);
-        kit.celebrate(player, place, tick);
-        updateStandings();
-    }
-
     private void out(Player player, String messageKey) {
         UUID id = player.getUniqueId();
-        race.leave(id);
+        runners.eliminate(id);
+        lasted.put(id, tick);
         hud.clearBar(player);
         scope.eliminate(id);
         scope.broadcast(messageKey, MessageService.ph("player", player.getName()));
@@ -323,9 +322,12 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
 
     @Override
     public void onQuit(Player player) {
-        race.leave(player.getUniqueId());
+        UUID id = player.getUniqueId();
+        if (runners.eliminate(id)) {
+            lasted.put(id, tick);
+        }
         updateStandings();
-        if (race.racingCount() == 0) {
+        if (decided()) {
             finish();
         }
     }
@@ -333,7 +335,7 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
     private void finish() {
         Map<UUID, Integer> bonus = new HashMap<>();
         shards.forEach((id, count) -> bonus.put(id, Math.min(count, settings.shardCap()) * settings.shardCoins()));
-        scope.conclude(RankedResult.of(race.ranked(), coinRewards, bonus, settings.shardCap() * settings.shardCoins()));
+        scope.conclude(RankedResult.of(ranked(), coinRewards, bonus, settings.shardCap() * settings.shardCoins()));
     }
 
     @Override

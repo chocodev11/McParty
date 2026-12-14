@@ -297,7 +297,7 @@ public interface MinigameSession {
 |------|------|
 | `MatchScope` | Player roster, `PlayerStateSnapshot` capture/restore, scheduled tasks, damage protection, spectator switch, `track(entity)` for match-spawned mobs/TNT (routed + removed on close), `freeze()`/`unfreeze()`, the END phase (`conclude`), **one-shot** completion |
 | `IntroSequence` | INTRO phase: rules box in chat, frozen title countdown (`minigame.intro-seconds`), then the game's `onGo` |
-| `MatchHud` | Per-player sidebar (minigame, time, ranking rows with the viewer highlighted), shared boss bar (`timer`, or `clock` + `bar` when the bar shows something other than the match time), optional no-collision team; restored on detach/close |
+| `MatchHud` | Per-player sidebar (logo, minigame, `clock`, own rank, top rows with the viewer highlighted), boss bar shared (`bar`) or per player (`bar(player, …)`), `clearBar`, optional no-collision team; restored on detach/close |
 | `ArenaSpawns` | Spawn layouts for arena games (`ring`: evenly spaced, facing the center; `spread`: indices spaced over a marker list) |
 | `ScoreTracker` | Points per player; ties go to more scoring hits, then fewer times hit, then the earlier score |
 | `RaceTracker` | Steps, remaining distance, resets and finish ticks of a race; finishers first, then progress |
@@ -326,12 +326,14 @@ Rules:
   `scope.close()` closes without reporting (that is what `MinigameSession.cancel()` should call).
   All three restore every player.
 - Schedule through `scope.repeating(...)` / `scope.later(...)` so tasks die with the match.
-- `scope.hold(id, ticks)` pins one player on their X/Z (respawn penalty). `scope.allowFallDamage()` opts a match
+- `scope.hold(player, ticks[, title])` pins one player on their X/Z (respawn penalty) with a countdown subtitle and an
+  emptying XP bar, so they see when they can move. `scope.eliminate(id)` / `scope.spectate(id)` turn a player into a
+  ghost spectator (`Spectators`: the others shown translucent, compass to jump between them); `fadePlayers()` makes
+  racers translucent and `hidePlayers()` lets everyone run alone until they spectate. `scope.allowFallDamage()` opts a match
   out of `SlimeFallDamageListener`, which cancels fall damage in every slime world.
 - Entities spawned away from the players vanish once their chunk unloads, because clones are never saved: call
   `scope.keepLoaded(location, spawn)` and spawn them in the callback (`CoinPickups` and the Elytra rings do). Plain
   `scope.keepLoaded(location)` blocks the tick until the chunk is there.
-- `MatchHud.hideNameTags()` for games where a name tag would give a position away.
 - Block-modifying games run on a disposable per-party arena clone, so their changes die with the
   world and nothing is restored. Spleef's snow layers are baked once into the template with
   `/partyadmin spleef generate [overwrite]` (`minigame.spleef.platform`), together with the scenery of
@@ -339,10 +341,10 @@ Rules:
   bakes the ground below it and the `ColorChaosHall` around it, and the game is registered only once
   that template file exists.
 - Hot Potato and Elytra ship greybox demo maps so the whole loop can be tested before hand-built ones
-  exist. `/partyadmin hotpotato generate [overwrite]` bakes `HotPotatoPlaza` (37x37 walled plaza, balcony
-  ring, eight stair flights) around `minigame.hot_potato.arena.spawn`. `/partyadmin elytra generate [overwrite]`
+  exist. `/partyadmin hotpotato generate [overwrite]` bakes `HotPotatoPlaza` (61x61 lantern-festival field, a
+  loop deck at +4, eight flights) around `minigame.hot_potato.arena.spawn`. `/partyadmin elytra generate [overwrite]`
   bakes the `elytra_demo` perch and the `ElytraGorge` scenery and saves course `demo` (`ElytraDemoCourse`:
-  16 rings, 700 long, 102 drop); it is never activated for you, run `/partyadmin elytra activate demo`.
+  16 rings, 700 long, 105 drop; every match redraws the rings within their `shift` and lets some sway, `ElytraGate`); it is never activated for you, run `/partyadmin elytra activate demo`.
   `HotPotatoPlazaTest` walks the plaza and `ElytraDemoCourseTest` flies the rings under vanilla glide
   physics, so change those numbers with the tests open. Never run `generate overwrite` on a template you
   decorated by hand.
@@ -487,7 +489,8 @@ Important groups:
 - `messages.yml` — all player chat/title/item strings (MiniMessage)
 - `slime.*` — ASP template and world naming; `view-distance` / `simulation-distance` for every party clone. `SlimeWorldService` also turns off random ticks, time, weather and natural spawning on each clone at load  
 
-Add new config only through `PluginConfig` + default `config.yml` together.
+Add new config only through `PluginConfig` + default `config.yml` together. A key whose meaning changes gets a new
+name, so a server's old file falls back to the new default instead of keeping a value meant for the old rule.
 Add player-facing text only through `MessageService` + default `messages.yml` together (MiniMessage; placeholders as `<name>`).
 
 ### UI refresh and pack hosting
@@ -573,7 +576,7 @@ public final class ExampleMinigame implements Minigame, MinigameSession, MatchLi
     }
 
     private void go() {
-        scope.repeating(1L, 1L, this::tick);   // tick calls hud.timer(ticksLeft, totalTicks)
+        scope.repeating(1L, 1L, this::tick);   // tick calls hud.clock(ticksLeft)
     }
 
     @Override public void onQuit(Player player) {
@@ -619,7 +622,7 @@ Design doc also allows load on create — if changing, keep one clear owner (`Pa
 | Real minigames | All 12 of `minigamesv2.md` have code; differences from that spec are listed in its §0.4. The eight marker-driven ones are covered by unit tests of their pure logic only and were never played on a server |
 | Greybox demo maps | All 12 minigames; checked by unit tests only, not played on a server yet |
 | Stars | **Not implemented** |
-| Matchmaking dynamic countdown by queue size | **Not implemented** |
+| Matchmaking dynamic countdown by queue size | Done (`WaitingQueueTracker`, `party.auto-start.*`) |
 | Lobby vs game server split | **Not implemented** |
 
 Prefer incremental features that fit the current single-process, in-memory design unless the user explicitly starts Phase 2+ infrastructure.
@@ -644,8 +647,13 @@ Prefer incremental features that fit the current single-process, in-memory desig
 |------|------|
 | `McPartyPlugin` | DI-by-hand bootstrap |
 | `PartyManager` | Orchestration center |
+| `WaitingQueueTracker` | Hostless waiting queue BossBars and player-scaled auto-start countdowns |
+| `PartyHudService` | Per-player lobby and board sidebars (paused during `MatchHud`) |
+| `LobbyHotbarService` / `LobbyHotbarListener` | 3-phase hotbars (Lobby, Board, Endgame) and menu click routing |
+| `StandingsMenu` / `MinigamesInfoMenu` / `ParkourLeaderboardMenu` | Custom 36-slot `menu_bg` Chest GUIs (board standings, minigames info, parkour Top 5) |
 | `PartyInstance` / `PartyPlayer` / `PartyState` | Match state |
 | `BoardSlotRegistry` / `BoardSlot` / `BoardPath` | Board geometry |
+| `BoardSpaceLayout` / `BoardSpaceDecorator` | Deterministic board special spaces (`COIN`, `LUCKY`, `EVENT`, `TRAP`) and floating displays |
 | `BoardTurnController` / `Dice` | Turn loop |
 | `DicePresenter` / `DiceHatService` / `DiceSkin` / `DieSpec` | Private multi-die rolls, public hats, die skins and face assets |
 | `BoardEconomy` / `EconomySettings` / `ShopItem` | Payouts, placement bonus dice, shop rules (Bukkit-free, unit-tested) |

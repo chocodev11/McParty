@@ -6,6 +6,7 @@ import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import net.kyori.adventure.text.object.ObjectContents;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.scoreboard.Criteria;
@@ -43,11 +44,18 @@ public final class MatchHud {
     private record Sidebar(Scoreboard previous, Scoreboard board, Objective objective, List<Line> shown) {
     }
 
-    private static final int MAX_ROWS = 5;
+    private static final int MAX_DIRECT_ROWS = 5;
+    private static final int TOP_UNCOMPRESSED = 4;
     /** Sidebar lines sort by score, so line 0 gets the highest. */
     private static final int TOP_SCORE = 15;
     private static final int LOW_SECONDS = 10;
     private static final Line SPACER = new Line(Component.empty(), Component.empty());
+
+    /** Compressed view entry for Cytooxien-style sidebar rankings. */
+    public sealed interface RankEntry permits RankEntry.PlayerRow, RankEntry.Hidden {
+        record PlayerRow(int index, Row row) implements RankEntry {}
+        record Hidden(boolean above, int count) implements RankEntry {}
+    }
 
     private final MatchScope scope;
     private final MessageService messages;
@@ -212,8 +220,11 @@ public final class MatchHud {
     private List<Line> lines(UUID viewer, Map<List<String>, Component> used) {
         List<Line> lines = new ArrayList<>();
         lines.add(SPACER);
+        lines.add(text(line(used, "minigame.side-pill-game")));
         lines.add(text(line(used, "minigame.side-game", "name", displayName)));
         if (shownSeconds >= 0) {
+            lines.add(SPACER);
+            lines.add(text(line(used, "minigame.side-pill-time")));
             lines.add(text(line(used, shownSeconds <= LOW_SECONDS ? "minigame.side-time-low" : "minigame.side-time",
                     "time", clockText(shownSeconds))));
         }
@@ -232,21 +243,65 @@ public final class MatchHud {
             }
         }
         String total = Integer.toString(rows.size());
+        lines.add(SPACER);
         lines.add(text(own >= 0 && rows.get(own).place() > 0
                 ? line(used, "minigame.side-place", "place", Integer.toString(rows.get(own).place()), "total", total)
                 : line(used, "minigame.side-alive", "alive", Integer.toString(alive), "total", total)));
-        lines.add(SPACER);
 
-        int shown = Math.min(MAX_ROWS, rows.size());
-        for (int i = 0; i < shown; i++) {
-            // The viewer's own row is always visible: it takes the last slot when ranked lower
-            int index = i == shown - 1 && own >= shown ? own : i;
-            lines.add(rowLine(rows.get(index), index == own, used));
-        }
-        if (rows.size() > shown) {
-            lines.add(text(line(used, "minigame.side-more", "count", Integer.toString(rows.size() - shown))));
+        for (RankEntry entry : compressRanking(rows, viewer)) {
+            switch (entry) {
+                case RankEntry.PlayerRow pr -> lines.add(rowLine(pr.row(), pr.index() == own, used));
+                case RankEntry.Hidden hidden -> lines.add(text(line(
+                        used,
+                        hidden.above() ? "minigame.side-more-up" : "minigame.side-more",
+                        "count", Integer.toString(hidden.count())
+                )));
+            }
         }
         return lines;
+    }
+
+    /** Compresses large minigame rankings so Top 3-4, the viewer's own row, and hidden gaps stay visible. */
+    public static List<RankEntry> compressRanking(List<Row> rows, UUID viewer) {
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        int size = rows.size();
+        if (size <= MAX_DIRECT_ROWS) {
+            List<RankEntry> all = new ArrayList<>(size);
+            for (int i = 0; i < size; i++) {
+                all.add(new RankEntry.PlayerRow(i, rows.get(i)));
+            }
+            return all;
+        }
+        int own = -1;
+        for (int i = 0; i < size; i++) {
+            if (rows.get(i).playerId().equals(viewer)) {
+                own = i;
+                break;
+            }
+        }
+        List<RankEntry> entries = new ArrayList<>(6);
+        if (own < TOP_UNCOMPRESSED) {
+            for (int i = 0; i < TOP_UNCOMPRESSED; i++) {
+                entries.add(new RankEntry.PlayerRow(i, rows.get(i)));
+            }
+            entries.add(new RankEntry.Hidden(false, size - TOP_UNCOMPRESSED));
+            return entries;
+        }
+        for (int i = 0; i < 3; i++) {
+            entries.add(new RankEntry.PlayerRow(i, rows.get(i)));
+        }
+        int above = own - 3;
+        if (above > 0) {
+            entries.add(new RankEntry.Hidden(true, above));
+        }
+        entries.add(new RankEntry.PlayerRow(own, rows.get(own)));
+        int below = size - 1 - own;
+        if (below > 0) {
+            entries.add(new RankEntry.Hidden(false, below));
+        }
+        return entries;
     }
 
     private static Line text(Component text) {
@@ -255,13 +310,24 @@ public final class MatchHud {
 
     private Line rowLine(Row row, boolean own, Map<List<String>, Component> used) {
         String player = scope.name(row.playerId());
+        Player online = Bukkit.getPlayer(row.playerId());
+        Component head = online != null
+                ? Component.textOfChildren(
+                        Component.object(ObjectContents.playerHead(online.getPlayerProfile())).color(NamedTextColor.WHITE),
+                        Component.space())
+                : Component.empty();
         if (row.out()) {
-            return new Line(line(used, "minigame.side-row-out", "player", player),
-                    line(used, "minigame.side-metric-out"));
+            return new Line(
+                    Component.textOfChildren(head, line(used, "minigame.side-row-out", "player", player)),
+                    line(used, "minigame.side-metric-out")
+            );
         }
         Component metric = row.metric().isEmpty() ? Component.empty()
                 : line(used, own ? "minigame.side-metric-self" : "minigame.side-metric", "metric", row.metric());
-        Component name = line(used, own ? "minigame.side-row-self" : "minigame.side-row", "player", player);
+        Component name = Component.textOfChildren(
+                head,
+                line(used, own ? "minigame.side-row-self" : "minigame.side-row", "player", player)
+        );
         if (row.place() == 0) {
             return new Line(name, metric);
         }
@@ -280,7 +346,11 @@ public final class MatchHud {
             Score score = sidebar.objective().getScore(entry(i));
             score.setScore(TOP_SCORE - i);
             score.customName(lines.get(i).text());
-            score.numberFormat(NumberFormat.fixed(lines.get(i).number()));
+            if (Component.empty().equals(lines.get(i).number())) {
+                score.numberFormat(NumberFormat.blank());
+            } else {
+                score.numberFormat(NumberFormat.fixed(lines.get(i).number()));
+            }
         }
         for (int i = lines.size(); i < shown.size(); i++) {
             sidebar.board().resetScores(entry(i));

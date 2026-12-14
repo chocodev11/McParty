@@ -1,46 +1,164 @@
 schema-version: 2
 
-# Text is MiniMessage. Replaceable values use {{name}} markers; the template is
-# parsed once at load time, so rendering a viewer only resolves those markers.
-# A frame list is optional and loops by duration-ticks. Use scope: party for a
-# copy in every loaded party board world, or scope: lobby for every loaded
-# per-party lobby slime world. Scoped holograms ignore location.world.
-#
-# Example:
-#
-# lobby:
-#   scope: global
-#   location: {world: world, x: 0.5, y: 80.0, z: 0.5, yaw: 0.0, pitch: 0.0}
-#   content:
-#     lines:
-#       - "<gold>Welcome, {{mcparty.player_name}}</gold>"
-#       - "<gray>Online: {{mcparty.online_players}}</gray>"
-#     refresh-ticks: 20
-#   style:
-#     billboard: center
-#     alignment: center
-#     color: "#FFFFFF"
-#     background: default
-#     shadowed: true
-#     see-through: false
-#     view-range: 32.0
-#   visibility: {mode: all, permission: ""}
-#
-# board_status:
-#   scope: party
-#   location: {world: board-template, x: 0.5, y: 70.0, z: 0.5}
-#   content:
-#     frames:
-#       enabled: true
-#       entries:
-#         - {duration-ticks: 20, lines: ["<yellow>Round {{mcparty.turn}}</yellow>"]}
-#         - {duration-ticks: 20, lines: ["<aqua>Coins: {{mcparty.coins}}</aqua>"]}
-#
-# lobby_status:
-#   scope: lobby
-#   location: {world: lobby-template, x: 0.5, y: 70.0, z: 0.5}
-#   content:
-#     lines:
-#       - "<gold>Party: {{mcparty.party_id}}</gold>"
+# Hologram mặc định cho sảnh chờ (scope: lobby — tự gắn vào từng clone lobby_template).
+# Dùng {{placeholder}} để hiển thị thông tin party và bảng xếp hạng Parkour từ SQLite.
+holograms:
+  lobby_welcome:
+    scope: lobby
+    location: {world: "", x: 0.5, y: 78.2, z: -51.5, yaw: 0.0, pitch: 0.0}
+    content:
+      lines:
+        - "<#fcca32><bold>★ MCPARTY ★</bold></#fcca32>"
+        - "<white>Phòng: <#fcca32>{{mcparty.party_id}}</#fcca32> <gray>·</gray> <aqua>{{mcparty.party_players}}/{{mcparty.party_max}}</aqua> người</white>"
+        - "<gray>Nhảy Parkour ở phía trước trong lúc chờ trận!</gray>"
+      refresh-ticks: 20
+    style:
+      billboard: center
+      alignment: center
+      color: "#FFFFFF"
+      scale: 1.35
+      background: "#66000000"
+      shadowed: true
+      see-through: false
+      view-range: 48.0
+    visibility: {mode: all, permission: ""}
 
-holograms: {}
+  parkour_start:
+    scope: lobby
+    location: {world: "", x: 8.5, y: 75.0, z: -37.5, yaw: 0.0, pitch: 0.0}
+    content:
+      lines:
+        - "<#fcca32><bold>★ BẮT ĐẦU PARKOUR ★</bold></#fcca32>"
+        - "<white>Giẫm lên bàn đạp vàng để tính giờ</white>"
+      refresh-ticks: 40
+    style:
+      billboard: center
+      alignment: center
+      color: "#FFFFFF"
+      scale: 1.15
+      background: "#66000000"
+      shadowed: true
+      see-through: false
+      view-range: 40.0
+    visibility: {mode: all, permission: ""}
+
+  parkour_cp1:
+    scope: lobby
+    location: {world: "", x: 6.5, y: 83.6, z: -15.5, yaw: 0.0, pitch: 0.0}
+    content:
+      lines:
+        - "<aqua><bold>Checkpoint #1</bold></aqua>"
+      refresh-ticks: 100
+    style:
+      billboard: center
+      alignment: center
+      color: "#FFFFFF"
+      scale: 1.0
+      background: "#55000000"
+      shadowed: true
+      see-through: false
+      view-range: 32.0
+    visibility: {mode: all, permission: ""}
+
+  parkour_cp2:
+    scope: lobby
+    location: {world: "", x: -3.5, y: 91.6, z: -33.5, yaw: 0.0, pitch: 0.0}
+    content:
+      lines:
+        - "<aqua><bold>Checkpoint #2</bold></aqua>"
+      refresh-ticks: 100
+    style:
+      billboard: center
+      alignment: center
+      color: "#FFFFFF"
+      scale: 1.0
+      background: "#55000000"
+      shadowed: true
+      see-through: false
+      view-range: 32.0
+    visibility: {mode: all, permission: ""}
+
+  parkour_goal:
+    scope: lobby
+    location: {world: "", x: 0.5, y: 97.8, z: -13.5, yaw: 0.0, pitch: 0.0}
+    content:
+      lines:
+        - "<green><bold>★ ĐÍCH PARKOUR ★</bold></green>"
+        - "<gray>Nhảy xuống khối Slime bên dưới!</gray>"
+      refresh-ticks: 40
+    style:
+      billboard: center
+      alignment: center
+      color: "#FFFFFF"
+      scale: 1.15
+      background: "#66000000"
+      shadowed: true
+      see-through: false
+      view-range: 40.0
+    visibility: {mode: all, permission: ""}
+
+  parkour_slime:
+    scope: lobby
+    location: {world: "", x: 0.5, y: 77.6, z: -10.5, yaw: 0.0, pitch: 0.0}
+    content:
+      lines:
+        - "<green><bold>▲ NHẢY LÊN ĐÀI ▲</bold></green>"
+      refresh-ticks: 100
+    style:
+      billboard: center
+      alignment: center
+      color: "#FFFFFF"
+      scale: 1.05
+      background: "#55000000"
+      shadowed: true
+      see-through: false
+      view-range: 32.0
+    visibility: {mode: all, permission: ""}
+
+  parkour_top_plaza:
+    scope: lobby
+    location: {world: "", x: 12.5, y: 75.8, z: -38.5, yaw: 0.0, pitch: 0.0}
+    content:
+      lines:
+        - "<#fcca32><bold>BẢNG XẾP HẠNG PARKOUR</bold></#fcca32>"
+        - "{{mcparty.parkour_top_1}}"
+        - "{{mcparty.parkour_top_2}}"
+        - "{{mcparty.parkour_top_3}}"
+        - "{{mcparty.parkour_top_4}}"
+        - "{{mcparty.parkour_top_5}}"
+        - "<gray>Kỷ lục của bạn: <#fcca32>{{mcparty.parkour_best}}</#fcca32></gray>"
+      refresh-ticks: 20
+    style:
+      billboard: center
+      alignment: center
+      color: "#FFFFFF"
+      scale: 1.0
+      background: "#77000000"
+      shadowed: true
+      see-through: false
+      view-range: 40.0
+    visibility: {mode: all, permission: ""}
+
+  parkour_top_castle:
+    scope: lobby
+    location: {world: "", x: 0.5, y: 160.5, z: 5.5, yaw: 180.0, pitch: 0.0}
+    content:
+      lines:
+        - "<#fcca32><bold>★ VINH DANH PARKOUR ★</bold></#fcca32>"
+        - "{{mcparty.parkour_top_1}}"
+        - "{{mcparty.parkour_top_2}}"
+        - "{{mcparty.parkour_top_3}}"
+        - "{{mcparty.parkour_top_4}}"
+        - "{{mcparty.parkour_top_5}}"
+        - "<gray>Kỷ lục của bạn: <#fcca32>{{mcparty.parkour_best}}</#fcca32></gray>"
+      refresh-ticks: 20
+    style:
+      billboard: center
+      alignment: center
+      color: "#FFFFFF"
+      scale: 1.15
+      background: "#77000000"
+      shadowed: true
+      see-through: false
+      view-range: 32.0
+    visibility: {mode: all, permission: ""}

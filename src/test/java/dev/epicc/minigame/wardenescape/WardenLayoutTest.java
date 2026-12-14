@@ -3,7 +3,7 @@ package dev.epicc.minigame.wardenescape;
 import dev.epicc.minigame.ArenaMap;
 import dev.epicc.minigame.greybox.GreyboxMap;
 import dev.epicc.minigame.greybox.Marker;
-import dev.epicc.minigame.greybox.WardenAncientCity;
+import dev.epicc.minigame.greybox.WardenRun;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -11,17 +11,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class WardenLayoutTest {
 
-    private static final GreyboxMap CITY = WardenAncientCity.build();
-    private static final WardenLayout LAYOUT = WardenLayout.parse(ArenaMap.of(CITY)).orElseThrow();
+    private static final GreyboxMap RUN = WardenRun.build();
+    private static final WardenLayout LAYOUT = WardenLayout.parse(ArenaMap.of(RUN)).orElseThrow();
 
     @Test
-    void theDemoCityFitsTheGame() {
-        assertEquals(12, LAYOUT.spawns().size());
-        assertEquals(11, LAYOUT.shriekers().size());
-        assertTrue(LAYOUT.coins().size() >= 12);
-        assertTrue(LAYOUT.fallY() > CITY.arena().minY() + 1, "a fall is noticed before the arena wall stops it");
+    void theDemoRunFitsTheGame() {
+        assertEquals(16, LAYOUT.spawns().size());
+        assertTrue(LAYOUT.shriekers().size() >= 8 && LAYOUT.shriekers().size() <= 12, LAYOUT.shriekers().size()
+                + " shriekers");
+        assertTrue(LAYOUT.coins().size() >= 20, LAYOUT.coins().size() + " shards");
+        assertTrue(LAYOUT.fallY() > RUN.arena().minY() + 1, "a fall is noticed before the arena wall stops it");
         for (Marker shrieker : LAYOUT.shriekers()) {
-            String block = CITY.voxels().get((int) Math.floor(shrieker.x()), (int) shrieker.y(),
+            String block = RUN.voxels().get((int) Math.floor(shrieker.x()), (int) shrieker.y(),
                     (int) Math.floor(shrieker.z()));
             assertTrue(block.startsWith("minecraft:sculk_shrieker"), block);
         }
@@ -35,7 +36,7 @@ final class WardenLayoutTest {
         }
     }
 
-    /** Progress along the racing line only grows, and its end is the finish. */
+    /** Progress along the racing line only grows. */
     @Test
     void progressGrowsAlongTheRacingLine() {
         ChaseLine line = LAYOUT.line();
@@ -47,39 +48,42 @@ final class WardenLayoutTest {
             assertTrue(progress > last);
             last = progress;
         }
-        Marker finish = line.points().getLast();
-        assertTrue(LAYOUT.finish().crossed(finish.x(), finish.y(), finish.z() - 1, finish.x(), finish.y(), finish.z() + 1));
     }
 
     /**
-     * Sprinting without a break is faster than the Warden over the whole course, but not by much: it leaves a runner
-     * some seconds for mistakes, and walking is never enough.
+     * Nobody escapes: the Warden catches a walker early, a sprinter later and a sprint jumper last. Sprint jumping is
+     * the best anyone keeps up on flat ground; with feather boosts on top, even 8 blocks a second is caught well
+     * before the road runs out.
      */
     @Test
-    void aSprintEscapesAndAWalkDoesNot() {
-        WardenSettings settings = new WardenSettings(120, 90, 4.6, 6.2, 45, 30.0, 40, 200, 40, 1.1, 1, 5);
-        assertTrue(spare(settings, 5.612) >= 3.0, "a sprinter has " + spare(settings, 5.612) + " s to spare");
-        assertTrue(spare(settings, 5.612) <= 15.0, "a sprinter has " + spare(settings, 5.612) + " s to spare");
-        assertTrue(spare(settings, 4.317) < 0.0, "walking is enough");
+    void theWardenCatchesEveryoneBeforeTheRoadEnds() {
+        WardenSettings settings = new WardenSettings(150, 90, 4.6, 11.0, 90, 30.0, 40, 200, 40, 1.1, 1, 5);
+        assertCaught(settings, 4.317, 20, 40);
+        assertCaught(settings, 5.612, 35, 60);
+        assertCaught(settings, 7.1, 55, 85);
+        assertCaught(settings, 8.0, 60, settings.timeoutSeconds());
     }
 
-    /** Seconds between a runner at this speed and the Warden at the finish, below 0 once it caught them. */
-    private static double spare(WardenSettings settings, double blocksPerSecond) {
+    private static void assertCaught(WardenSettings settings, double blocksPerSecond, double from, double to) {
+        double seconds = caughtAfter(settings, blocksPerSecond);
+        assertTrue(seconds >= from && seconds <= to, blocksPerSecond + " b/s is caught after " + seconds + " s");
+    }
+
+    /** Seconds until a runner at this steady speed is caught, or infinity once they reach the end of the road. */
+    private static double caughtAfter(WardenSettings settings, double blocksPerSecond) {
         ChaseLine line = LAYOUT.line();
         Marker spawn = LAYOUT.spawns().getFirst();
         double runner = line.progress(spawn.x(), spawn.y(), spawn.z());
         double warden = 0.0;
-        double lead = runner;
         for (int tick = 0; runner < line.length(); tick++) {
             runner += blocksPerSecond / 20.0;
             if (tick > settings.headStartTicks()) {
                 warden += settings.step(tick - settings.headStartTicks(), runner - warden, false);
             }
-            lead = runner - warden;
-            if (lead <= 2.5) {
-                return -1.0;
+            if (runner - warden <= 2.5) {
+                return tick / 20.0;
             }
         }
-        return lead / settings.topSpeed();
+        return Double.POSITIVE_INFINITY;
     }
 }
