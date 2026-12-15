@@ -100,7 +100,8 @@ src/main/java/dev/epicc/
   board/                      # Board slots, path, turns, dice
   bot/                        # Fake players (real ServerPlayers), their actions and shared movement
     dice/                     # Dice presenter (multi-die), hats, skins (standard/bronze/silver/gold/chaos)
-    economy/                  # Coin payouts, placement bonus dice, prep phase + coin shop
+    economy/                  # Coin payouts, placement bonus dice, prep phase + coin shop, bounties
+    spotlight/                # Landing spotlight: packet-only camera rig (NMS) and its shot paths
     setup/                    # Path stick (blaze rod) builder (gold/yellow 3x3 pads)
   command/                    # /party, /partyadmin, /partyadmin bot, /hologram
   config/PluginConfig.java    # Typed config from config.yml
@@ -137,7 +138,7 @@ Persistent data at runtime:
 | `plugins/McParty/slots.yml` | Board slots (world name, bounds, path, spawn) — `BoardSlotRegistry` |
 | `plugins/McParty/minigame-maps.yml` | Arena (template, spawn, boundary) and markers of the eight marker-driven minigames — `ArenaMapStore` |
 | `plugins/McParty/parkour.db` | SQLite parkour best times and attempt counts; schema versioned with SQLite `user_version` |
-| `plugins/McParty/stats.db` | SQLite career totals (`player_stats`) and per-player minigame bests (`minigame_records`); own file so its `user_version` never meets the parkour schema |
+| `plugins/McParty/stats.db` | SQLite career totals (`player_stats`), per-player minigame bests (`minigame_records`), podium title counts (`player_titles`) and pending punishments (`punishments`); schema v2; own file so its `user_version` never meets the parkour schema |
 | `plugins/McParty/slime_worlds/*.slime` | Template worlds for ASP FileLoader |
 
 ---
@@ -227,14 +228,24 @@ WAITING → STARTING → PLAYING → ENDING → CLEANUP
 
 **Board turns** (`BoardTurnController` + `board/dice/*`)
 
-1. **Prep phase** (`board/economy/PrepPhase`, `board.prep-seconds`): skipped when nobody can buy or use anything. Hotbar: Ready (slot 1), Shop chest menu (slot 2), held items (slots 4–9). One purchase and one item use per round; a bought item is usable from the next round and its price rises per purchase. Items: Double Coins, Chaos Die (−3…6), Warp Pipe (to a random opponent's space), bronze/silver/gold die. `BoardEconomy` holds all state; hotbar items are PDC-tagged views removed when the phase ends (`PrepListener` blocks moving them). The roll starts one tick after the phase ends so the last Ready click cannot settle a new die.
+1. **Prep phase** (`board/economy/PrepPhase`, `board.prep-seconds`): skipped when nobody can buy or use anything. Hotbar: Ready (slot 1), Shop chest menu (slot 2), held items (slots 4–9). One purchase and one item use per round; a bought item is usable from the next round and its price rises per purchase. Items: Double Coins, Chaos Die (−3…6), Warp Pipe (to a random opponent's space), bronze/silver/gold die, Thief (takes `board.shop.thief-coins` from an opponent picked in `TargetMenu`). Hotbar slot 3 places a **bounty** (`board.bounty.price`, once per round, `TargetMenu`) into a pot on the target (`BountyBoard`); the next minigame that places the target pays it to everyone above them, or back to the target. `BoardEconomy` holds all state; hotbar items are PDC-tagged views removed when the phase ends (`PrepListener` blocks moving them). The roll starts one tick after the phase ends so the last Ready click cannot settle a new die.
 2. **Everyone rolls at once**: each player gets private visual dice (`DicePresenter` ItemDisplay passengers; `setVisibleByDefault(false)` + `showEntity` only for the roller) — the standard die plus a placement bonus die and a used die item, side by side. Results are rolled up front; the total is the sum.
 3. Spin until **that player clicks** (or `/party roll`) or **timeout** (`board.dice-interact-seconds`). One click settles every die. No settle from being hit by others.
 4. On settle: land upright, set **public** dice hats (`DiceHatService`, one per die), hold **1 second**, then callback. When **all** rollers have settled → hop phase.
 5. Hops in party order: `PathHopMover` upward velocity → at apex (`vy ≤ 0`) TP to target XZ at that Y → fall (fall damage cancelled). Negative totals move back; the index is clamped to the path; a total of 0 stays put.
+   **Spotlight** (`board.spotlight.*`, `board/spotlight/`): `events` keeps concurrent hops but resolves the landings
+   afterwards one at a time in party order, holding a camera beat on notable ones (special space, affordable Star,
+   finish, moved back); `all` hops one at a time, films each hop and beats every landing. The camera is a packet-only
+   `Interaction` rig per party sent with `ClientboundSetCameraPacket` (`SpotlightCamera`); the jumper keeps their own
+   camera during the hop because a client looking through another entity stops sending its position. Always send
+   `SetCamera(self)` before removing the rig (the client does not reset its camera when the entity is removed):
+   `SpotlightDirector.wrap()` ends every sequence and runs in `stop()`.
+   **Finale** (`board.finale.*`, `FinaleSettings`): the last rounds of a match with `party.max-rounds` multiply
+   special-space coins, give the last player a free item when it opens, put a board-funded bounty on the leader
+   before each minigame and can switch the spotlight to `all`.
    **Stars** (`board.stars.*`, `BoardStar`): one Star space on the path. A forward move (roll or Lucky boost, decided when the hop starts) that passes or lands on it buys a Star for `price` coins if the player has them; the Star then moves to a random normal space in `[last player + 2, leader + 8]` (`BoardSpaceDecorator.showStar` moves the marker). Reaching the last space adds `finish-bonus` stars once.
 6. After hops → controller-local `MinigameRunner` reveals a game this match has not played yet (`MinigameRegistry.pickFresh`; once all are played a new cycle starts, never with the game that closed the last one), loads any isolated arena clone, then starts a fresh session → `BoardEconomy` pays coins (×2 for Double Coins) and gives 1st/2nd/3rd a gold/silver/bronze die for the next roll → next round.
-7. The game ends when a player lands on the last space, or after `party.max-rounds` minigames (0 = off) → podium (`PartyPlayer.STANDING`: stars, then space, then coins; also used by the sidebar and standings menu) → career saved through `StatsService` (humans only) → cleanup.
+7. The game ends when a player lands on the last space, or after `party.max-rounds` minigames (0 = off) → podium (`PartyPlayer.STANDING`: stars, then space, then coins; also used by the sidebar and standings menu) → podium titles (`MatchTitle`, from `PartyPlayer` match tallies) → career, titles and punishment saved through `StatsService` (humans only) → cleanup. The last human of a match of 3+ is punished: at the start of their next match `PunishmentHat` puts a PDC-tagged cauldron on their head (stripped at leave, cleanup, quit and join; `PrepListener` blocks moving it).
 8. Custom look: resource pack `resourcepack/` models `mcparty:dice_1`…`dice_6` plus skins `dice_<bronze|silver|gold|chaos>_<face>` (`DiceSkin`, `DiceItems`; chaos negatives as `m3`…`m1`), prompted by `ResourcePackService`.
 
 **Resource pack** (`resourcepack/ResourcePackService`)
@@ -498,6 +509,7 @@ Important groups:
 - `database.sqlite-file` — persistent SQLite file path relative to the plugin data folder  
 - `database.stats-file` — SQLite file of careers and minigame records (default `stats.db`)  
 - `board.stars.*` — `enabled`, `price` (coins per Star), `finish-bonus` (stars for reaching the last space)  
+- `board.spotlight.*` — `mode` (off/events/all), `camera`, `beat-ticks`, `quick-ticks`; `board.finale.*` — `rounds`, `space-multiplier`, `leader-bounty`, `spotlight-all`, `catch-up-item`; `board.bounty.price`  
 - `lobby.parkour.course-id` — stable leaderboard key for the configured parkour course  
 - `messages.yml` — all player chat/title/item strings (MiniMessage)
 - `slime.*` — ASP template and world naming; `view-distance` / `simulation-distance` for every party clone. `SlimeWorldService` also turns off random ticks, time, weather and natural spawning on each clone at load  
@@ -638,6 +650,7 @@ Design doc also allows load on create — if changing, keep one clear owner (`Pa
 | Real minigames | All 12 of `minigamesv2.md` have code; differences from that spec are listed in its §0.4. The eight marker-driven ones are covered by unit tests of their pure logic only and were never played on a server |
 | Greybox demo maps | All 12 minigames; checked by unit tests only, not played on a server yet |
 | Stars (Star space, finish bonus, ranking by stars) | Done; unit tests only, never played on a server |
+| Spotlight camera, bounties + Thief, podium titles + punishment hat, finale | Done; unit tests only, never played on a server |
 | No repeated minigame within a match | Done (`MinigameRegistry.pickFresh`) |
 | Career totals + minigame records (`/party stats`) | Done in SQLite (`stats.db`); MySQL adapter later |
 | Matchmaking dynamic countdown by queue size | Done (`WaitingQueueTracker`, `party.auto-start.*`) |
@@ -674,6 +687,9 @@ Prefer incremental features that fit the current single-process, in-memory desig
 | `BoardSpaceLayout` / `BoardSpaceDecorator` | Deterministic board special spaces (`COIN`, `LUCKY`, `EVENT`, `TRAP`) and floating displays |
 | `BoardTurnController` / `Dice` | Turn loop |
 | `BoardStar` / `StarSettings` | Star space position, purchase test and relocation (Bukkit-free, unit-tested) |
+| `SpotlightDirector` / `SpotlightCamera` / `ShotPath` | Landing spotlight sequencing, packet-only camera rig, camera poses (pure, unit-tested) |
+| `FinaleSettings` / `BountyBoard` / `TargetMenu` | Finale rules, bounty pots and settlement (Bukkit-free, unit-tested), opponent picker for bounty and Thief |
+| `MatchTitle` / `PunishmentHat` | Podium titles from match tallies, cauldron worn by last match's loser |
 | `DicePresenter` / `DiceHatService` / `DiceSkin` / `DieSpec` | Private multi-die rolls, public hats, die skins and face assets |
 | `BoardEconomy` / `EconomySettings` / `ShopItem` | Payouts, placement bonus dice, shop rules (Bukkit-free, unit-tested) |
 | `PrepPhase` / `ShopMenu` / `PrepItems` / `PrepListener` | Per-round shop/item phase: hotbar, chest menu, tagged items, input routing |

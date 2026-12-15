@@ -14,9 +14,14 @@ import java.sql.Statement;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -32,7 +37,7 @@ import java.util.stream.Collectors;
 /** SQLite adapter with its own file, so its {@code user_version} never meets the parkour schema's. */
 public final class SqliteStatsStore implements StatsStore {
 
-    private static final int CURRENT_SCHEMA_VERSION = 1;
+    private static final int CURRENT_SCHEMA_VERSION = 2;
     private static final String CREATE_STATS = """
             CREATE TABLE IF NOT EXISTS player_stats (
                 player_uuid TEXT PRIMARY KEY,
@@ -58,6 +63,21 @@ public final class SqliteStatsStore implements StatsStore {
                 best_value INTEGER NOT NULL,
                 achieved_at TEXT NOT NULL,
                 PRIMARY KEY (game_id, player_uuid)
+            )
+            """;
+    private static final String CREATE_TITLES = """
+            CREATE TABLE IF NOT EXISTS player_titles (
+                player_uuid TEXT NOT NULL,
+                title TEXT NOT NULL,
+                times INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY (player_uuid, title)
+            )
+            """;
+    /** The last player of their latest match, until their next match starts. */
+    private static final String CREATE_PUNISHMENTS = """
+            CREATE TABLE IF NOT EXISTS punishments (
+                player_uuid TEXT PRIMARY KEY,
+                given_at TEXT NOT NULL
             )
             """;
     /** Ascending sort key that puts the best value of any kind first. */
@@ -138,6 +158,47 @@ public final class SqliteStatsStore implements StatsStore {
     }
 
     @Override
+    public CompletableFuture<Map<String, Integer>> titles(UUID playerId) {
+        Objects.requireNonNull(playerId, "playerId");
+        return execute(connection -> {
+            Map<String, Integer> titles = new LinkedHashMap<>();
+            String sql = "SELECT title, times FROM player_titles WHERE player_uuid = ? ORDER BY times DESC, title";
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
+                statement.setString(1, playerId.toString());
+                try (ResultSet result = statement.executeQuery()) {
+                    while (result.next()) {
+                        titles.put(result.getString("title"), result.getInt("times"));
+                    }
+                }
+            }
+            return titles;
+        });
+    }
+
+    @Override
+    public CompletableFuture<Set<UUID>> takePunishments(Collection<UUID> playerIds) {
+        List<UUID> copy = List.copyOf(playerIds);
+        return execute(connection -> {
+            Set<UUID> punished = new HashSet<>();
+            connection.setAutoCommit(false);
+            try (PreparedStatement statement = connection.prepareStatement(
+                    "DELETE FROM punishments WHERE player_uuid = ?")) {
+                for (UUID id : copy) {
+                    statement.setString(1, id.toString());
+                    if (statement.executeUpdate() > 0) {
+                        punished.add(id);
+                    }
+                }
+                connection.commit();
+            } catch (SQLException exception) {
+                connection.rollback();
+                throw exception;
+            }
+            return punished;
+        });
+    }
+
+    @Override
     public CompletableFuture<List<MinigameRecord>> serverRecords() {
         String sql = "SELECT " + RECORD_COLUMNS + " FROM ("
                 + "SELECT *, ROW_NUMBER() OVER (PARTITION BY game_id ORDER BY " + BEST_FIRST
@@ -194,11 +255,22 @@ public final class SqliteStatsStore implements StatsStore {
                     minigame_wins = minigame_wins + excluded.minigame_wins,
                     updated_at = excluded.updated_at
                 """;
+        String titleSql = """
+                INSERT INTO player_titles (player_uuid, title, times) VALUES (?, ?, 1)
+                ON CONFLICT (player_uuid, title) DO UPDATE SET times = times + 1
+                """;
+        String punishSql = """
+                INSERT INTO punishments (player_uuid, given_at) VALUES (?, ?)
+                ON CONFLICT (player_uuid) DO UPDATE SET given_at = excluded.given_at
+                """;
         String now = Instant.now().toString();
         connection.setAutoCommit(false);
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql);
+             PreparedStatement titles = connection.prepareStatement(titleSql);
+             PreparedStatement punishments = connection.prepareStatement(punishSql)) {
             for (MatchOutcome outcome : outcomes) {
-                statement.setString(1, outcome.playerId().toString());
+                String id = outcome.playerId().toString();
+                statement.setString(1, id);
                 statement.setString(2, outcome.playerName());
                 statement.setInt(3, outcome.won() ? 1 : 0);
                 statement.setInt(4, Math.max(0, outcome.stars()));
@@ -206,8 +278,20 @@ public final class SqliteStatsStore implements StatsStore {
                 statement.setInt(6, Math.max(0, outcome.minigameWins()));
                 statement.setString(7, now);
                 statement.addBatch();
+                for (String title : outcome.titles()) {
+                    titles.setString(1, id);
+                    titles.setString(2, title);
+                    titles.addBatch();
+                }
+                if (outcome.punished()) {
+                    punishments.setString(1, id);
+                    punishments.setString(2, now);
+                    punishments.addBatch();
+                }
             }
             statement.executeBatch();
+            titles.executeBatch();
+            punishments.executeBatch();
             connection.commit();
         } catch (SQLException exception) {
             connection.rollback();
@@ -345,6 +429,11 @@ public final class SqliteStatsStore implements StatsStore {
                     statement.executeUpdate(CREATE_STATS_NAME_INDEX);
                     statement.executeUpdate(CREATE_RECORDS);
                     statement.executeUpdate("PRAGMA user_version = 1");
+                }
+                if (version < 2) {
+                    statement.executeUpdate(CREATE_TITLES);
+                    statement.executeUpdate(CREATE_PUNISHMENTS);
+                    statement.executeUpdate("PRAGMA user_version = 2");
                 }
                 connection.commit();
             } catch (SQLException exception) {

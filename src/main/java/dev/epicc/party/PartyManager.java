@@ -10,6 +10,7 @@ import dev.epicc.board.dice.DiceHatService;
 import dev.epicc.board.dice.DicePresenter;
 import dev.epicc.board.economy.PrepItems;
 import dev.epicc.board.economy.ShopMenu;
+import dev.epicc.board.economy.TargetMenu;
 import dev.epicc.config.MessageService;
 import dev.epicc.config.PluginConfig;
 import dev.epicc.containment.PacketBarrierService;
@@ -47,12 +48,15 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class PartyManager {
 
     private static final long FIRST_BOARD_DICE_DELAY_TICKS = 30L;
+    /** The last player of a match this size or larger wears the punishment hat next match. */
+    private static final int PUNISHMENT_MIN_PLAYERS = 3;
 
     private final JavaPlugin plugin;
     private final PluginConfig config;
@@ -386,6 +390,7 @@ public final class PartyManager {
             controller.onPlayerLeft(player);
         }
         PrepItems.strip(plugin, player);
+        PunishmentHat.strip(plugin, player);
         if (lobbyHotbar != null) {
             lobbyHotbar.clearHotbar(player);
         }
@@ -592,6 +597,16 @@ public final class PartyManager {
         }
     }
 
+    public void targetClick(Player player, TargetMenu menu, int slot) {
+        boolean member = instanceOf(player.getUniqueId())
+                .map(instance -> instance.id().equals(menu.partyId()))
+                .orElse(false);
+        BoardTurnController controller = controllers.get(menu.partyId());
+        if (member && controller != null) {
+            controller.targetClick(player, menu, slot);
+        }
+    }
+
     public void shutdown() {
         waitingQueues.shutdown();
         for (UUID id : new ArrayList<>(store.all().stream().map(PartyInstance::id).toList())) {
@@ -668,6 +683,8 @@ public final class PartyManager {
                 config.economy(),
                 config.boardSpaceSettings(),
                 config.starSettings(),
+                config.spotlightSettings(),
+                config.finaleSettings(),
                 config.concurrentHops(),
                 bots
         );
@@ -701,6 +718,10 @@ public final class PartyManager {
         }
         if (lobbyHotbar != null) {
             lobbyHotbar.refreshBoardHotbar(instance);
+        }
+        if (stats != null) {
+            List<UUID> humans = online.stream().filter(p -> !bots.isBot(p)).map(Player::getUniqueId).toList();
+            stats.takePunishments(humans, punished -> punish(instance, punished));
         }
         // Give the player five seconds in the board before adding dice passengers.
         // Cross-world player teleports with passengers are not supported by Paper.
@@ -778,6 +799,20 @@ public final class PartyManager {
         }
     }
 
+    /** Puts the punishment hat on the losers of their last match who start this one. */
+    private void punish(PartyInstance instance, Set<UUID> punished) {
+        if (instance.state() != PartyState.PLAYING) {
+            return;
+        }
+        for (UUID id : punished) {
+            Player player = plugin.getServer().getPlayer(id);
+            if (player != null && player.isOnline() && instance.player(id).isPresent()
+                    && PunishmentHat.equip(plugin, messages, player)) {
+                instance.broadcast(messages.get("punishment.worn", "player", player.getName()));
+            }
+        }
+    }
+
     private void announcePodium(PartyInstance instance, boolean celebrate) {
         List<PartyPlayer> ranked = new ArrayList<>(instance.players());
         if (ranked.isEmpty()) {
@@ -785,9 +820,13 @@ public final class PartyManager {
         }
         ranked.sort(PartyPlayer.STANDING);
         PartyPlayer winner = ranked.getFirst();
+        boolean saved = celebrate && stats != null && stats.enabled();
+        List<MatchTitle.Award> awards = celebrate ? MatchTitle.award(ranked) : List.of();
+        PartyPlayer loser = ranked.getLast();
+        boolean punish = saved && ranked.size() >= PUNISHMENT_MIN_PLAYERS && !bots.isBot(loser.uuid());
         // Only a match that was played to its podium counts for careers
-        if (celebrate && stats != null && stats.enabled()) {
-            stats.saveMatch(ranked, bots::isBot);
+        if (saved) {
+            stats.saveMatch(ranked, bots::isBot, awards, punish ? loser.uuid() : null);
         }
         int roundsPlayed = instance.settings().roundLimitReached(instance.round())
                 ? instance.round()
@@ -810,6 +849,19 @@ public final class PartyManager {
                     MessageService.ph("space", pp.boardIndex()),
                     MessageService.ph("coins", pp.coins())
             ));
+        }
+        if (!awards.isEmpty()) {
+            instance.broadcast(messages.get("party.titles-header"));
+            for (MatchTitle.Award award : awards) {
+                instance.broadcast(messages.get("party.titles-line",
+                        MessageService.ph("title", messages.get("titles." + award.title().id())),
+                        MessageService.ph("player", award.playerName()),
+                        MessageService.ph("detail", messages.get("title-details." + award.title().id(),
+                                "value", Integer.toString(award.value())))));
+            }
+        }
+        if (punish) {
+            instance.broadcast(messages.get("punishment.announce", "player", loser.name()));
         }
         for (int i = 0; i < ranked.size(); i++) {
             PartyPlayer pp = ranked.get(i);
@@ -931,6 +983,7 @@ public final class PartyManager {
                     lobbyParkour.stopSilently(player);
                 }
                 PrepItems.strip(plugin, player);
+                PunishmentHat.strip(plugin, player);
                 if (lobbyHotbar != null) {
                     lobbyHotbar.clearHotbar(player);
                 }

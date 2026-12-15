@@ -1,6 +1,7 @@
 package dev.epicc.board.economy;
 
 import dev.epicc.party.PartyManager;
+import dev.epicc.party.PunishmentHat;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -78,6 +79,13 @@ public final class PrepListener implements Listener {
             }
             return;
         }
+        if (top.getHolder(false) instanceof TargetMenu menu) {
+            event.setCancelled(true);
+            if (top.equals(event.getClickedInventory()) && (event.isLeftClick() || event.isRightClick())) {
+                parties.targetClick(player, menu, event.getSlot());
+            }
+            return;
+        }
         if (tagged(event.getCurrentItem()) || tagged(event.getCursor())
                 || event.getClick() == ClickType.NUMBER_KEY
                 && tagged(player.getInventory().getItem(event.getHotbarButton()))
@@ -89,7 +97,8 @@ public final class PrepListener implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onInventoryDrag(InventoryDragEvent event) {
-        if (event.getView().getTopInventory().getHolder(false) instanceof ShopMenu || tagged(event.getOldCursor())) {
+        Object holder = event.getView().getTopInventory().getHolder(false);
+        if (holder instanceof ShopMenu || holder instanceof TargetMenu || tagged(event.getOldCursor())) {
             event.setCancelled(true);
         }
     }
@@ -117,14 +126,16 @@ public final class PrepListener implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onQuit(PlayerQuitEvent event) {
         PrepItems.strip(plugin, event.getPlayer());
+        PunishmentHat.strip(plugin, event.getPlayer());
     }
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
         PrepItems.strip(plugin, event.getPlayer());
+        PunishmentHat.strip(plugin, event.getPlayer());
     }
 
     private boolean tagged(ItemStack stack) {
-        return PrepItems.isTagged(plugin, stack);
+        return PrepItems.isTagged(plugin, stack) || PunishmentHat.is(plugin, stack);
     }
 }

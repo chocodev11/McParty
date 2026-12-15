@@ -58,6 +58,12 @@ public final class PathHopMover implements Listener {
         return hops.containsKey(playerId);
     }
 
+    /** Past the apex teleport: over the target pad and falling. */
+    public boolean isFalling(UUID playerId) {
+        Hop hop = hops.get(playerId);
+        return hop != null && hop.phase == Phase.FALL;
+    }
+
     /**
      * Animate hop to {@code dest}. {@code onDone} runs on the main thread when finished
      * (or immediately if player offline / dest null).

@@ -11,10 +11,9 @@ public enum ShopItem {
     WARP_PIPE("warp-pipe", 100, null),
     BRONZE_DIE("bronze-die", 20, DiceSkin.BRONZE),
     SILVER_DIE("silver-die", 35, DiceSkin.SILVER),
-    GOLD_DIE("gold-die", 50, DiceSkin.GOLD);
-
-    /** Held items occupy hotbar slots 3–8 during the prep phase. */
-    private static final int FIRST_HOTBAR_SLOT = 3;
+    GOLD_DIE("gold-die", 50, DiceSkin.GOLD),
+    /** Steals coins from an opponent the user picks. */
+    THIEF("thief", 40, null);
 
     private final String id;
     private final int defaultPrice;
@@ -37,10 +36,6 @@ public enum ShopItem {
     /** The extra die this item adds to a roll, if it is a die item. */
     public Optional<DiceSkin> die() {
         return Optional.ofNullable(die);
-    }
-
-    public int hotbarSlot() {
-        return FIRST_HOTBAR_SLOT + ordinal();
     }
 
     public static Optional<ShopItem> byId(String id) {

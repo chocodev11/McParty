@@ -25,7 +25,7 @@ final class ShopMenuLayoutTest {
         }
         assertEquals(ShopItem.values().length, items.size());
         assertTrue(ShopMenu.catalogItemAt(0).isEmpty());
-        assertTrue(ShopMenu.catalogItemAt(7).isEmpty());
+        assertTrue(ShopMenu.catalogItemAt(8).isEmpty());
 
         for (int slot = ShopMenu.BALANCE_SLOT_START; slot <= ShopMenu.BALANCE_SLOT_END; slot++) {
             assertTrue(ShopMenu.isBalanceSlot(slot));

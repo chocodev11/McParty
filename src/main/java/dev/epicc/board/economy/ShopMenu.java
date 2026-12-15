@@ -15,7 +15,7 @@ import java.util.UUID;
 
 /**
  * Custom 36-slot Coin Shop ("Extras") aligned to {@code gui/shop_bg.png}.
- * Row 0 (slots 1–6) shows purchasable items, row 1 (slots 10–15) previews held items,
+ * Row 0 (slots 1–7) shows purchasable items, row 1 (slots 10–16) previews held items,
  * and row 3 exposes clickable overlay buttons for the dark balance bar and green confirm/ready button.
  */
 public final class ShopMenu implements InventoryHolder {
@@ -34,7 +34,8 @@ public final class ShopMenu implements InventoryHolder {
             ShopItem.GOLD_DIE,
             ShopItem.CHAOS_DIE,
             ShopItem.DOUBLE_COINS,
-            ShopItem.WARP_PIPE
+            ShopItem.WARP_PIPE,
+            ShopItem.THIEF
     };
 
     private final UUID partyId;

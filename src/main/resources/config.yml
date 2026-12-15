@@ -50,6 +50,29 @@ board:
     enabled: true
     price: 20
     finish-bonus: 1
+  # Landings resolve one at a time while the party watches through a moving camera.
+  # mode: off | events (only special spaces, Stars, the finish and moves back) | all (every landing,
+  # and players hop one at a time). camera: false keeps the pacing without taking over the view.
+  spotlight:
+    mode: events
+    camera: true
+    # Length of a notable landing's shot and of an ordinary one in `all` mode (20 ticks = 1 s).
+    beat-ticks: 50
+    quick-ticks: 24
+  # The last `rounds` rounds of a match with party.max-rounds. Special-space coins are multiplied,
+  # the board puts `leader-bounty` coins on the leader before each minigame, the last player gets a
+  # free item when it starts, and `spotlight-all` films every hop.
+  finale:
+    rounds: 3
+    space-multiplier: 2
+    leader-bounty: 20
+    spotlight-all: true
+    catch-up-item: true
+  # A bounty costs `price` coins (once per round, from the prep hotbar) and goes into a pot on the
+  # target. The next minigame pays it to everyone placed above the target; if nobody is, the target
+  # keeps it. 0 turns bounties off.
+  bounty:
+    price: 15
   # Shop and item phase before the dice. Ends early once everyone is ready and is skipped
   # when nobody can buy or use anything.
   prep-seconds: 8
@@ -61,6 +84,8 @@ board:
     price-increase-percent: 34
     max-purchases-per-round: 1
     max-uses-per-round: 1
+    # Coins the Thief item takes from the opponent its user picks.
+    thief-coins: 12
     # Base prices; 0 removes an item from the shop.
     prices:
       double-coins: 30
@@ -69,6 +94,7 @@ board:
       bronze-die: 20
       silver-die: 35
       gold-die: 50
+      thief: 40
 
 minigame:
   # Frozen countdown before every real minigame, and the placement screen after it (0 = skip).

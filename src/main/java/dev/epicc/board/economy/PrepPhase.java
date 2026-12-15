@@ -6,6 +6,7 @@ import dev.epicc.config.MessageService;
 import dev.epicc.party.PartyInstance;
 import dev.epicc.party.PartyPlayer;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.title.Title;
 import org.bukkit.Location;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
@@ -13,6 +14,7 @@ import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -34,6 +36,12 @@ public final class PrepPhase {
 
     /** Right-clicking a block can fire the interact event twice. */
     private static final long USE_COOLDOWN_NANOS = 300_000_000L;
+    private static final int BOUNTY_SLOT = 2;
+    /** Held items fill the hotbar from here, in catalogue order. */
+    private static final int FIRST_ITEM_SLOT = 3;
+    private static final int LAST_HOTBAR_SLOT = 8;
+    private static final Title.Times TITLE_TIMES =
+            Title.Times.times(Duration.ofMillis(150), Duration.ofMillis(1800), Duration.ofMillis(400));
 
     private final JavaPlugin plugin;
     private final MessageService messages;
@@ -128,6 +136,9 @@ public final class PrepPhase {
             openShop(player);
             return Optional.empty();
         }
+        if (PrepItems.BOUNTY.equals(action)) {
+            return openTargets(player, TargetMenu.Purpose.BOUNTY);
+        }
         if (action.startsWith(PrepItems.USE_PREFIX)) {
             return ShopItem.byId(action.substring(PrepItems.USE_PREFIX.length()))
                     .flatMap(item -> useItem(player, item));
@@ -174,6 +185,129 @@ public final class PrepPhase {
         menu.select(item);
         player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7f, 1.2f);
         menu.render(messages, economy, partyPlayer);
+    }
+
+    /** A head picked in a {@link TargetMenu}: places the bounty or uses the Thief on that opponent. */
+    public void targetClick(Player player, TargetMenu menu, int slot) {
+        UUID id = player.getUniqueId();
+        if (stopped || finishing || menu.round() != round || !menu.partyId().equals(instance.id())
+                || !participants.contains(id)) {
+            return;
+        }
+        if (TargetMenu.isCloseSlot(slot)) {
+            player.closeInventory();
+            return;
+        }
+        Optional<UUID> picked = menu.targetAt(slot);
+        if (picked.isEmpty()) {
+            return;
+        }
+        player.closeInventory();
+        PartyPlayer self = instance.player(id).orElse(null);
+        PartyPlayer target = instance.player(picked.get()).orElse(null);
+        if (self == null || target == null || online(target.uuid()) == null) {
+            player.sendMessage(messages.get("shop.target-gone"));
+            return;
+        }
+        Optional<Component> refused = menu.purpose() == TargetMenu.Purpose.BOUNTY
+                ? placeBounty(self, target)
+                : steal(self, target);
+        refused.ifPresent(message -> {
+            player.sendMessage(message);
+            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1f, 0.8f);
+        });
+        render(player);
+    }
+
+    private Optional<Component> placeBounty(PartyPlayer self, PartyPlayer target) {
+        int price = economy.settings().bountyPrice();
+        return switch (economy.placeBounty(self, target, round)) {
+            case OK -> {
+                String pot = Integer.toString(economy.bounties().pot(target.uuid()));
+                instance.broadcast(messages.get("shop.bounty-placed", "player", self.name(),
+                        "target", target.name(), "coins", Integer.toString(price), "pot", pot));
+                titleAll(messages.get("shop.bounty-title", "target", target.name()),
+                        messages.get("shop.bounty-subtitle", "pot", pot), Sound.EVENT_RAID_HORN);
+                yield Optional.empty();
+            }
+            case CLOSED -> Optional.of(messages.get("shop.closed"));
+            case LIMIT -> Optional.of(messages.get("shop.bounty-limit"));
+            case NOT_ENOUGH_COINS -> Optional.of(messages.get("shop.not-enough-coins",
+                    "price", Integer.toString(price), "coins", Integer.toString(self.coins())));
+            case INVALID_TARGET -> Optional.of(messages.get("shop.target-gone"));
+        };
+    }
+
+    private Optional<Component> steal(PartyPlayer self, PartyPlayer target) {
+        if (target.coins() <= 0) {
+            return Optional.of(messages.get("shop.thief-empty", "target", target.name()));
+        }
+        Optional<Component> refused = refusal(economy.use(self.uuid(), ShopItem.THIEF, round));
+        if (refused.isPresent()) {
+            return refused;
+        }
+        int coins = economy.steal(self, target);
+        self.addCoinsStolen(coins);
+        target.addMisfortune();
+        instance.broadcast(messages.get("shop.thief-used", "player", self.name(),
+                "target", target.name(), "coins", Integer.toString(coins)));
+        titleAll(messages.get("shop.thief-title", "player", self.name()),
+                messages.get("shop.thief-subtitle", "target", target.name(), "coins", Integer.toString(coins)),
+                Sound.ENTITY_ITEM_PICKUP);
+        return Optional.empty();
+    }
+
+    /** Opens the heads of the opponents, if this player can place a bounty or use a Thief now. */
+    private Optional<Component> openTargets(Player player, TargetMenu.Purpose purpose) {
+        UUID id = player.getUniqueId();
+        PartyPlayer self = instance.player(id).orElse(null);
+        if (self == null) {
+            return Optional.of(messages.get("shop.closed"));
+        }
+        int amount;
+        if (purpose == TargetMenu.Purpose.BOUNTY) {
+            amount = economy.settings().bountyPrice();
+            if (!economy.bountiesOffered()) {
+                return Optional.of(messages.get("shop.closed"));
+            }
+            if (economy.bounties().placedIn(id, round)) {
+                return Optional.of(messages.get("shop.bounty-limit"));
+            }
+            if (self.coins() < amount) {
+                return Optional.of(messages.get("shop.not-enough-coins",
+                        "price", Integer.toString(amount), "coins", Integer.toString(self.coins())));
+            }
+        } else {
+            amount = economy.settings().thiefCoins();
+            if (economy.usable(id, ShopItem.THIEF, round) == 0) {
+                return Optional.of(messages.get(economy.locked(id, ShopItem.THIEF, round) > 0 ? "shop.locked" : "shop.not-owned"));
+            }
+            if (economy.usesLeft(id, round) == 0) {
+                return Optional.of(messages.get("shop.use-limit",
+                        "limit", Integer.toString(economy.settings().maxUsesPerRound())));
+            }
+        }
+        boolean anyone = instance.players().stream()
+                .anyMatch(other -> !other.uuid().equals(id) && online(other.uuid()) != null);
+        if (!anyone) {
+            return Optional.of(messages.get("shop.target-none"));
+        }
+        TargetMenu menu = new TargetMenu(instance.id(), round, purpose, messages);
+        menu.render(messages, instance, economy, id, other -> online(other) != null, amount);
+        player.openInventory(menu.getInventory());
+        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.2f);
+        return Optional.empty();
+    }
+
+    private void titleAll(Component title, Component subtitle, Sound sound) {
+        Title shown = Title.title(title, subtitle, TITLE_TIMES);
+        for (UUID id : participants) {
+            Player player = online(id);
+            if (player != null) {
+                player.showTitle(shown);
+                player.playSound(player.getLocation(), sound, 0.8f, 1.1f);
+            }
+        }
     }
 
     private void executePurchase(Player player, ShopMenu menu, PartyPlayer partyPlayer, ShopItem item) {
@@ -275,6 +409,10 @@ public final class PrepPhase {
         if (partyPlayer == null) {
             return Optional.of(messages.get("shop.closed"));
         }
+        if (item == ShopItem.THIEF) {
+            // Used only once a target is picked, so closing the menu costs nothing
+            return openTargets(player, TargetMenu.Purpose.THIEF);
+        }
         PartyPlayer target = null;
         if (item == ShopItem.WARP_PIPE) {
             target = warpTarget(partyPlayer);
@@ -282,14 +420,7 @@ public final class PrepPhase {
                 return Optional.of(messages.get("shop.warp-no-target"));
             }
         }
-        Optional<Component> refused = switch (economy.use(id, item, round)) {
-            case OK -> Optional.empty();
-            case NOT_OWNED -> Optional.of(messages.get("shop.not-owned"));
-            case LOCKED -> Optional.of(messages.get("shop.locked"));
-            case LIMIT -> Optional.of(messages.get("shop.use-limit",
-                    "limit", Integer.toString(economy.settings().maxUsesPerRound())));
-            case ALREADY_ACTIVE -> Optional.of(messages.get("shop.double-coins-active"));
-        };
+        Optional<Component> refused = refusal(economy.use(id, item, round));
         if (refused.isPresent()) {
             return refused;
         }
@@ -301,6 +432,17 @@ public final class PrepPhase {
         }
         render(player);
         return Optional.empty();
+    }
+
+    private Optional<Component> refusal(BoardEconomy.Use use) {
+        return switch (use) {
+            case OK -> Optional.empty();
+            case NOT_OWNED -> Optional.of(messages.get("shop.not-owned"));
+            case LOCKED -> Optional.of(messages.get("shop.locked"));
+            case LIMIT -> Optional.of(messages.get("shop.use-limit",
+                    "limit", Integer.toString(economy.settings().maxUsesPerRound())));
+            case ALREADY_ACTIVE -> Optional.of(messages.get("shop.double-coins-active"));
+        };
     }
 
     /** A random online opponent standing on another space. */
@@ -345,8 +487,9 @@ public final class PrepPhase {
     }
 
     private void closeMenu(Player player) {
-        if (player.getOpenInventory().getTopInventory().getHolder(false) instanceof ShopMenu menu
-                && menu.partyId().equals(instance.id())) {
+        Object holder = player.getOpenInventory().getTopInventory().getHolder(false);
+        if (holder instanceof ShopMenu menu && menu.partyId().equals(instance.id())
+                || holder instanceof TargetMenu targets && targets.partyId().equals(instance.id())) {
             player.closeInventory();
         }
     }
@@ -356,11 +499,20 @@ public final class PrepPhase {
         PlayerInventory inventory = player.getInventory();
         inventory.setItem(0, PrepItems.ready(plugin, messages, ready.contains(id)));
         inventory.setItem(1, PrepItems.shop(plugin, messages));
+        inventory.setItem(BOUNTY_SLOT, economy.bountiesOffered()
+                ? PrepItems.bounty(plugin, messages, economy.settings().bountyPrice(), economy.bounties().placedIn(id, round))
+                : null);
+        // Only held kinds take a slot; a player holding more kinds than slots uses the first ones first
+        int slot = FIRST_ITEM_SLOT;
         for (ShopItem item : ShopItem.values()) {
             int usable = economy.usable(id, item, round);
             int locked = economy.locked(id, item, round);
-            inventory.setItem(item.hotbarSlot(),
-                    usable + locked == 0 ? null : PrepItems.held(plugin, messages, item, usable, locked));
+            if (usable + locked > 0 && slot <= LAST_HOTBAR_SLOT) {
+                inventory.setItem(slot++, PrepItems.held(plugin, messages, item, usable, locked));
+            }
+        }
+        for (; slot <= LAST_HOTBAR_SLOT; slot++) {
+            inventory.setItem(slot, null);
         }
     }
 

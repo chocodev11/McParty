@@ -1,9 +1,12 @@
 package dev.epicc.config;
 
 import dev.epicc.board.BoardSpaceSettings;
+import dev.epicc.board.FinaleSettings;
 import dev.epicc.board.StarSettings;
 import dev.epicc.board.economy.EconomySettings;
 import dev.epicc.board.economy.ShopItem;
+import dev.epicc.board.spotlight.SpotlightMode;
+import dev.epicc.board.spotlight.SpotlightSettings;
 import dev.epicc.minigame.ColorChaosSettings;
 import dev.epicc.minigame.ElytraSettings;
 import dev.epicc.minigame.HotPotatoSettings;
@@ -66,6 +69,8 @@ public final class PluginConfig {
     private int boardSpaceCoinMax;
     private int boardSpaceTrapCoins;
     private StarSettings stars;
+    private SpotlightSettings spotlight;
+    private FinaleSettings finale;
     private EconomySettings economy;
     private int dummyDurationSeconds;
     private List<Integer> dummyCoinRewards;
@@ -193,6 +198,19 @@ public final class PluginConfig {
                 Math.max(0, c.getInt("board.stars.price", 20)),
                 Math.max(0, c.getInt("board.stars.finish-bonus", 1))
         );
+        spotlight = new SpotlightSettings(
+                SpotlightMode.parse(c.getString("board.spotlight.mode"), SpotlightMode.EVENTS),
+                c.getBoolean("board.spotlight.camera", true),
+                Math.clamp(c.getInt("board.spotlight.beat-ticks", 50), 12, 200),
+                Math.clamp(c.getInt("board.spotlight.quick-ticks", 24), 12, 200)
+        );
+        finale = new FinaleSettings(
+                Math.max(0, c.getInt("board.finale.rounds", 3)),
+                Math.max(1, c.getInt("board.finale.space-multiplier", 2)),
+                Math.max(0, c.getInt("board.finale.leader-bounty", 20)),
+                c.getBoolean("board.finale.spotlight-all", true),
+                c.getBoolean("board.finale.catch-up-item", true)
+        );
         Map<ShopItem, Integer> shopPrices = new EnumMap<>(ShopItem.class);
         for (ShopItem item : ShopItem.values()) {
             shopPrices.put(item, Math.max(0, c.getInt("board.shop.prices." + item.id(), item.defaultPrice())));
@@ -205,7 +223,9 @@ public final class PluginConfig {
                 Math.max(0, c.getInt("board.shop.max-purchases-per-round", 1)),
                 Math.max(0, c.getInt("board.shop.max-uses-per-round", 1)),
                 c.getBoolean("board.shop.usable-same-round", true),
-                shopPrices
+                shopPrices,
+                Math.max(0, c.getInt("board.bounty.price", 15)),
+                Math.max(0, c.getInt("board.shop.thief-coins", 12))
         );
 
         dummyDurationSeconds = c.getInt("minigame.dummy-duration-seconds", 5);
@@ -687,6 +707,8 @@ public final class PluginConfig {
     }
     public EconomySettings economy() { return economy; }
     public StarSettings starSettings() { return stars; }
+    public SpotlightSettings spotlightSettings() { return spotlight; }
+    public FinaleSettings finaleSettings() { return finale; }
     public int dummyDurationSeconds() { return dummyDurationSeconds; }
     public List<Integer> dummyCoinRewards() { return dummyCoinRewards; }
     public int minigameIntroSeconds() { return minigameIntroSeconds; }

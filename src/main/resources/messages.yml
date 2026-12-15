@@ -46,6 +46,8 @@ party:
   results-winner-subtitle: "<green>đã giành chiến thắng!</green> <dark_gray>·</dark_gray> <white>Hạng <#fcca32>#<place></#fcca32></white>"
   results-self: "{prefix}Hạng của bạn: <#fcca32>#<place></#fcca32> <gray>|</gray> <#fcca32><stars> sao</#fcca32> <gray>|</gray> <white>Ô <space></white> <gray>|</gray> <#fcca32><coins> xu</#fcca32> <gray>|</gray> <green><wins> thắng minigame</green> <gray>(<rounds> round)</gray>"
   results-next: "<gray>Đang quay lại sảnh chờ...</gray>"
+  titles-header: "  <#fcca32><bold>DANH HIỆU</bold></#fcca32>"
+  titles-line: "  <title> <dark_gray>·</dark_gray> <white><player></white> <gray>(<detail>)</gray>"
   results-saved: "{prefix}<gray>Đã lưu vào hồ sơ:</gray> <#fcca32>+<stars> %img_hud_star%</#fcca32> <dark_gray>·</dark_gray> <#fcca32>+<coins> %img_hud_coin%</#fcca32> <gray>— xem bằng</gray> <white>/party stats</white>"
   item-play-again: "<green><bold>Chơi lại ngay</bold></green> <gray>(chuột phải)</gray>"
   item-play-again-lore: "<gray>Vào hàng chờ ván mới lập tức</gray>"
@@ -91,7 +93,7 @@ board:
   space-lucky-item: "{prefix}<white><player></white> mở ô <aqua>?</aqua> và nhận <item>!"
   space-lucky-coins: "{prefix}<white><player></white> mở ô <aqua>?</aqua> và trúng <#fcca32>+<coins> xu</#fcca32>!"
   space-lucky-boost: "{prefix}<white><player></white> nhận tăng tốc từ ô <aqua>?</aqua>, tiến thêm <#fcca32><steps> ô</#fcca32> tới ô <space>!"
-  space-event-rain: "{prefix}<light_purple><bold>SỰ KIỆN!</bold></light_purple> <white><player></white> gọi mưa xu — mọi người nhận <#fcca32>+3 xu</#fcca32>!"
+  space-event-rain: "{prefix}<light_purple><bold>SỰ KIỆN!</bold></light_purple> <white><player></white> gọi mưa xu — mọi người nhận <#fcca32>+<coins> xu</#fcca32>, người gọi nhận gấp đôi!"
   space-event-swap: "{prefix}<light_purple><bold>SỰ KIỆN!</bold></light_purple> <white><player></white> hoán đổi vị trí với <white><target></white>!"
   space-event-heist: "{prefix}<light_purple><bold>SỰ KIỆN!</bold></light_purple> <white><player></white> cướp <#fcca32><coins> xu</#fcca32> của <white><target></white>!"
   space-event-gust: "{prefix}<light_purple><bold>SỰ KIỆN!</bold></light_purple> Gió ngược đẩy người dẫn đầu lùi <red>1 ô</red>!"
@@ -108,6 +110,17 @@ board:
   star-too-poor: "{prefix}<yellow>Bạn đi qua ô Sao nhưng cần <price> xu (đang có <coins>).</yellow>"
   star-moved: "{prefix}<#fcca32>★</#fcca32> Ô Sao đang ở <#fcca32>ô <space></#fcca32> — đi qua với <#fcca32><price> xu</#fcca32> để mua."
   star-finish: "{prefix}<white><player></white> về đích và nhận <#fcca32>+<bonus> sao</#fcca32>! <gray>(<stars> sao)</gray>"
+  # Spotlight: cả party xem từng cú đáp qua camera; tiêu đề là tên người đang được quay
+  spotlight-name: "<white><player></white>"
+  # Hồi kết: các round cuối của trận có giới hạn round
+  finale-title: "<font:mcparty:title><red>HỒI KẾT</red></font>"
+  finale-subtitle: "<white>Còn <#fcca32><rounds></#fcca32> round — mọi thứ có thể đảo ngược!</white>"
+  finale-start: "{prefix}<red><bold>HỒI KẾT!</bold></red> <rounds> round cuối: ô đặc biệt <#fcca32>x<multiplier> xu</#fcca32>, người dẫn đầu bị treo thưởng trước mỗi minigame."
+  finale-catch-up: "{prefix}<white><player></white> đang bét bảng nên được tặng <item> để lật kèo!"
+  finale-leader-bounty: "{prefix}<red>Treo thưởng!</red> Bàn cờ đặt <#fcca32><coins> xu</#fcca32> lên đầu người dẫn đầu <white><player></white> <gray>(tổng <pot> xu)</gray> — xếp trên họ ở minigame này để chia nhau!"
+  # Treo thưởng được trả sau minigame kế tiếp có người bị treo
+  bounty-claimed: "{prefix}<#fcca32><hunters></#fcca32> vượt mặt <white><target></white> và chia nhau <#fcca32><coins> xu</#fcca32> tiền thưởng!"
+  bounty-kept: "{prefix}Không ai vượt được <white><player></white> — họ giữ luôn <#fcca32><coins> xu</#fcca32> tiền thưởng!"
   item-standings: "<#fcca32>Bảng xếp hạng</#fcca32> <gray>(chuột phải)</gray>"
   item-standings-lore: "<gray>Xem hạng, sao, vị trí, xu và số trận thắng</gray>"
 
@@ -130,6 +143,7 @@ shop:
     bronze-die: "<#cd7f32>Xúc xắc đồng"
     silver-die: "<#c0c8d2>Xúc xắc bạc"
     gold-die: "<#ffc81e>Xúc xắc vàng"
+    thief: "<red>Kẻ trộm"
   descriptions:
     double-coins: "<white>Nhân đôi xu nhận được ở minigame tiếp theo.</white>"
     chaos-die: "<white>Lăn thêm một viên xúc xắc từ -3 đến 6.</white>"
@@ -137,6 +151,8 @@ shop:
     bronze-die: "<white>Lăn thêm một viên xúc xắc từ 1 đến 3.</white>"
     silver-die: "<white>Lăn thêm một viên xúc xắc từ 2 đến 5.</white>"
     gold-die: "<white>Lăn thêm một viên xúc xắc từ 4 đến 6.</white>"
+    thief: "<white>Chọn một đối thủ và lấy xu của họ.</white>"
+    bounty: "<white>Trả <#fcca32><price> xu</#fcca32> để treo thưởng lên đầu một đối thủ. Ai xếp trên họ ở minigame tới sẽ chia nhau tiền thưởng.</white>"
   warnings:
     chaos-die: "<red>Lưu ý: có thể bị lùi từ -3 đến -1 ô!</red>"
     warp-pipe: "<red>Lưu ý: có thể đưa tới người đang đứng sau bạn!</red>"
@@ -161,6 +177,30 @@ shop:
   warp-used: "{prefix}<player> chui ống tới chỗ <target> — ô <space>!"
   warp-no-target: "{prefix}<red>Không có đối thủ nào ở ô khác để dịch chuyển tới.</red>"
   closed: "{prefix}<red>Cửa hàng chỉ mở trong pha chuẩn bị.</red>"
+  # Treo thưởng (nút trên hotbar) và Kẻ trộm: chọn đối thủ trong menu đầu người
+  item-bounty: "<red>Treo thưởng</red> <gray>(<price> xu, chuột phải)</gray>"
+  item-bounty-done: "<gray>Đã treo thưởng round này</gray>"
+  target-title-bounty: "Treo thưởng ai?"
+  target-title-thief: "Trộm của ai?"
+  target-entry: "<white><player></white>"
+  target-coins: "<gray>Xu:</gray> <#fcca32><coins></#fcca32>"
+  target-stars: "<gray>Sao:</gray> <#fcca32><stars></#fcca32>"
+  target-bounty: "<red>Đang bị treo <coins> xu</red>"
+  target-hint-bounty: "<#fcca32>Chuột trái</#fcca32> <dark_gray>»</dark_gray> <white>Treo <coins> xu lên đầu người này</white>"
+  target-hint-thief: "<#fcca32>Chuột trái</#fcca32> <dark_gray>»</dark_gray> <white>Lấy tối đa <coins> xu</white>"
+  target-info-bounty: "<red>Treo thưởng</red> <gray>— <coins> xu</gray>"
+  target-info-thief: "<red>Kẻ trộm</red> <gray>— tối đa <coins> xu</gray>"
+  target-info-lore: "<gray>Chọn một đối thủ ở trên</gray>"
+  target-gone: "{prefix}<red>Người này không còn trong trận.</red>"
+  target-none: "{prefix}<red>Không có đối thủ nào để chọn.</red>"
+  bounty-placed: "{prefix}<white><player></white> treo <#fcca32><coins> xu</#fcca32> lên đầu <white><target></white>! <gray>(tổng <pot> xu)</gray>"
+  bounty-title: "<font:mcparty:title><red>TREO THƯỞNG</red></font>"
+  bounty-subtitle: "<white><target></white> <gray>—</gray> <#fcca32><pot> xu</#fcca32>"
+  bounty-limit: "{prefix}<red>Mỗi round chỉ treo thưởng được một lần.</red>"
+  thief-used: "{prefix}<white><player></white> trộm <#fcca32><coins> xu</#fcca32> của <white><target></white>!"
+  thief-title: "<font:mcparty:title><red>CÓ TRỘM!</red></font>"
+  thief-subtitle: "<white><target></white> <red>-<coins> xu</red>"
+  thief-empty: "{prefix}<red><target> không có xu nào để trộm.</red>"
 
 minigame:
   dummy-started: "{prefix}<name> đã bắt đầu!"
@@ -596,9 +636,30 @@ stats:
   records-line: "   <white><game></white><gray>:</gray> <#fcca32><value></#fcca32>"
   records-line-top: "   <white><game></white><gray>:</gray> <#fcca32><value></#fcca32> <yellow>(kỷ lục máy chủ)</yellow>"
   records-none: "  <gray>Chưa có kỷ lục minigame nào.</gray>"
+  titles: "  <gray>Danh hiệu:</gray> <titles>"
+  title-entry: "<title> <gray>x<times></gray>"
   not-found: "{prefix}<red>Chưa có hồ sơ của <player>.</red>"
   disabled: "{prefix}<red>Hồ sơ đang tắt vì không mở được cơ sở dữ liệu.</red>"
   failed: "{prefix}<red>Không tải được hồ sơ, hãy thử lại sau.</red>"
+
+# Danh hiệu cuối trận (id lưu trong stats.db)
+titles:
+  minigame-king: "<#fcca32>Vua minigame</#fcca32>"
+  master-thief: "<red>Siêu trộm</red>"
+  bounty-hunter: "<gold>Thợ săn tiền thưởng</gold>"
+  unluckiest: "<dark_purple>Đen nhất trận</dark_purple>"
+title-details:
+  minigame-king: "<value> minigame thắng"
+  master-thief: "trộm <value> xu"
+  bounty-hunter: "<value> xu tiền thưởng"
+  unluckiest: "<value> lần xui xẻo"
+
+# Người bét bảng (trận từ 3 người) phải đội nồi cả trận sau
+punishment:
+  announce: "{prefix}<white><player></white> bét bảng và sẽ phải <red>đội nồi</red> cả trận sau!"
+  worn: "{prefix}<white><player></white> đang <red>đội nồi</red> vì bét bảng trận trước!"
+  hat-name: "<red>Nồi của kẻ bét bảng</red>"
+  hat-lore: "<gray>Bét bảng trận trước — tháo ra khi trận này kết thúc</gray>"
 
 resource-pack:
   prompt: "<white>McParty cần resource pack này để hiển thị xúc xắc tùy chỉnh.</white>"

@@ -6,21 +6,26 @@ import dev.epicc.minigame.MinigameRegistry;
 import dev.epicc.minigame.MinigameResult;
 import dev.epicc.minigame.RaceTracker;
 import dev.epicc.minigame.RecordKind;
+import dev.epicc.party.MatchTitle;
 import dev.epicc.party.PartyPlayer;
 import dev.epicc.stats.StatsStore.MatchOutcome;
 import dev.epicc.stats.StatsStore.RecordSubmission;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.JoinConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.logging.Level;
 
@@ -39,7 +44,7 @@ public final class StatsService {
     /** Best record per game id, loaded at start and kept current by new server records. */
     private final Map<String, MinigameRecord> serverRecords = new ConcurrentHashMap<>();
 
-    private record Profile(CareerStats career, List<MinigameRecord> records) {
+    private record Profile(CareerStats career, List<MinigameRecord> records, Map<String, Integer> titles) {
     }
 
     public StatsService(JavaPlugin plugin, MessageService messages, MinigameRegistry games, StatsStore store) {
@@ -64,17 +69,26 @@ public final class StatsService {
         return store != null;
     }
 
-    /** Adds a finished match to the career of every human in {@code ranked}, best first. */
-    public void saveMatch(List<PartyPlayer> ranked, Predicate<UUID> isBot) {
+    /**
+     * Adds a finished match to the career of every human in {@code ranked}, best first, with the titles
+     * they earned. {@code punished} (may be null) starts their next match punished.
+     */
+    public void saveMatch(List<PartyPlayer> ranked, Predicate<UUID> isBot, List<MatchTitle.Award> awards,
+                          UUID punished) {
         if (store == null) {
             return;
+        }
+        Map<UUID, List<String>> titles = new HashMap<>();
+        for (MatchTitle.Award award : awards) {
+            titles.computeIfAbsent(award.playerId(), id -> new ArrayList<>()).add(award.title().id());
         }
         List<MatchOutcome> outcomes = new ArrayList<>(ranked.size());
         for (int i = 0; i < ranked.size(); i++) {
             PartyPlayer player = ranked.get(i);
             if (!isBot.test(player.uuid())) {
                 outcomes.add(new MatchOutcome(player.uuid(), player.name(), i == 0,
-                        player.stars(), player.coins(), player.minigameWins()));
+                        player.stars(), player.coins(), player.minigameWins(),
+                        titles.getOrDefault(player.uuid(), List.of()), player.uuid().equals(punished)));
             }
         }
         if (outcomes.isEmpty()) {
@@ -83,6 +97,20 @@ public final class StatsService {
         store.saveMatch(outcomes).whenComplete((ignored, error) -> {
             if (error != null) {
                 plugin.getLogger().log(Level.WARNING, "Could not save match stats", error);
+            }
+        });
+    }
+
+    /** Hands the players of {@code playerIds} who start this match punished to {@code punished}, on the main thread. */
+    public void takePunishments(Collection<UUID> playerIds, Consumer<Set<UUID>> punished) {
+        if (store == null || playerIds.isEmpty()) {
+            return;
+        }
+        store.takePunishments(playerIds).whenComplete((ids, error) -> {
+            if (error != null) {
+                plugin.getLogger().log(Level.WARNING, "Could not read punishments", error);
+            } else if (!ids.isEmpty()) {
+                runSync(() -> punished.accept(ids));
             }
         });
     }
@@ -135,7 +163,8 @@ public final class StatsService {
                 : store.careerByName(targetName);
         lookup.thenCompose(career -> career
                         .map(found -> store.personalRecords(found.playerId())
-                                .thenApply(records -> Optional.of(new Profile(found, records))))
+                                .thenCombine(store.titles(found.playerId()),
+                                        (records, titles) -> Optional.of(new Profile(found, records, titles))))
                         .orElseGet(() -> CompletableFuture.completedFuture(Optional.empty())))
                 .whenComplete((profile, error) -> runSync(() -> {
                     if (!viewer.isOnline()) {
@@ -166,6 +195,12 @@ public final class StatsService {
         messages.send(viewer, "stats.career-rewards",
                 "stars", Integer.toString(career.stars()), "coins", Integer.toString(career.coins()),
                 "minigame_wins", Integer.toString(career.minigameWins()));
+        if (!profile.titles().isEmpty()) {
+            List<Component> titles = new ArrayList<>(profile.titles().size());
+            profile.titles().forEach((id, times) -> titles.add(messages.get("stats.title-entry",
+                    ph("title", messages.get("titles." + id)), ph("times", times))));
+            messages.send(viewer, "stats.titles", ph("titles", Component.join(JoinConfiguration.commas(true), titles)));
+        }
         if (profile.records().isEmpty()) {
             messages.send(viewer, "stats.records-none");
             return;

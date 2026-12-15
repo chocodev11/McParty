@@ -25,6 +25,7 @@ public final class PrepItems {
     private static final String KEY_ACTION = "board_prep_action";
     public static final String READY = "ready";
     static final String SHOP = "shop";
+    static final String BOUNTY = "bounty";
     static final String USE_PREFIX = "use:";
 
     private PrepItems() {
@@ -46,6 +47,17 @@ public final class PrepItems {
             meta.setItemModel(new NamespacedKey("mcparty", "ui_shop"));
         });
         return tag(plugin, stack, SHOP);
+    }
+
+    /** Puts this round's bounty on an opponent; greyed out once placed. */
+    public static ItemStack bounty(Plugin plugin, MessageService messages, int price, boolean placed) {
+        ItemStack stack = new ItemStack(placed ? Material.PAPER : Material.NAME_TAG);
+        stack.editMeta(meta -> {
+            meta.displayName(line(messages.get(placed ? "shop.item-bounty-done" : "shop.item-bounty",
+                    "price", Integer.toString(price))));
+            meta.lore(List.of(line(messages.get("shop.descriptions.bounty", "price", Integer.toString(price)))));
+        });
+        return tag(plugin, stack, BOUNTY);
     }
 
     /** Held units of {@code item}; right-click uses one. */
@@ -80,6 +92,7 @@ public final class PrepItems {
                 s.editMeta(meta -> meta.setItemModel(new NamespacedKey("mcparty", "ui_warp_pipe")));
                 yield s;
             }
+            case THIEF -> new ItemStack(Material.SHEARS);
             default -> item.die()
                     .map(skin -> DiceItems.face(skin, skin.maxFace()))
                     .orElseGet(() -> new ItemStack(Material.PAPER));

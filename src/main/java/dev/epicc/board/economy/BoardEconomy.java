@@ -25,6 +25,8 @@ public final class BoardEconomy {
 
     public enum Use { OK, NOT_OWNED, LOCKED, LIMIT, ALREADY_ACTIVE }
 
+    public enum Bounty { OK, CLOSED, LIMIT, NOT_ENOUGH_COINS, INVALID_TARGET }
+
     public record Payout(UUID playerId, int coins, boolean doubled) {
     }
 
@@ -36,6 +38,7 @@ public final class BoardEconomy {
 
     private final EconomySettings settings;
     private final Map<UUID, Account> accounts = new HashMap<>();
+    private final BountyBoard bounties = new BountyBoard();
 
     public BoardEconomy(EconomySettings settings) {
         this.settings = settings;
@@ -43,6 +46,42 @@ public final class BoardEconomy {
 
     public EconomySettings settings() {
         return settings;
+    }
+
+    public BountyBoard bounties() {
+        return bounties;
+    }
+
+    public boolean bountiesOffered() {
+        return settings.bountyPrice() > 0;
+    }
+
+    /** This round's bounty of {@code placer}: {@code bounty-price} coins from them onto the target's head. */
+    public Bounty placeBounty(PartyPlayer placer, PartyPlayer target, int round) {
+        if (!bountiesOffered()) {
+            return Bounty.CLOSED;
+        }
+        if (placer.uuid().equals(target.uuid())) {
+            return Bounty.INVALID_TARGET;
+        }
+        if (bounties.placedIn(placer.uuid(), round)) {
+            return Bounty.LIMIT;
+        }
+        if (!placer.spendCoins(settings.bountyPrice())) {
+            return Bounty.NOT_ENOUGH_COINS;
+        }
+        bounties.place(placer.uuid(), target.uuid(), settings.bountyPrice(), round);
+        return Bounty.OK;
+    }
+
+    /** Moves up to {@code thief-coins} from {@code target} to {@code thief}; returns the coins taken. */
+    public int steal(PartyPlayer thief, PartyPlayer target) {
+        int coins = Math.min(settings.thiefCoins(), target.coins());
+        if (coins <= 0 || !target.spendCoins(coins)) {
+            return 0;
+        }
+        thief.addCoins(coins);
+        return coins;
     }
 
     /**
@@ -204,6 +243,9 @@ public final class BoardEconomy {
                 }
             }
         }
+        if (bountiesOffered() && !bounties.placedIn(id, round) && player.coins() >= settings.bountyPrice()) {
+            return true;
+        }
         if (purchasesLeft(id, round) == 0) {
             return false;
         }
@@ -217,6 +259,7 @@ public final class BoardEconomy {
 
     public void remove(UUID id) {
         accounts.remove(id);
+        bounties.remove(id);
     }
 
     private List<Integer> units(UUID id, ShopItem item) {

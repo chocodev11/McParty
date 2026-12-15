@@ -5,11 +5,16 @@ import dev.epicc.board.dice.DicePresenter;
 import dev.epicc.board.dice.DiceSkin;
 import dev.epicc.board.dice.DieSpec;
 import dev.epicc.board.economy.BoardEconomy;
+import dev.epicc.board.economy.BountyBoard;
 import dev.epicc.board.economy.EconomySettings;
 import dev.epicc.board.economy.PrepItems;
 import dev.epicc.board.economy.PrepPhase;
 import dev.epicc.board.economy.ShopItem;
 import dev.epicc.board.economy.ShopMenu;
+import dev.epicc.board.economy.TargetMenu;
+import dev.epicc.board.spotlight.SpotlightDirector;
+import dev.epicc.board.spotlight.SpotlightMode;
+import dev.epicc.board.spotlight.SpotlightSettings;
 import dev.epicc.bot.BotService;
 import dev.epicc.config.MessageService;
 import dev.epicc.minigame.MinigameManager;
@@ -43,12 +48,15 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 /**
  * Board round loop: optional prep phase (shop, items) → everyone rolls at once (private dice) →
  * when all settled, hop (concurrent or sequential) → space effects → minigame → coins and bonus dice.
  * Dice hats appear on settle and are cleared before the minigame starts. A forward move that passes
  * the Star space buys a Star when the player can pay; reaching the finish adds bonus stars.
+ * The spotlight resolves landings one at a time and films them; the finale (last rounds of a capped
+ * match) multiplies space coins, puts a bounty on the leader and can film every hop.
  */
 public final class BoardTurnController {
 
@@ -57,6 +65,11 @@ public final class BoardTurnController {
             Title.Times.times(Duration.ofMillis(100), Duration.ofMillis(1400), Duration.ofMillis(300));
     private static final Title.Times RETURN_RANK_TIMES =
             Title.Times.times(Duration.ofMillis(200), Duration.ofMillis(2200), Duration.ofMillis(300));
+    private static final Title.Times FINALE_TITLE_TIMES =
+            Title.Times.times(Duration.ofMillis(300), Duration.ofMillis(3000), Duration.ofMillis(700));
+
+    private record Landing(PartyPlayer player, int from, int to) {
+    }
 
     private final JavaPlugin plugin;
     private final MessageService messages;
@@ -68,6 +81,9 @@ public final class BoardTurnController {
     private final EconomySettings economySettings;
     private final BoardSpaceSettings spaceSettings;
     private final StarSettings starSettings;
+    private final SpotlightSettings spotlightSettings;
+    private final FinaleSettings finaleSettings;
+    private final SpotlightDirector spotlight;
     private final boolean concurrentHops;
     private final BotService bots;
     private final BoardEconomy economy;
@@ -78,6 +94,9 @@ public final class BoardTurnController {
     private BoardStar star = new BoardStar();
     /** Players already paid their finish stars. */
     private final Set<UUID> finishers = new HashSet<>();
+    /** Space cues go to the whole party while a spotlight beat resolves a landing. */
+    private boolean spotlit;
+    private boolean finaleOpened;
     private boolean waitingForRoll;
     private boolean inMinigame;
     private boolean moving;
@@ -109,6 +128,8 @@ public final class BoardTurnController {
             EconomySettings economySettings,
             BoardSpaceSettings spaceSettings,
             StarSettings starSettings,
+            SpotlightSettings spotlightSettings,
+            FinaleSettings finaleSettings,
             boolean concurrentHops,
             BotService bots
     ) {
@@ -122,6 +143,9 @@ public final class BoardTurnController {
         this.economySettings = economySettings;
         this.spaceSettings = spaceSettings == null ? BoardSpaceSettings.disabled() : spaceSettings;
         this.starSettings = starSettings;
+        this.spotlightSettings = spotlightSettings;
+        this.finaleSettings = finaleSettings;
+        this.spotlight = new SpotlightDirector(plugin, bots, pathHopMover, spotlightSettings.camera());
         this.concurrentHops = concurrentHops;
         this.bots = bots;
         this.economy = new BoardEconomy(economySettings);
@@ -144,6 +168,7 @@ public final class BoardTurnController {
                        ArenaTransitions arenaTransitions) {
         cancelMinigameRevealDelay();
         stopPrep();
+        spotlight.wrap();
         spaceDecorator.clear();
         this.instance = instance;
         this.onRoundEnd = onRoundEnd;
@@ -158,6 +183,7 @@ public final class BoardTurnController {
         this.moveIndex = 0;
         this.star = new BoardStar();
         this.finishers.clear();
+        this.finaleOpened = false;
         if (instance != null && instance.slot() != null) {
             long seed = instance.id().getLeastSignificantBits() ^ instance.slot().id().hashCode();
             this.spaceLayout = BoardSpaceLayout.generate(instance.slot().path().size(), seed, spaceSettings.enabled());
@@ -207,7 +233,14 @@ public final class BoardTurnController {
         }
     }
 
+    public void targetClick(Player player, TargetMenu menu, int slot) {
+        if (prep != null) {
+            prep.targetClick(player, menu, slot);
+        }
+    }
+
     public void onPlayerLeft(Player player) {
+        spotlight.release(player);
         if (prep != null) {
             prep.leave(player);
         }
@@ -216,6 +249,7 @@ public final class BoardTurnController {
 
     public void stop() {
         stopPrep();
+        spotlight.wrap();
         spaceDecorator.clear();
         for (UUID id : new ArrayList<>(pendingRollers.keySet())) {
             dicePresenter.cancel(id);
@@ -256,6 +290,10 @@ public final class BoardTurnController {
         }
 
         int round = instance.round();
+        if (!finaleOpened && finaleSettings.opens(round, instance.settings().maxRounds())) {
+            finaleOpened = true;
+            openFinale(online);
+        }
         boolean anyoneCanAct = false;
         for (Player player : online) {
             PartyPlayer partyPlayer = instance.player(player.getUniqueId()).orElse(null);
@@ -412,15 +450,20 @@ public final class BoardTurnController {
 
         moveQueue = order;
         moveIndex = 0;
-        if (concurrentHops) {
-            hopAllConcurrent(order);
+        SpotlightMode mode = spotlightMode();
+        if (concurrentHops && mode != SpotlightMode.ALL) {
+            hopAllConcurrent(order, mode == SpotlightMode.EVENTS);
         } else {
             hopNext();
         }
     }
 
-    private void hopAllConcurrent(List<UUID> order) {
-        int lastPathIndex = Math.max(0, instance.slot().path().size() - 1);
+    /**
+     * Everyone hops at once. With {@code spotlightEvents} the landings wait until all have landed, then
+     * resolve one at a time in party order, the notable ones under the spotlight.
+     */
+    private void hopAllConcurrent(List<UUID> order, boolean spotlightEvents) {
+        int lastPathIndex = lastPathIndex();
         List<UUID> hopping = new ArrayList<>();
         for (UUID id : order) {
             Integer roll = settledRolls.get(id);
@@ -450,13 +493,22 @@ public final class BoardTurnController {
         moving = true;
         AtomicInteger remaining = new AtomicInteger(hopping.size());
         AtomicBoolean finishTriggered = new AtomicBoolean(false);
+        List<Landing> landings = new ArrayList<>();
+        Runnable allLanded = () -> {
+            if (!spotlightEvents) {
+                finishConcurrentMoves(finishTriggered.get());
+                return;
+            }
+            landings.sort(Comparator.comparingInt(landing -> order.indexOf(landing.player().uuid())));
+            resolveLandings(landings, 0, false);
+        };
         for (UUID id : hopping) {
             Integer roll = settledRolls.get(id);
             PartyPlayer partyPlayer = instance.player(id).orElse(null);
             Player player = plugin.getServer().getPlayer(id);
             if (roll == null || partyPlayer == null || player == null || !player.isOnline()) {
                 if (remaining.decrementAndGet() == 0) {
-                    finishConcurrentMoves(finishTriggered.get());
+                    allLanded.run();
                 }
                 continue;
             }
@@ -470,23 +522,36 @@ public final class BoardTurnController {
                     "roll", Integer.toString(Math.abs(next - from)),
                     "space", Integer.toString(next)
             ));
-            passStar(partyPlayer, player, from, next);
+            Landing landing = new Landing(partyPlayer, from, next);
+            if (!spotlightEvents) {
+                passStar(partyPlayer, player, from, next);
+            }
             pathHopMover.hop(player, dest, () -> {
-                if (instance != null && instance.state() == PartyState.PLAYING) {
-                    if (partyPlayer.boardIndex() < lastPathIndex) {
-                        applyLandingSpaceEffect(partyPlayer, partyPlayer.boardIndex(), lastPathIndex);
-                    }
-                    if (partyPlayer.boardIndex() >= lastPathIndex) {
-                        reachFinish(partyPlayer);
-                        finishTriggered.set(true);
-                    }
-                    hudRefresh.run();
+                if (spotlightEvents) {
+                    landings.add(landing);
+                } else if (land(landing, false)) {
+                    finishTriggered.set(true);
                 }
                 if (remaining.decrementAndGet() == 0) {
-                    finishConcurrentMoves(finishTriggered.get());
+                    allLanded.run();
                 }
             });
         }
+    }
+
+    private void resolveLandings(List<Landing> landings, int index, boolean reachedFinish) {
+        if (instance == null || instance.state() != PartyState.PLAYING) {
+            moving = false;
+            spotlight.wrap();
+            return;
+        }
+        if (index >= landings.size()) {
+            spotlight.wrap();
+            finishConcurrentMoves(reachedFinish);
+            return;
+        }
+        resolveLanding(landings.get(index), SpotlightMode.EVENTS, true,
+                finished -> resolveLandings(landings, index + 1, reachedFinish || finished));
     }
 
     private void finishConcurrentMoves(boolean reachedFinish) {
@@ -504,10 +569,12 @@ public final class BoardTurnController {
     private void hopNext() {
         if (instance == null || instance.state() != PartyState.PLAYING || instance.slot() == null) {
             moving = false;
+            spotlight.wrap();
             return;
         }
         if (moveIndex >= moveQueue.size()) {
             moving = false;
+            spotlight.wrap();
             scheduleMinigameThenContinue();
             return;
         }
@@ -523,9 +590,8 @@ public final class BoardTurnController {
             return;
         }
 
-        int lastPathIndex = Math.max(0, instance.slot().path().size() - 1);
         int from = partyPlayer.boardIndex();
-        int next = nextIndex(from, roll, lastPathIndex);
+        int next = nextIndex(from, roll, lastPathIndex());
         if (next == from) {
             instance.broadcast(messages.get(
                     "board.rolled-stay",
@@ -545,30 +611,134 @@ public final class BoardTurnController {
                 "roll", Integer.toString(Math.abs(next - from)),
                 "space", Integer.toString(next)
         ));
-        passStar(partyPlayer, player, from, next);
+        SpotlightMode mode = spotlightMode();
+        // Under the spotlight the Star is bought when the landing resolves, on camera
+        boolean deferStar = mode != SpotlightMode.OFF;
+        if (!deferStar) {
+            passStar(partyPlayer, player, from, next);
+        }
+        Landing landing = new Landing(partyPlayer, from, next);
 
         moving = true;
+        if (mode == SpotlightMode.ALL) {
+            spotlight.followHop(onlinePlayers(), player, player.getLocation(), dest);
+        }
         pathHopMover.hop(player, dest, () -> {
             moveIndex++;
-            Player landedPlayer = plugin.getServer().getPlayer(id);
-            if (partyPlayer.boardIndex() >= lastPathIndex
-                    && landedPlayer != null
-                    && landedPlayer.isOnline()) {
-                reachFinish(partyPlayer);
-                instance.requestEnd("Reached last slot");
-                return;
-            }
-            if (instance != null && instance.state() == PartyState.PLAYING) {
-                applyLandingSpaceEffect(partyPlayer, partyPlayer.boardIndex(), lastPathIndex);
-                hudRefresh.run();
-                if (partyPlayer.boardIndex() >= lastPathIndex) {
-                    reachFinish(partyPlayer);
+            resolveLanding(landing, mode, deferStar, finished -> {
+                if (finished) {
+                    spotlight.wrap();
                     instance.requestEnd("Reached last slot");
                     return;
                 }
-            }
-            hopNext();
+                hopNext();
+            });
         });
+    }
+
+    /**
+     * Resolves one landing, inside a spotlight beat when {@code mode} films it, then tells {@code then}
+     * whether it reached the finish. {@code EVENTS} films only notable landings, {@code ALL} every one.
+     */
+    private void resolveLanding(Landing landing, SpotlightMode mode, boolean passStar, Consumer<Boolean> then) {
+        // A hop released after the match stopped still calls back
+        if (instance == null || instance.state() != PartyState.PLAYING) {
+            then.accept(false);
+            return;
+        }
+        Player actor = plugin.getServer().getPlayer(landing.player().uuid());
+        boolean notable = notable(landing, passStar);
+        if (actor == null || !actor.isOnline() || mode == SpotlightMode.OFF
+                || mode == SpotlightMode.EVENTS && !notable) {
+            then.accept(land(landing, passStar));
+            return;
+        }
+        AtomicBoolean finished = new AtomicBoolean();
+        int ticks = notable ? spotlightSettings.beatTicks() : spotlightSettings.quickTicks();
+        spotlight.beat(onlinePlayers(), actor, ticks, () -> {
+            spotlit = true;
+            try {
+                finished.set(land(landing, passStar));
+            } finally {
+                spotlit = false;
+            }
+        }, () -> then.accept(finished.get()));
+    }
+
+    /** A special space, a Star the player can pay for, the finish or a move back. */
+    private boolean notable(Landing landing, boolean passStar) {
+        PartyPlayer actor = landing.player();
+        int at = actor.boardIndex();
+        if (at < landing.from() || at >= lastPathIndex()) {
+            return true;
+        }
+        BoardSpaceType type = spaceLayout.typeAt(at);
+        if (spaceSettings.enabled()
+                && (type == BoardSpaceType.LUCKY || type == BoardSpaceType.EVENT || type == BoardSpaceType.TRAP)) {
+            return true;
+        }
+        return passStar && starSettings.enabled() && star.passedBy(landing.from(), landing.to())
+                && actor.coins() >= starSettings.price();
+    }
+
+    /** Star purchase, space effect and finish bonus of one landing; true when it reached the finish. */
+    private boolean land(Landing landing, boolean passStar) {
+        PartyPlayer actor = landing.player();
+        if (instance == null || instance.state() != PartyState.PLAYING || instance.player(actor.uuid()).isEmpty()) {
+            return false;
+        }
+        int lastPathIndex = lastPathIndex();
+        if (passStar) {
+            passStar(actor, plugin.getServer().getPlayer(actor.uuid()), landing.from(), landing.to());
+        }
+        if (actor.boardIndex() < lastPathIndex) {
+            applyLandingSpaceEffect(actor, actor.boardIndex(), lastPathIndex);
+        }
+        boolean finished = actor.boardIndex() >= lastPathIndex;
+        if (finished) {
+            reachFinish(actor);
+        }
+        hudRefresh.run();
+        return finished;
+    }
+
+    private int lastPathIndex() {
+        return Math.max(0, instance.slot().path().size() - 1);
+    }
+
+    private SpotlightMode spotlightMode() {
+        return finale() && finaleSettings.spotlightAll() ? SpotlightMode.ALL : spotlightSettings.mode();
+    }
+
+    /** Whether this round is one of the finale rounds of a match with a round limit. */
+    private boolean finale() {
+        return finaleSettings.active(instance.round(), instance.settings().maxRounds());
+    }
+
+    /** Announces the finale and hands the last player a free item. */
+    private void openFinale(List<Player> online) {
+        int rounds = Math.min(finaleSettings.rounds(), instance.settings().maxRounds() - instance.round());
+        Title title = Title.title(messages.get("board.finale-title"),
+                messages.get("board.finale-subtitle", "rounds", Integer.toString(rounds)), FINALE_TITLE_TIMES);
+        for (Player player : online) {
+            if (!bots.isBot(player)) {
+                player.showTitle(title);
+                player.playSound(player.getLocation(), Sound.ENTITY_ENDER_DRAGON_GROWL, 0.6f, 1.0f);
+            }
+        }
+        instance.broadcast(messages.get("board.finale-start",
+                "rounds", Integer.toString(rounds),
+                "multiplier", Integer.toString(Math.max(1, finaleSettings.spaceMultiplier()))));
+        if (!finaleSettings.catchUpItem() || instance.players().size() < 2) {
+            return;
+        }
+        PartyPlayer last = instance.players().stream().max(PartyPlayer.STANDING).orElseThrow();
+        ShopItem[] pool = ShopItem.values();
+        ShopItem gift = pool[ThreadLocalRandom.current().nextInt(pool.length)];
+        economy.grantItem(last.uuid(), gift, instance.round());
+        instance.broadcast(messages.get("board.finale-catch-up",
+                MessageService.ph("player", last.name()),
+                MessageService.ph("item", messages.get("shop.names." + gift.id()))));
     }
 
     private void applyLandingSpaceEffect(PartyPlayer actor, int spaceIndex, int lastPathIndex) {
@@ -581,23 +751,25 @@ public final class BoardTurnController {
         }
         Player player = plugin.getServer().getPlayer(actor.uuid());
         ThreadLocalRandom rng = ThreadLocalRandom.current();
+        int multiplier = finaleSettings.multiplier(instance.round(), instance.settings().maxRounds());
         switch (type) {
             case COIN -> {
-                int gain = rng.nextInt(spaceSettings.coinMin(), spaceSettings.coinMax() + 1);
+                int gain = rng.nextInt(spaceSettings.coinMin(), spaceSettings.coinMax() + 1) * multiplier;
                 actor.addCoins(gain);
                 instance.broadcast(messages.get("board.space-coin-hit",
                         "player", actor.name(), "coins", Integer.toString(gain)));
                 cueSpace(player, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.5f, Particle.HAPPY_VILLAGER,
                         "board.space-title-coin", "coins", Integer.toString(gain));
             }
-            case LUCKY -> applyLuckyEffect(actor, player, lastPathIndex, rng);
-            case EVENT -> applyEventEffect(actor, player, lastPathIndex, rng);
-            case TRAP -> applyTrapEffect(actor, player, rng);
+            case LUCKY -> applyLuckyEffect(actor, player, lastPathIndex, rng, multiplier);
+            case EVENT -> applyEventEffect(actor, player, lastPathIndex, rng, multiplier);
+            case TRAP -> applyTrapEffect(actor, player, rng, multiplier);
             default -> { }
         }
     }
 
-    private void applyLuckyEffect(PartyPlayer actor, Player player, int lastPathIndex, ThreadLocalRandom rng) {
+    private void applyLuckyEffect(PartyPlayer actor, Player player, int lastPathIndex, ThreadLocalRandom rng,
+                                  int multiplier) {
         int roll = rng.nextInt(3);
         if (roll == 0) {
             ShopItem[] pool = ShopItem.values();
@@ -609,7 +781,7 @@ public final class BoardTurnController {
             cueSpace(player, Sound.ENTITY_PLAYER_LEVELUP, 1.4f, Particle.FIREWORK,
                     "board.space-title-lucky", "detail", messages.raw("shop.names." + gift.id(), gift.id()));
         } else if (roll == 1) {
-            int bonus = spaceSettings.coinMax() + 2;
+            int bonus = (spaceSettings.coinMax() + 2) * multiplier;
             actor.addCoins(bonus);
             instance.broadcast(messages.get("board.space-lucky-coins",
                     "player", actor.name(), "coins", Integer.toString(bonus)));
@@ -629,15 +801,18 @@ public final class BoardTurnController {
         }
     }
 
-    private void applyEventEffect(PartyPlayer actor, Player player, int lastPathIndex, ThreadLocalRandom rng) {
+    private void applyEventEffect(PartyPlayer actor, Player player, int lastPathIndex, ThreadLocalRandom rng,
+                                  int multiplier) {
         int pick = rng.nextInt(4);
         switch (pick) {
             case 0 -> {
                 // Coin Rain: everyone gets +5, actor gets +10
+                int rain = 5 * multiplier;
                 for (PartyPlayer member : instance.players()) {
-                    member.addCoins(member.uuid().equals(actor.uuid()) ? 10 : 5);
+                    member.addCoins(member.uuid().equals(actor.uuid()) ? rain * 2 : rain);
                 }
-                instance.broadcast(messages.get("board.space-event-rain", "player", actor.name()));
+                instance.broadcast(messages.get("board.space-event-rain",
+                        "player", actor.name(), "coins", Integer.toString(rain)));
                 cueAll(Sound.ENTITY_PLAYER_LEVELUP, 1.3f, "board.space-title-event", "event", "Mưa xu");
             }
             case 1 -> {
@@ -646,11 +821,12 @@ public final class BoardTurnController {
                         .filter(p -> !p.uuid().equals(actor.uuid()) && p.boardIndex() != actor.boardIndex())
                         .toList();
                 if (others.isEmpty()) {
-                    actor.addCoins(8);
+                    String coins = Integer.toString(8 * multiplier);
+                    actor.addCoins(8 * multiplier);
                     instance.broadcast(messages.get("board.space-coin-hit",
-                            "player", actor.name(), "coins", "8"));
+                            "player", actor.name(), "coins", coins));
                     cueSpace(player, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1.5f, Particle.HAPPY_VILLAGER,
-                            "board.space-title-coin", "coins", "8");
+                            "board.space-title-coin", "coins", coins);
                     return;
                 }
                 PartyPlayer target = others.get(rng.nextInt(others.size()));
@@ -671,14 +847,16 @@ public final class BoardTurnController {
                         .max(Comparator.comparingInt(PartyPlayer::coins))
                         .orElse(null);
                 if (richest == null) {
-                    actor.addCoins(6);
+                    actor.addCoins(6 * multiplier);
                     instance.broadcast(messages.get("board.space-coin-hit",
-                            "player", actor.name(), "coins", "6"));
+                            "player", actor.name(), "coins", Integer.toString(6 * multiplier)));
                     return;
                 }
-                int stolen = Math.min(8, richest.coins());
+                int stolen = Math.min(8 * multiplier, richest.coins());
                 richest.spendCoins(stolen);
                 actor.addCoins(stolen);
+                actor.addCoinsStolen(stolen);
+                richest.addMisfortune();
                 instance.broadcast(messages.get("board.space-event-heist",
                         "player", actor.name(), "target", richest.name(), "coins", Integer.toString(stolen)));
                 cueAll(Sound.ENTITY_PILLAGER_CELEBRATE, 1.2f, "board.space-title-event", "event", "Cướp xu!");
@@ -690,6 +868,9 @@ public final class BoardTurnController {
                         continue;
                     }
                     int next = nextIndex(member.boardIndex(), -1, lastPathIndex);
+                    if (next != member.boardIndex()) {
+                        member.addMisfortune();
+                    }
                     member.setBoardIndex(next);
                     teleportPad(plugin.getServer().getPlayer(member.uuid()), next);
                 }
@@ -699,9 +880,10 @@ public final class BoardTurnController {
         }
     }
 
-    private void applyTrapEffect(PartyPlayer actor, Player player, ThreadLocalRandom rng) {
+    private void applyTrapEffect(PartyPlayer actor, Player player, ThreadLocalRandom rng, int multiplier) {
+        actor.addMisfortune();
         if (actor.coins() >= spaceSettings.trapCoins() && rng.nextBoolean()) {
-            int lost = Math.min(spaceSettings.trapCoins(), actor.coins());
+            int lost = Math.min(spaceSettings.trapCoins() * multiplier, actor.coins());
             actor.spendCoins(lost);
             instance.broadcast(messages.get("board.space-trap-coins",
                     "player", actor.name(), "coins", Integer.toString(lost)));
@@ -783,7 +965,23 @@ public final class BoardTurnController {
 
     private void cueSpace(Player player, Sound sound, float pitch, Particle particle,
                           String titleKey, String phKey, String phVal) {
-        if (player == null || !player.isOnline() || bots.isBot(player)) {
+        if (player == null || !player.isOnline()) {
+            return;
+        }
+        if (spotlit) {
+            // Everyone is watching this player through the spotlight camera
+            player.getWorld().spawnParticle(particle, player.getLocation().add(0.0, 1.0, 0.0), 16, 0.4, 0.4, 0.4, 0.05);
+            Title title = Title.title(messages.get("board.spotlight-name", "player", player.getName()),
+                    messages.get(titleKey, phKey, phVal), SPACE_TITLE_TIMES);
+            for (Player viewer : onlinePlayers()) {
+                if (!bots.isBot(viewer)) {
+                    viewer.playSound(viewer.getLocation(), sound, 0.85f, pitch);
+                    viewer.showTitle(title);
+                }
+            }
+            return;
+        }
+        if (bots.isBot(player)) {
             return;
         }
         player.playSound(player.getLocation(), sound, 0.85f, pitch);
@@ -847,6 +1045,14 @@ public final class BoardTurnController {
         }
 
         instance.broadcast(messages.get("board.round-complete"));
+        if (finale() && finaleSettings.leaderBounty() > 0 && instance.players().size() >= 2) {
+            PartyPlayer leader = instance.players().stream().min(PartyPlayer.STANDING).orElseThrow();
+            economy.bounties().add(leader.uuid(), finaleSettings.leaderBounty());
+            instance.broadcast(messages.get("board.finale-leader-bounty",
+                    "player", leader.name(),
+                    "coins", Integer.toString(finaleSettings.leaderBounty()),
+                    "pot", Integer.toString(economy.bounties().pot(leader.uuid()))));
+        }
         minigameRunner.runRandom(instance, online, arenaTransitions, result -> {
             if (instance == null) {
                 return;
@@ -908,6 +1114,31 @@ public final class BoardTurnController {
                     RETURN_RANK_TIMES
             ));
         });
+        settleBounties(result);
+    }
+
+    /** Pays every bounty whose target this minigame placed: to the players above them, or back to them. */
+    private void settleBounties(MinigameResult result) {
+        for (BountyBoard.Claim claim : economy.bounties().settle(result.placements())) {
+            PartyPlayer target = instance.player(claim.target()).orElse(null);
+            if (target == null) {
+                continue;
+            }
+            String pot = Integer.toString(claim.pot());
+            if (claim.kept()) {
+                target.addCoins(claim.pot());
+                instance.broadcast(messages.get("board.bounty-kept", "player", target.name(), "coins", pot));
+                continue;
+            }
+            List<String> hunters = new ArrayList<>();
+            claim.shares().forEach((id, coins) -> instance.player(id).ifPresent(hunter -> {
+                hunter.addCoins(coins);
+                hunter.addBountyCoins(coins);
+                hunters.add(hunter.name());
+            }));
+            instance.broadcast(messages.get("board.bounty-claimed",
+                    "target", target.name(), "coins", pot, "hunters", String.join(", ", hunters)));
+        }
     }
 
     private Component dieName(DiceSkin skin) {

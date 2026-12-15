@@ -72,4 +72,24 @@ final class SqliteStatsStoreTest {
             assertEquals(2, store.personalRecords(steve).join().size());
         }
     }
+
+    @Test
+    void titlesCountUpAndAPunishmentIsTakenOnce() throws Exception {
+        UUID steve = UUID.randomUUID();
+        UUID alex = UUID.randomUUID();
+        try (SqliteStatsStore store = open()) {
+            store.saveMatch(List.of(
+                    new MatchOutcome(steve, "Steve", true, 3, 40, 2, List.of("minigame-king", "master-thief"), false),
+                    new MatchOutcome(alex, "Alex", false, 0, 5, 0, List.of(), true))).join();
+            store.saveMatch(List.of(
+                    new MatchOutcome(steve, "Steve", false, 1, 10, 1, List.of("master-thief"), false))).join();
+
+            assertEquals(Map.of("master-thief", 2, "minigame-king", 1), store.titles(steve).join());
+            assertEquals(List.of("master-thief", "minigame-king"), List.copyOf(store.titles(steve).join().keySet()));
+            assertTrue(store.titles(alex).join().isEmpty());
+
+            assertEquals(java.util.Set.of(alex), store.takePunishments(List.of(steve, alex)).join());
+            assertTrue(store.takePunishments(List.of(alex)).join().isEmpty());
+        }
+    }
 }

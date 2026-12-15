@@ -260,4 +260,39 @@ final class BoardEconomyTest {
     private static List<DiceSkin> skins(List<DieSpec> specs) {
         return specs.stream().map(DieSpec::skin).toList();
     }
+
+    @Test
+    void aBountyCostsItsPriceOncePerRound() {
+        Map<ShopItem, Integer> prices = new EnumMap<>(ShopItem.class);
+        BoardEconomy economy = new BoardEconomy(new EconomySettings(true, true, 10, 50, 1, 1, true, prices, 15, 12));
+        PartyPlayer hunter = player(40);
+        PartyPlayer target = player(0);
+
+        assertEquals(BoardEconomy.Bounty.INVALID_TARGET, economy.placeBounty(hunter, hunter, 0));
+        assertEquals(BoardEconomy.Bounty.OK, economy.placeBounty(hunter, target, 0));
+        assertEquals(BoardEconomy.Bounty.LIMIT, economy.placeBounty(hunter, target, 0));
+        assertEquals(25, hunter.coins());
+        assertEquals(15, economy.bounties().pot(target.uuid()));
+        assertTrue(economy.canAct(hunter, 1));
+        assertFalse(economy.canAct(player(14), 1));
+
+        economy.remove(target.uuid());
+        assertEquals(0, economy.bounties().pot(target.uuid()));
+    }
+
+    @Test
+    void aThiefTakesAtMostItsCoins() {
+        Map<ShopItem, Integer> prices = new EnumMap<>(ShopItem.class);
+        BoardEconomy economy = new BoardEconomy(new EconomySettings(true, true, 10, 50, 1, 1, true, prices, 0, 12));
+        PartyPlayer thief = player(0);
+        PartyPlayer rich = player(30);
+        PartyPlayer poor = player(5);
+
+        assertEquals(12, economy.steal(thief, rich));
+        assertEquals(5, economy.steal(thief, poor));
+        assertEquals(0, economy.steal(thief, poor));
+        assertEquals(17, thief.coins());
+        assertEquals(18, rich.coins());
+        assertEquals(BoardEconomy.Bounty.CLOSED, economy.placeBounty(rich, thief, 0));
+    }
 }

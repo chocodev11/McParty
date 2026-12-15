@@ -17,6 +17,10 @@ public final class PartyPlayer {
     private int stars;
     private int boardIndex;
     private int minigameWins;
+    /** Match tallies behind the podium titles. */
+    private int coinsStolen;
+    private int misfortunes;
+    private int bountyCoins;
 
     public PartyPlayer(UUID uuid, String name, int startingCoins) {
         this.uuid = uuid;
@@ -33,9 +37,27 @@ public final class PartyPlayer {
     public int stars() { return stars; }
     public int boardIndex() { return boardIndex; }
     public int minigameWins() { return minigameWins; }
+    public int coinsStolen() { return coinsStolen; }
+    public int misfortunes() { return misfortunes; }
+    public int bountyCoins() { return bountyCoins; }
 
     public void addMinigameWin() {
         minigameWins++;
+    }
+
+    /** Coins taken from opponents (Thief, heist). */
+    public void addCoinsStolen(int coins) {
+        coinsStolen += Math.max(0, coins);
+    }
+
+    /** Hit by a trap, robbed or pushed back by someone else's luck. */
+    public void addMisfortune() {
+        misfortunes++;
+    }
+
+    /** Coins won from bounties, as a hunter or as a target nobody beat. */
+    public void addBountyCoins(int coins) {
+        bountyCoins += Math.max(0, coins);
     }
 
     public void addStars(int amount) {
