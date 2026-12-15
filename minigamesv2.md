@@ -263,6 +263,7 @@ Minigame item models already in the pack:
 | `scout_pulse` | Antwar scout ability |
 | `ui_players_shown`, `ui_players_hidden` | `RaceKit` visibility switch; the reset item uses `checkpoint_flag` |
 | `spectate_compass` | Spectator compass (`Spectators`) |
+| `milk_tea`, `flip_flop`, `smoke_grenade`, `firecracker`, `conical_hat` | Starting toys (§8, "Starting toys") |
 
 Echo shards use the vanilla `ECHO_SHARD` item. Real gear (swords, armour, bows, TNT, wind charges, elytra) stays vanilla.
 
@@ -2431,6 +2432,20 @@ minigame:
 | `pierce` | Pierce | `laser_tag` (optional) | Next shot passes through 1 player | 1 shot |
 
 Deferred from Cytooxien's list: Spleef's TNT Arrow, Bomb, Boxing Glove and Creeper Arrows, which McParty's own Spleef set replaces (§6.3); Rocket Boots and Bomb (Floor is Lava) and the Horse Race items (Banana, Fireball, Boost, Lightning), whose games are not in the launch twelve.
+
+### Starting toys
+
+Five games without pickups hand every player a toy at the start instead, in hotbar slot 2. The count is per match
+(no refill on respawn) and every number is in `config.yml`. Throwables are vanilla snowballs with an item model, so
+the thrown entity shows the model too; bots never use them.
+
+| Model | Name | Game | Effect | Default |
+|-------|------|------|--------|---------|
+| `milk_tea` | Trà Sữa | `hot_potato` | Speed above the running speed; vanilla restores the running speed afterwards | 1, Speed IV 3 s |
+| `flip_flop` | Dép Tổ Ong | `king_of_the_hill` | Thrown; a hit player is knocked back along the throw | 3, push 1.4, lift 0.5 |
+| `smoke_grenade` | Lựu Đạn Khói | `laser_tag` | Thrown; a grey cloud where it lands that no laser passes through, also from inside | 1, 6 s, radius 3 |
+| `firecracker` | Pháo Tép | `warden_escape` | Thrown; a burst within the radius of the Warden's body stops it for the stun time | 1, 30 ticks, radius 6 |
+| `conical_hat` | Nón Lá | `hopper` | Slow Falling and a small hop | 2, 50 ticks |
 
 ---
 

@@ -9,6 +9,8 @@ public record BlockJumpSettings(
         int maxCheckpoints,
         int checkpointDelayTicks,
         int resetDelayTicks,
-        int cleanFinishBonusCoins
+        int cleanFinishBonusCoins,
+        int hats,
+        int hatGlideTicks
 ) {
 }

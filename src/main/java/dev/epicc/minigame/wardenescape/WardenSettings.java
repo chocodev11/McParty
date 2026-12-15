@@ -14,7 +14,11 @@ public record WardenSettings(
         int boostTicks,
         double boostPush,
         int shardCoins,
-        int shardCap
+        int shardCap,
+        int firecrackers,
+        int stunTicks,
+        /** A firecracker bursting this close to the Warden stops it. */
+        double stunRadius
 ) {
 
     private static final double HURRY = 1.4;

@@ -35,6 +35,8 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.potion.PotionEffect;
+import org.bukkit.potion.PotionEffectType;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
@@ -60,8 +62,11 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
     public static final String ID = "hopper";
     private static final NamespacedKey FLAG_MODEL = new NamespacedKey("mcparty", "checkpoint_flag");
     private static final NamespacedKey ARROW_MODEL = new NamespacedKey("mcparty", "jump_marker");
+    private static final NamespacedKey HAT_MODEL = new NamespacedKey("mcparty", "conical_hat");
     private static final int FLAG_SLOT = 0;
     private static final int RESET_SLOT = 8;
+    private static final int HAT_SLOT = 1;
+    private static final double HAT_HOP = 0.35;
     private static final int RESET_COOLDOWN_TICKS = 20;
     /** Falling this far below the lower end of the current jump is a miss. */
     private static final double FALL_DEPTH = 4.0;
@@ -190,6 +195,12 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
         player.setGameMode(GameMode.ADVENTURE);
         player.getInventory().setItem(FLAG_SLOT, flags(settings.maxCheckpoints()));
         kit.giveReset(player, RESET_SLOT);
+        if (settings.hats() > 0) {
+            ItemStack hats = model(Material.FEATHER, HAT_MODEL);
+            hats.setAmount(settings.hats());
+            hats.editMeta(meta -> meta.itemName(messages.get("minigame.block-jump-item-hat")));
+            player.getInventory().setItem(HAT_SLOT, hats);
+        }
         player.getInventory().setHeldItemSlot(FLAG_SLOT);
 
         Location marker = over(run, 1);
@@ -382,7 +393,24 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
             }
             return;
         }
+        if (event.getHand() == EquipmentSlot.HAND && event.getItem() != null
+                && event.getItem().getType() == Material.FEATHER) {
+            event.setCancelled(true);
+            if (event.getAction().isRightClick()) {
+                glide(player);
+            }
+            return;
+        }
         kit.onInteract(event, this::respawn);
+    }
+
+    /** Slow Falling with a small hop: enough to drift onto a block that was out of reach. */
+    private void glide(Player player) {
+        player.getInventory().getItemInMainHand().subtract();
+        player.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, settings.hatGlideTicks(), 0,
+                false, false, true));
+        player.setVelocity(player.getVelocity().setY(HAT_HOP));
+        player.playSound(player, Sound.ITEM_ARMOR_EQUIP_LEATHER, 1.0f, 1.6f);
     }
 
     private void setCheckpoint(Player player) {

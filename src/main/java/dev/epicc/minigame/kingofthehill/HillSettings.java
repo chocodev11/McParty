@@ -9,6 +9,9 @@ public record HillSettings(
         double antiTrapMargin,
         double punchPush,
         double punchLift,
+        int flipFlops,
+        double flipFlopPush,
+        double flipFlopLift,
         int secondsPerCoin,
         int coinCap
 ) {

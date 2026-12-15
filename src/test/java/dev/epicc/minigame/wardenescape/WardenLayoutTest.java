@@ -57,7 +57,7 @@ final class WardenLayoutTest {
      */
     @Test
     void theWardenCatchesEveryoneBeforeTheRoadEnds() {
-        WardenSettings settings = new WardenSettings(150, 90, 4.6, 11.0, 90, 30.0, 40, 200, 40, 1.1, 1, 5);
+        WardenSettings settings = new WardenSettings(150, 90, 4.6, 11.0, 90, 30.0, 40, 200, 40, 1.1, 1, 5, 1, 30, 6.0);
         assertCaught(settings, 4.317, 20, 40);
         assertCaught(settings, 5.612, 35, 60);
         assertCaught(settings, 7.1, 55, 85);

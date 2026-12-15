@@ -32,7 +32,9 @@ import org.bukkit.util.Vector;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -45,6 +47,8 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
 
     /** A fresh holder has to run a moment before passing it on, so a punch cannot bounce straight back. */
     private static final int PASS_DELAY_TICKS = 10;
+    private static final int TEA_SLOT = 1;
+    private static final NamespacedKey TEA_MODEL = new NamespacedKey("mcparty", "milk_tea");
     private static final double BLAST_RADIUS = 7.0;
     private static final Title.Times CAUGHT_TIMES =
             Title.Times.times(Duration.ZERO, Duration.ofMillis(700), Duration.ofMillis(200));
@@ -60,6 +64,7 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
     private final List<Integer> coinRewards;
 
     private final List<Potato> potatoes = new ArrayList<>();
+    private final Map<UUID, Integer> teas = new HashMap<>();
 
     private MessageService messages;
     private MatchScope scope;
@@ -114,6 +119,8 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
         scope.onlinePlayers().forEach(player -> {
             player.setGameMode(GameMode.ADVENTURE);
             speed(player, settings.runnerSpeedAmplifier());
+            teas.put(player.getUniqueId(), settings.milkTeas());
+            serveTea(player);
         });
         scope.onDetach(player -> player.setWorldBorder(null));
         scope.onClose(() -> scope.onlinePlayers().forEach(player -> player.setWorldBorder(null)));
@@ -257,7 +264,7 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
 
     /** The former holder is an ordinary runner again. */
     private void release(Player player) {
-        player.getInventory().clear();
+        player.getInventory().setItem(0, null);
         player.setGlowing(false);
         player.setWorldBorder(null);
         hud.mark(player, false);
@@ -309,10 +316,42 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
     public void onInteract(PlayerInteractEvent event) {
         // also keeps the barrels of the stalls shut
         event.setCancelled(true);
-        if (event.getMaterial() == Material.BAKED_POTATO && event.getHand() == EquipmentSlot.HAND
-                && event.getAction().isRightClick()) {
-            throwPotato(event.getPlayer());
+        if (event.getHand() != EquipmentSlot.HAND || !event.getAction().isRightClick()) {
+            return;
         }
+        if (event.getMaterial() == Material.BAKED_POTATO) {
+            throwPotato(event.getPlayer());
+        } else if (event.getMaterial() == Material.HONEY_BOTTLE) {
+            drinkTea(event.getPlayer());
+        }
+    }
+
+    private void drinkTea(Player player) {
+        UUID id = player.getUniqueId();
+        int left = teas.getOrDefault(id, 0);
+        if (left <= 0 || !elimination.isAlive(id)) {
+            return;
+        }
+        teas.put(id, left - 1);
+        serveTea(player);
+        // Stronger and shorter than the running speed, so vanilla hands that back once the tea wears off
+        player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, settings.milkTeaTicks(),
+                settings.milkTeaAmplifier(), false, false, true));
+        player.getWorld().playSound(player.getLocation(), Sound.ENTITY_GENERIC_DRINK, 1.0f, 1.2f);
+    }
+
+    private void serveTea(Player player) {
+        int left = teas.getOrDefault(player.getUniqueId(), 0);
+        if (left <= 0) {
+            player.getInventory().setItem(TEA_SLOT, null);
+            return;
+        }
+        ItemStack tea = new ItemStack(Material.HONEY_BOTTLE, left);
+        tea.editMeta(meta -> {
+            meta.itemName(messages.get("minigame.hot-potato-item-tea"));
+            meta.setItemModel(TEA_MODEL);
+        });
+        player.getInventory().setItem(TEA_SLOT, tea);
     }
 
     @Override
@@ -326,7 +365,7 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
         if (potato == null) {
             return;
         }
-        player.getInventory().clear();
+        player.getInventory().setItem(0, null);
         Location eye = player.getEyeLocation();
         potato.flying = scope.track(eye.getWorld().spawn(eye, Snowball.class, snowball -> {
             snowball.setShooter(player);

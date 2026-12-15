@@ -19,16 +19,19 @@ import net.kyori.adventure.bossbar.BossBar;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Snowball;
 import org.bukkit.event.Event;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
@@ -60,6 +63,8 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
     private static final int WARNING_HOLD_TICKS = 30;
     /** Falling this far below the last checkpoint ends the fall, however high up the climb is. */
     private static final double MAX_DROP = 12.0;
+    private static final int FLIP_FLOP_SLOT = 1;
+    private static final NamespacedKey FLIP_FLOP_MODEL = new NamespacedKey("mcparty", "flip_flop");
 
     private final HillSettings settings;
     private final ArenaMap map;
@@ -145,8 +150,20 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
             wools.put(player.getUniqueId(), floor.name().endsWith("_WOOL") ? floor : Material.WHITE_WOOL);
             player.teleport(at);
             refill(player);
+            if (settings.flipFlops() > 0) {
+                player.getInventory().setItem(FLIP_FLOP_SLOT, flipFlops());
+            }
             player.getInventory().setHeldItemSlot(0);
         }
+    }
+
+    private ItemStack flipFlops() {
+        ItemStack item = new ItemStack(Material.SNOWBALL, settings.flipFlops());
+        item.editMeta(meta -> {
+            meta.itemName(messages.get("minigame.koth-item-flip-flop"));
+            meta.setItemModel(FLIP_FLOP_MODEL);
+        });
+        return item;
     }
 
     private void refill(Player player) {
@@ -334,6 +351,20 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
         }
         victim.setVelocity(push.normalize().multiply(settings.punchPush()).setY(settings.punchLift()));
         world.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 0.8f, 1.0f);
+    }
+
+    @Override
+    public void onProjectileHit(Player shooter, ProjectileHitEvent event) {
+        if (!(event.getEntity() instanceof Snowball flipFlop) || !(event.getHitEntity() instanceof Player victim)) {
+            return;
+        }
+        UUID id = victim.getUniqueId();
+        Vector push = flipFlop.getVelocity().setY(0.0);
+        if (!tracker.isActive(id) || scope.held(id) || push.lengthSquared() < 1.0E-4) {
+            return;
+        }
+        victim.setVelocity(push.normalize().multiply(settings.flipFlopPush()).setY(settings.flipFlopLift()));
+        world.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1.0f, 1.4f);
     }
 
     @Override

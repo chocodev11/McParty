@@ -259,7 +259,10 @@ public final class PluginConfig {
                 Math.max(1, c.getInt("minigame.hot_potato.players-per-potato", 4)),
                 Math.max(0.3, c.getDouble("minigame.hot_potato.throw-speed", 1.3)),
                 c.getInt("minigame.hot_potato.runner-speed-amplifier", 1),
-                c.getInt("minigame.hot_potato.holder-speed-amplifier", 2)
+                c.getInt("minigame.hot_potato.holder-speed-amplifier", 2),
+                Math.max(0, c.getInt("minigame.hot_potato.milk-tea.count", 1)),
+                Math.max(1, c.getInt("minigame.hot_potato.milk-tea.seconds", 3)) * 20,
+                Math.clamp(c.getInt("minigame.hot_potato.milk-tea.speed-amplifier", 3), 0, 9)
         );
 
         List<Material> spleefFloorMaterials = new ArrayList<>();
@@ -370,7 +373,10 @@ public final class PluginConfig {
                 Math.clamp(c.getInt("minigame.laser_tag.speed-amplifier", 1), -1, 4),
                 Math.max(0, c.getInt("minigame.laser_tag.frenzy-seconds", 15)),
                 Math.max(0.0, c.getDouble("minigame.laser_tag.jump-pad.forward", 0.6)),
-                Math.max(0.0, c.getDouble("minigame.laser_tag.jump-pad.up", 0.95))
+                Math.max(0.0, c.getDouble("minigame.laser_tag.jump-pad.up", 0.95)),
+                Math.max(0, c.getInt("minigame.laser_tag.smoke-grenade.count", 1)),
+                Math.max(1, c.getInt("minigame.laser_tag.smoke-grenade.seconds", 6)) * 20,
+                Math.clamp(c.getDouble("minigame.laser_tag.smoke-grenade.radius", 3.0), 1.0, 8.0)
         );
 
         Map<TargetKind, Integer> targetPoints = new EnumMap<>(TargetKind.class);
@@ -429,7 +435,9 @@ public final class PluginConfig {
                 Math.max(0, c.getInt("minigame.hopper.max-checkpoints", 3)),
                 Math.max(0, c.getInt("minigame.hopper.checkpoint-delay-ticks", 20)),
                 Math.max(1, c.getInt("minigame.hopper.reset-delay-ticks", 25)),
-                Math.max(0, c.getInt("minigame.hopper.clean-finish-bonus-coins", 2))
+                Math.max(0, c.getInt("minigame.hopper.clean-finish-bonus-coins", 2)),
+                Math.max(0, c.getInt("minigame.hopper.conical-hat.count", 2)),
+                Math.max(1, c.getInt("minigame.hopper.conical-hat.glide-ticks", 50))
         );
 
         kingOfTheHill = new HillSettings(
@@ -441,6 +449,9 @@ public final class PluginConfig {
                 Math.clamp(c.getDouble("minigame.king_of_the_hill.anti-trap-margin", 1.0), 0.0, 4.0),
                 Math.clamp(c.getDouble("minigame.king_of_the_hill.punch.push", 0.5), 0.0, 3.0),
                 Math.clamp(c.getDouble("minigame.king_of_the_hill.punch.lift", 0.36), 0.0, 2.0),
+                Math.max(0, c.getInt("minigame.king_of_the_hill.flip-flop.count", 3)),
+                Math.clamp(c.getDouble("minigame.king_of_the_hill.flip-flop.push", 1.4), 0.0, 3.0),
+                Math.clamp(c.getDouble("minigame.king_of_the_hill.flip-flop.lift", 0.5), 0.0, 2.0),
                 Math.max(1, c.getInt("minigame.king_of_the_hill.hill-coins.per-seconds", 4)),
                 Math.max(0, c.getInt("minigame.king_of_the_hill.hill-coins.cap", 3))
         );
@@ -488,7 +499,10 @@ public final class PluginConfig {
                 Math.max(0, c.getInt("minigame.warden_escape.boost-ticks", 40)),
                 Math.clamp(c.getDouble("minigame.warden_escape.boost-push", 1.1), 0.0, 3.0),
                 Math.max(0, c.getInt("minigame.warden_escape.echo-shard-coins", 1)),
-                Math.max(0, c.getInt("minigame.warden_escape.echo-shard-cap", 5))
+                Math.max(0, c.getInt("minigame.warden_escape.echo-shard-cap", 5)),
+                Math.max(0, c.getInt("minigame.warden_escape.firecracker.count", 1)),
+                Math.max(1, c.getInt("minigame.warden_escape.firecracker.stun-ticks", 30)),
+                Math.clamp(c.getDouble("minigame.warden_escape.firecracker.radius", 6.0), 1.0, 16.0)
         );
 
         int antwarDuration = Math.max(30, c.getInt("minigame.antwar.duration-seconds", 120));

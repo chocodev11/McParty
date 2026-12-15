@@ -95,6 +95,16 @@ final class WardenChase {
         }
     }
 
+    /** Whether a burst at this spot is close enough to the Warden's body to startle it. */
+    boolean near(Location at, double radius) {
+        return warden.getBoundingBox().getCenter().distanceSquared(at.toVector()) <= radius * radius;
+    }
+
+    void flinch() {
+        warden.playHurtAnimation(0.0f);
+        world.playSound(warden.getLocation(), Sound.ENTITY_WARDEN_HURT, 3.0f, 0.8f);
+    }
+
     void strike(Location victim) {
         warden.playEffect(EntityEffect.ENTITY_ATTACK);
         world.spawnParticle(Particle.SONIC_BOOM, victim.clone().add(0.0, 1.0, 0.0), 1);

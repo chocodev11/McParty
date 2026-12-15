@@ -13,7 +13,9 @@ Provides custom item models:
   `crown` (King of the Hill), `target` (Shooting Range), `checkpoint_flag` / `finish_flag` /
   `speed_boost` (races), `jump_marker` (Block Jump), `queen_core` (Antwar), `noise_maker` (Warden Escape)
 - Minigame hotbar items (`item/generated`): `coin` (Speed Race pickups), `glider` / `paint_bomb` (Color Chaos),
-  `scout_pulse` (Antwar), `ui_players_shown` / `ui_players_hidden` (race visibility switch), `spectate_compass`
+  `scout_pulse` (Antwar), `ui_players_shown` / `ui_players_hidden` (race visibility switch), `spectate_compass`,
+  and the starting toys `milk_tea` (Hot Potato), `flip_flop` (King of the Hill), `smoke_grenade` (Laser Tag),
+  `firecracker` (Warden Escape), `conical_hat` (Block Jump)
 - `textures/minigame/*.png` — minigame icons; `font-images.yml` maps every minigame to `mg_<id>`
   for the final reveal title
 - `mcparty:elytra_ring` for server-spawned Elytra Race ring displays

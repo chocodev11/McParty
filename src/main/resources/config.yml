@@ -124,6 +124,11 @@ minigame:
     # Speed effect while running and while holding a potato; amplifiers count from 0, -1 turns it off.
     runner-speed-amplifier: 1
     holder-speed-amplifier: 2
+    # Milk tea in the hotbar: a short Speed burst (amplifier from 0) above the running speed.
+    milk-tea:
+      count: 1
+      seconds: 3
+      speed-amplifier: 3
     # Players start in a ring of this radius around the arena spawn.
     spawn-radius: 4.0
     # Template-relative arena definition. Invalid/missing values disable only Hot Potato.
@@ -280,6 +285,11 @@ minigame:
     jump-pad:
       forward: 0.6
       up: 0.95
+    # Thrown smoke: a cloud no laser passes through.
+    smoke-grenade:
+      count: 1
+      seconds: 6
+      radius: 3.0
 
   shooting_range:
     duration-seconds: 60
@@ -366,6 +376,10 @@ minigame:
     reset-delay-ticks: 25
     # Paid for finishing without a flag and without a fall.
     clean-finish-bonus-coins: 2
+    # Conical hat: right-click in the air for Slow Falling and a hop.
+    conical-hat:
+      count: 2
+      glide-ticks: 50
 
   king_of_the_hill:
     match-seconds: 150
@@ -380,6 +394,11 @@ minigame:
     punch:
       push: 0.5
       lift: 0.36
+    # Thrown flip-flops knock a player back much harder than a punch.
+    flip-flop:
+      count: 3
+      push: 1.4
+      lift: 0.5
     hill-coins:
       per-seconds: 4
       cap: 3
@@ -470,6 +489,11 @@ minigame:
     boost-push: 1.1
     echo-shard-coins: 1
     echo-shard-cap: 5
+    # A firecracker that bursts this close to the Warden stops it for stun-ticks.
+    firecracker:
+      count: 1
+      stun-ticks: 30
+      radius: 6.0
 
   antwar:
     duration-seconds: 120

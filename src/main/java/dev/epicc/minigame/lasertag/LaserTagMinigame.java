@@ -29,8 +29,10 @@ import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Snowball;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
@@ -60,6 +62,9 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
 
     public static final String ID = "laser_tag";
     private static final NamespacedKey BLASTER_MODEL = new NamespacedKey("mcparty", "laser_gun");
+    private static final NamespacedKey SMOKE_MODEL = new NamespacedKey("mcparty", "smoke_grenade");
+    private static final Particle.DustOptions SMOKE = new Particle.DustOptions(Color.fromRGB(196, 198, 206), 4.0f);
+    private static final int SMOKE_SLOT = 1;
     private static final Particle.DustOptions BEAM = new Particle.DustOptions(Color.AQUA, 0.9f);
     private static final Title.Times HIT_TIMES =
             Title.Times.times(Duration.ZERO, Duration.ofMillis(400), Duration.ofMillis(200));
@@ -80,6 +85,7 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
     private final Map<UUID, Integer> cooldownLength = new HashMap<>();
     private final Map<UUID, Long> protectedUntil = new HashMap<>();
     private final Map<UUID, Long> padLockedUntil = new HashMap<>();
+    private final List<Smoke> smokes = new ArrayList<>();
 
     private MessageService messages;
     private MatchScope scope;
@@ -90,6 +96,9 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
     private NamespacedKey blasterKey;
     private long tick;
     private int ticksLeft;
+
+    private record Smoke(Vector center, long until) {
+    }
 
     public LaserTagMinigame(LaserTagSettings settings, ArenaMap map, LaserTagLayout layout, List<Integer> coinRewards) {
         this.settings = settings;
@@ -159,6 +168,9 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
                         PotionEffect.INFINITE_DURATION, settings.speedAmplifier(), false, false, false));
             }
             player.getInventory().setItem(0, blaster());
+            if (settings.smokeGrenades() > 0) {
+                player.getInventory().setItem(SMOKE_SLOT, smokeGrenades());
+            }
             player.getInventory().setHeldItemSlot(0);
             player.setLevel(0);
             player.setExp(1.0f);
@@ -177,6 +189,9 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
         hud.clock(ticksLeft);
         if (ticksLeft == settings.frenzySeconds() * 20) {
             startFrenzy();
+        }
+        if (tick % 4 == 0) {
+            puffSmoke();
         }
         for (Player player : scope.onlinePlayers()) {
             UUID id = player.getUniqueId();
@@ -224,8 +239,13 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
         Vector direction = eye.getDirection();
         RayTraceResult hit = world.rayTrace(eye, direction, settings.range(), FluidCollisionMode.NEVER, true,
                 settings.raySize(), entity -> entity instanceof Player target && target != shooter && taggable(target));
-        Vector end = hit != null ? hit.getHitPosition() : eye.toVector().add(direction.clone().multiply(settings.range()));
-        drawBeam(eye.toVector(), end);
+        Vector origin = eye.toVector();
+        double reach = hit != null ? hit.getHitPosition().distance(origin) : settings.range();
+        double clear = clearDistance(origin, direction, reach);
+        if (clear < reach) {
+            hit = null;
+        }
+        drawBeam(origin, origin.clone().add(direction.clone().multiply(clear)));
         world.playSound(eye, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 0.8f, 2.0f);
         world.playSound(eye, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 0.6f, 1.8f);
 
@@ -236,6 +256,45 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
         } else {
             cooldown(shooter, settings.cooldownMissTicks());
         }
+    }
+
+    /** How far the beam gets before a smoke cloud swallows it, at most {@code reach}. */
+    private double clearDistance(Vector origin, Vector direction, double reach) {
+        double radius2 = settings.smokeRadius() * settings.smokeRadius();
+        double clear = reach;
+        for (Smoke smoke : smokes) {
+            Vector toCenter = smoke.center().clone().subtract(origin);
+            double along = toCenter.dot(direction);
+            double miss2 = toCenter.lengthSquared() - along * along;
+            if (miss2 > radius2) {
+                continue;
+            }
+            double half = Math.sqrt(radius2 - miss2);
+            // A cloud entirely behind the shooter does not count; standing inside one blocks every shot
+            if (along + half > 0.0) {
+                clear = Math.min(clear, Math.max(0.0, along - half));
+            }
+        }
+        return clear;
+    }
+
+    private void puffSmoke() {
+        smokes.removeIf(smoke -> smoke.until() <= tick);
+        double spread = settings.smokeRadius() * 0.45;
+        for (Smoke smoke : smokes) {
+            Vector at = smoke.center();
+            world.spawnParticle(Particle.DUST, at.getX(), at.getY(), at.getZ(), 14, spread, spread, spread, 0.0, SMOKE);
+        }
+    }
+
+    @Override
+    public void onProjectileHit(Player shooter, ProjectileHitEvent event) {
+        if (!(event.getEntity() instanceof Snowball grenade)) {
+            return;
+        }
+        Location at = grenade.getLocation();
+        smokes.add(new Smoke(at.toVector(), tick + settings.smokeTicks()));
+        world.playSound(at, Sound.BLOCK_FIRE_EXTINGUISH, 1.0f, 0.6f);
     }
 
     private void drawBeam(Vector from, Vector to) {
@@ -434,6 +493,15 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
             meta.setItemModel(BLASTER_MODEL);
             meta.setUnbreakable(true);
             meta.getPersistentDataContainer().set(blasterKey, PersistentDataType.BYTE, (byte) 1);
+        });
+        return item;
+    }
+
+    private ItemStack smokeGrenades() {
+        ItemStack item = new ItemStack(Material.SNOWBALL, settings.smokeGrenades());
+        item.editMeta(meta -> {
+            meta.itemName(messages.get("minigame.laser-tag-item-smoke"));
+            meta.setItemModel(SMOKE_MODEL);
         });
         return item;
     }

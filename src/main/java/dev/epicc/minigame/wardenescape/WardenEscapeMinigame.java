@@ -28,6 +28,8 @@ import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.Snowball;
+import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
@@ -57,6 +59,8 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
     public static final String ID = "warden_escape";
     private static final NamespacedKey BOOST_MODEL = new NamespacedKey("mcparty", "speed_boost");
     private static final int BOOST_SLOT = 0;
+    private static final int FIRECRACKER_SLOT = 1;
+    private static final NamespacedKey FIRECRACKER_MODEL = new NamespacedKey("mcparty", "firecracker");
     /** The Warden climbs for about seven seconds, most of them during the intro, and roars before it sets off. */
     private static final int ROAR_TICKS = 50;
     /** Closer than this along the course is caught. */
@@ -86,6 +90,7 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
     private World world;
     private long tick;
     private long surgeUntil;
+    private long stunnedUntil;
 
     public WardenEscapeMinigame(WardenSettings settings, ArenaMap map, WardenLayout layout,
                                 List<Integer> coinRewards) {
@@ -153,6 +158,9 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
             player.teleport(new Location(world, spawn.x(), spawn.y(), spawn.z(), spawn.yaw(), 0.0f));
             player.setGameMode(GameMode.ADVENTURE);
             player.getInventory().setItem(BOOST_SLOT, boost);
+            if (settings.firecrackers() > 0) {
+                player.getInventory().setItem(FIRECRACKER_SLOT, firecrackers());
+            }
             kit.giveToggle(player);
             player.getInventory().setHeldItemSlot(BOOST_SLOT);
         }
@@ -172,7 +180,7 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
         if (tick == ROAR_TICKS) {
             chase.setOff();
         }
-        if (tick > settings.headStartTicks()) {
+        if (tick > settings.headStartTicks() && tick >= stunnedUntil) {
             chase.advance(settings.step(tick - settings.headStartTicks(), lead(), tick < surgeUntil));
         }
         for (Player player : scope.onlinePlayers()) {
@@ -269,6 +277,33 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
                 false, false, false));
         for (Player other : scope.onlinePlayers()) {
             other.sendActionBar(messages.get("minigame.warden-surge", "player", player.getName()));
+        }
+    }
+
+    private ItemStack firecrackers() {
+        ItemStack item = new ItemStack(Material.SNOWBALL, settings.firecrackers());
+        item.editMeta(meta -> {
+            meta.itemName(messages.get("minigame.warden-item-firecracker"));
+            meta.setItemModel(FIRECRACKER_MODEL);
+        });
+        return item;
+    }
+
+    @Override
+    public void onProjectileHit(Player shooter, ProjectileHitEvent event) {
+        if (!(event.getEntity() instanceof Snowball firecracker)) {
+            return;
+        }
+        Location at = firecracker.getLocation();
+        world.spawnParticle(Particle.FIREWORK, at, 20, 0.3, 0.3, 0.3, 0.15);
+        world.playSound(at, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 1.5f, 1.4f);
+        if (tick <= settings.headStartTicks() || !chase.near(at, settings.stunRadius())) {
+            return;
+        }
+        stunnedUntil = tick + settings.stunTicks();
+        chase.flinch();
+        for (Player player : scope.onlinePlayers()) {
+            player.sendActionBar(messages.get("minigame.warden-stunned", "player", shooter.getName()));
         }
     }
 

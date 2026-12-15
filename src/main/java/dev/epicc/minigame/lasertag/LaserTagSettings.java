@@ -23,6 +23,9 @@ public record LaserTagSettings(
         /** Tags count double in the last seconds of the match. */
         int frenzySeconds,
         double jumpPadForward,
-        double jumpPadUp
+        double jumpPadUp,
+        int smokeGrenades,
+        int smokeTicks,
+        double smokeRadius
 ) {
 }

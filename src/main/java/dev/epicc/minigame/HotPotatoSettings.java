@@ -12,7 +12,11 @@ public record HotPotatoSettings(
         int playersPerPotato,
         double throwVelocity,
         int runnerSpeedAmplifier,
-        int holderSpeedAmplifier
+        int holderSpeedAmplifier,
+        int milkTeas,
+        int milkTeaTicks,
+        /** Speed amplifier of the tea burst; above both running speeds, so it takes over and then hands back. */
+        int milkTeaAmplifier
 ) {
 
     /** Potatoes in a round; somebody always starts it without one. */
