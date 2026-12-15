@@ -409,7 +409,8 @@ public final class ElytraMinigame implements Minigame, MinigameSession, MatchLis
                 scope.spectate(id);
             }
         }
-        scope.conclude(RankedResult.of(race.ranked(), coinRewards, bonusCoins, settings.bonusCoinCap()));
+        scope.conclude(RankedResult.of(race.ranked(), coinRewards, bonusCoins, settings.bonusCoinCap())
+                .withRecords(RecordKind.TIME, race.finishTimes()));
     }
 
     @Override

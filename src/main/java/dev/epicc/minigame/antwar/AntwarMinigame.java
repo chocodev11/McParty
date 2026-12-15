@@ -80,6 +80,7 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
 
     public static final String ID = "antwar";
     private static final NamespacedKey CORE_MODEL = new NamespacedKey("mcparty", "queen_core");
+    private static final NamespacedKey SCOUT_MODEL = new NamespacedKey("mcparty", "scout_pulse");
     private static final int SWORD_SLOT = 0;
     private static final int PICKAXE_SLOT = 1;
     private static final int TNT_SLOT = 2;
@@ -484,7 +485,10 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
 
     private void giveScout(Player player) {
         ItemStack scout = new ItemStack(Material.AMETHYST_SHARD);
-        scout.editMeta(meta -> meta.itemName(messages.get("minigame.antwar-item-scout")));
+        scout.editMeta(meta -> {
+            meta.itemName(messages.get("minigame.antwar-item-scout"));
+            meta.setItemModel(SCOUT_MODEL);
+        });
         give(player, SCOUT_SLOT, scout);
     }
 

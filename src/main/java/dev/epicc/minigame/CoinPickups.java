@@ -2,7 +2,6 @@ package dev.epicc.minigame;
 
 import dev.epicc.minigame.greybox.Marker;
 import org.bukkit.Location;
-import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Display;
@@ -51,14 +50,14 @@ public final class CoinPickups {
     }
 
     /** One pickup floating over each spot, live from now on. */
-    public static void spawn(MatchScope scope, Plugin plugin, World world, List<Marker> spots, Material look,
+    public static void spawn(MatchScope scope, Plugin plugin, World world, List<Marker> spots, ItemStack look,
                              Consumer<Player> onPickup) {
         CoinPickups pickups = new CoinPickups(scope, plugin, onPickup);
         for (Marker spot : spots) {
             Location at = new Location(world, spot.x(), spot.y() + HOVER, spot.z());
             scope.keepLoaded(at, () -> {
                 ItemDisplay display = scope.track(world.spawn(at, ItemDisplay.class, spawned -> {
-                    spawned.setItemStack(new ItemStack(look));
+                    spawned.setItemStack(look);
                     spawned.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
                     spawned.setTransformation(pose(0.0f));
                     spawned.setBrightness(new Display.Brightness(15, 15));

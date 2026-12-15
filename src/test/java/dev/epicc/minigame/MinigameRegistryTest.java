@@ -2,11 +2,15 @@ package dev.epicc.minigame;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 final class MinigameRegistryTest {
 
@@ -33,6 +37,34 @@ final class MinigameRegistryTest {
         }
         // Dummies still feed the reveal roulette
         assertEquals(3, registry.displayNames().size());
+    }
+
+    private static Minigame real(String id) {
+        return new Minigame() {
+            @Override public String id() { return id; }
+            @Override public MinigameSession createSession() {
+                return new MinigameSession() {
+                    @Override public void start(MinigameContext context, Consumer<MinigameResult> done) {}
+                    @Override public void cancel() {}
+                };
+            }
+        };
+    }
+
+    @Test
+    void pickFreshSkipsPlayedGamesAndNeverOpensACycleWithTheLastOne() {
+        MinigameRegistry registry = new MinigameRegistry(dummy("dummy"));
+        registry.register(real("a"));
+        registry.register(real("b"));
+        registry.register(real("c"));
+
+        for (int run = 0; run < 50; run++) {
+            Set<String> played = new HashSet<>();
+            for (int i = 0; i < 3; i++) {
+                assertTrue(played.add(registry.pickFresh(played, null).id()));
+            }
+            assertNotEquals("b", registry.pickFresh(played, "b").id());
+        }
     }
 
     @Test

@@ -16,6 +16,7 @@ import dev.epicc.minigame.MinigameSession;
 import dev.epicc.minigame.RaceKit;
 import dev.epicc.minigame.RaceTracker;
 import dev.epicc.minigame.RankedResult;
+import dev.epicc.minigame.RecordKind;
 import dev.epicc.minigame.TrackProgress;
 import dev.epicc.minigame.greybox.Marker;
 import dev.epicc.minigame.speedrace.SpeedRaceLayout.Fan;
@@ -23,6 +24,7 @@ import dev.epicc.minigame.speedrace.SpeedRaceLayout.Pad;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
@@ -30,6 +32,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
@@ -51,6 +54,7 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
 
     public static final String ID = "speed_race";
     private static final int LAUNCH_LOCK_TICKS = 10;
+    private static final NamespacedKey COIN_MODEL = new NamespacedKey("mcparty", "coin");
     /** No checkpoint for this long: point out the reset item. */
     private static final int STUCK_TICKS = 400;
 
@@ -119,7 +123,9 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
         if (settings.invisibleRacers()) {
             scope.fadePlayers();
         }
-        CoinPickups.spawn(scope, context.plugin(), world, layout.coins(), Material.GOLD_NUGGET, this::collectCoin);
+        ItemStack coin = new ItemStack(Material.GOLD_NUGGET);
+        coin.editMeta(meta -> meta.setItemModel(COIN_MODEL));
+        CoinPickups.spawn(scope, context.plugin(), world, layout.coins(), coin, this::collectCoin);
         hud = MatchHud.attach(scope, displayName(), false);
         updateStandings();
         IntroSequence.run(scope, displayName(), this::go, "minigame.speed-race-started");
@@ -335,7 +341,8 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
 
     private void finish() {
         updateStandings();
-        scope.conclude(RankedResult.of(race.ranked(), coinRewards, bonus, settings.bonusCoinCap()));
+        scope.conclude(RankedResult.of(race.ranked(), coinRewards, bonus, settings.bonusCoinCap())
+                .withRecords(RecordKind.TIME, race.finishTimes()));
     }
 
     @Override

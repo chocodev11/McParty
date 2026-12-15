@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -94,6 +95,15 @@ public final class RaceTracker {
 
     public long finishTick(UUID id) {
         return entries.get(id).finishTick;
+    }
+
+    /** Finish tick of every finisher, in finishing order. */
+    public Map<UUID, Long> finishTimes() {
+        Map<UUID, Long> times = new LinkedHashMap<>();
+        for (UUID id : finished) {
+            times.put(id, entries.get(id).finishTick);
+        }
+        return times;
     }
 
     public double remaining(UUID id) {

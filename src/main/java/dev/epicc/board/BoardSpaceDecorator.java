@@ -1,6 +1,7 @@
 package dev.epicc.board;
 
 import dev.epicc.config.MessageService;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
@@ -21,7 +22,7 @@ import java.util.List;
 
 /**
  * Spawns temporary non-persistent floating markers above special board spaces (coins, lucky ? cubes,
- * events, traps, finish flag) and gently spins the icon displays.
+ * events, traps, finish flag) and the movable Star space, and gently spins the icon displays.
  */
 public final class BoardSpaceDecorator {
 
@@ -32,6 +33,7 @@ public final class BoardSpaceDecorator {
     private final MessageService messages;
     private final List<Entity> spawned = new ArrayList<>();
     private final List<ItemDisplay> spinningIcons = new ArrayList<>();
+    private final List<Entity> starMarker = new ArrayList<>();
     private BukkitTask spinTask;
     private float angle;
 
@@ -59,42 +61,60 @@ public final class BoardSpaceDecorator {
             Location pad = points.get(i);
             String labelKey = labelKey(type);
             if (labelKey != null) {
-                Location textAt = pad.clone().add(0.0, LABEL_Y, 0.0);
-                TextDisplay text = world.spawn(textAt, TextDisplay.class, d -> {
-                    d.text(messages.get(labelKey));
-                    d.setBillboard(Display.Billboard.CENTER);
-                    d.setShadowed(true);
-                    d.setDefaultBackground(false);
-                    d.setBackgroundColor(org.bukkit.Color.fromARGB(0x66, 0, 0, 0));
-                    d.setPersistent(false);
-                    d.setViewRange(1.0f);
-                });
-                spawned.add(text);
+                spawned.add(spawnLabel(world, pad, messages.get(labelKey)));
             }
-
             ItemStack icon = iconFor(type);
             if (icon != null) {
-                Location iconAt = pad.clone().add(0.0, ICON_Y, 0.0);
-                ItemDisplay itemDisplay = world.spawn(iconAt, ItemDisplay.class, d -> {
-                    d.setItemStack(icon);
-                    d.setBillboard(Display.Billboard.FIXED);
-                    d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
-                    d.setTransformation(new Transformation(
-                            new Vector3f(),
-                            new AxisAngle4f(0f, 0f, 1f, 0f),
-                            new Vector3f(0.75f, 0.75f, 0.75f),
-                            new AxisAngle4f(0f, 0f, 1f, 0f)
-                    ));
-                    d.setPersistent(false);
-                    d.setShadowRadius(0f);
-                    d.setViewRange(1.0f);
-                });
-                spawned.add(itemDisplay);
-                spinningIcons.add(itemDisplay);
+                spawned.add(spawnIcon(world, pad, icon));
             }
         }
+        startSpinning();
+    }
 
-        if (!spinningIcons.isEmpty()) {
+    /** Moves the Star marker onto {@code pad}; {@code null} only removes it. */
+    public void showStar(Location pad, Component label) {
+        removeAll(starMarker);
+        if (pad == null || pad.getWorld() == null) {
+            return;
+        }
+        starMarker.add(spawnLabel(pad.getWorld(), pad, label));
+        starMarker.add(spawnIcon(pad.getWorld(), pad, new ItemStack(Material.NETHER_STAR)));
+        startSpinning();
+    }
+
+    private static TextDisplay spawnLabel(World world, Location pad, Component label) {
+        return world.spawn(pad.clone().add(0.0, LABEL_Y, 0.0), TextDisplay.class, d -> {
+            d.text(label);
+            d.setBillboard(Display.Billboard.CENTER);
+            d.setShadowed(true);
+            d.setDefaultBackground(false);
+            d.setBackgroundColor(org.bukkit.Color.fromARGB(0x66, 0, 0, 0));
+            d.setPersistent(false);
+            d.setViewRange(1.0f);
+        });
+    }
+
+    private ItemDisplay spawnIcon(World world, Location pad, ItemStack icon) {
+        ItemDisplay itemDisplay = world.spawn(pad.clone().add(0.0, ICON_Y, 0.0), ItemDisplay.class, d -> {
+            d.setItemStack(icon);
+            d.setBillboard(Display.Billboard.FIXED);
+            d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
+            d.setTransformation(new Transformation(
+                    new Vector3f(),
+                    new AxisAngle4f(0f, 0f, 1f, 0f),
+                    new Vector3f(0.75f, 0.75f, 0.75f),
+                    new AxisAngle4f(0f, 0f, 1f, 0f)
+            ));
+            d.setPersistent(false);
+            d.setShadowRadius(0f);
+            d.setViewRange(1.0f);
+        });
+        spinningIcons.add(itemDisplay);
+        return itemDisplay;
+    }
+
+    private void startSpinning() {
+        if (spinTask == null && !spinningIcons.isEmpty()) {
             spinTask = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
                 angle += 0.14f;
                 float bob = (float) Math.sin(angle * 1.3f) * 0.12f;
@@ -120,13 +140,19 @@ public final class BoardSpaceDecorator {
             spinTask.cancel();
             spinTask = null;
         }
-        for (Entity entity : spawned) {
+        removeAll(spawned);
+        removeAll(starMarker);
+        spinningIcons.clear();
+    }
+
+    private void removeAll(List<Entity> entities) {
+        for (Entity entity : entities) {
+            spinningIcons.remove(entity);
             if (entity.isValid()) {
                 entity.remove();
             }
         }
-        spawned.clear();
-        spinningIcons.clear();
+        entities.clear();
     }
 
     private static String labelKey(BoardSpaceType type) {

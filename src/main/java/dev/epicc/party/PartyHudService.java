@@ -17,7 +17,6 @@ import org.bukkit.scoreboard.Score;
 import org.bukkit.scoreboard.Scoreboard;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -38,9 +37,6 @@ public final class PartyHudService {
 
     private static final int TOP_SCORE = 15;
     private static final Line SPACER = new Line(Component.empty(), Component.empty());
-    private static final Comparator<PartyPlayer> BOARD_RANKING = Comparator
-            .comparingInt(PartyPlayer::boardIndex).reversed()
-            .thenComparing(Comparator.comparingInt(PartyPlayer::coins).reversed());
 
     private final JavaPlugin plugin;
     private final MessageService messages;
@@ -240,7 +236,7 @@ public final class PartyHudService {
 
     private List<Line> buildBoardLines(UUID viewerId, PartyInstance instance) {
         List<PartyPlayer> ranked = new ArrayList<>(instance.players());
-        ranked.sort(BOARD_RANKING);
+        ranked.sort(PartyPlayer.STANDING);
 
         int viewerRank = 1;
         PartyPlayer self = null;
@@ -277,6 +273,13 @@ public final class PartyHudService {
 
         lines.add(plain(messages.get("hud.pill-rank")));
         lines.add(plain(messages.get("hud.board-rank-value", "place", Integer.toString(viewerRank))));
+        lines.add(SPACER);
+
+        lines.add(plain(messages.get("hud.pill-stars")));
+        lines.add(plain(messages.get(
+                "hud.board-stars-value",
+                "stars", Integer.toString(self != null ? self.stars() : 0)
+        )));
         lines.add(SPACER);
 
         lines.add(plain(messages.get("hud.pill-coins")));

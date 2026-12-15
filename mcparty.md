@@ -101,7 +101,7 @@ WAITING → STARTING → PLAYING → ENDING → CLEANUP
 
 ### 5.3. Match end
 
-1. Compute final ranking (stars/coins/board position — exact formula TBD).
+1. Compute final ranking: stars, then board position, then coins.
 2. Persist results to MySQL (when online).
 3. Destroy instance → unload slime world → release board slot.
 

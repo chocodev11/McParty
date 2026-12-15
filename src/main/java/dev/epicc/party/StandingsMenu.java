@@ -8,16 +8,11 @@ import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
 /** Custom 36-slot Chest GUI showing every player's board ranking, coins, space, and minigame wins. */
 public final class StandingsMenu implements InventoryHolder {
-
-    private static final Comparator<PartyPlayer> RANKING = Comparator
-            .comparingInt(PartyPlayer::boardIndex).reversed()
-            .thenComparing(Comparator.comparingInt(PartyPlayer::coins).reversed());
 
     private final Inventory inventory;
 
@@ -33,7 +28,7 @@ public final class StandingsMenu implements InventoryHolder {
     public static StandingsMenu build(MessageService messages, PartyInstance instance, UUID viewerId) {
         StandingsMenu menu = new StandingsMenu(messages.guiTitle("gui_menu_bg", messages.get("menu.standings-title")));
         List<PartyPlayer> ranked = new ArrayList<>(instance.players());
-        ranked.sort(RANKING);
+        ranked.sort(PartyPlayer.STANDING);
 
         int lastIndex = instance.slot() != null && !instance.slot().path().isEmpty()
                 ? instance.slot().path().size() - 1
@@ -53,6 +48,7 @@ public final class StandingsMenu implements InventoryHolder {
                 continue;
             }
             List<Component> lore = List.of(
+                    messages.get("menu.standings-stars", "stars", Integer.toString(pp.stars())),
                     messages.get("menu.standings-space",
                             "space", Integer.toString(pp.boardIndex()),
                             "total", Integer.toString(lastIndex)),

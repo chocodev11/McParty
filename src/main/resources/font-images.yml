@@ -76,6 +76,11 @@ images:
     scale: 8
     y-position: 7
     codepoint: E02D
+  hud_star:
+    texture: hud/star.png
+    scale: 9
+    y-position: 8
+    codepoint: E07A
   # Minigame icons shown next to the name on the final reveal title (mg_<minigame id>).
   mg_hot_potato:
     texture: minigame/hot_potato.png
@@ -309,6 +314,11 @@ images:
     scale: 10
     y-position: 8
     codepoint: E03D
+  pill_stars:
+    texture: hud/pill_stars.png
+    scale: 10
+    y-position: 8
+    codepoint: E07B
   # Modular dark rounded BossBar pill tiles
   bossbar_cap_l:
     texture: hud/bossbar_cap_l.png

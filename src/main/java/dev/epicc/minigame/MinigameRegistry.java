@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
 public final class MinigameRegistry {
@@ -73,18 +74,23 @@ public final class MinigameRegistry {
 
     /** Real games only; dummies stay roulette names and are picked just when nothing else exists. */
     public Minigame pickRandom() {
-        List<Minigame> pool = new ArrayList<>(byId.size());
-        for (Minigame minigame : byId.values()) {
-            if (!(minigame instanceof DummyMinigame)) {
-                pool.add(minigame);
-            }
-        }
-        if (pool.isEmpty()) {
-            pool.addAll(byId.values());
-        }
+        return pickFresh(Set.of(), null);
+    }
+
+    /**
+     * Like {@link #pickRandom()}, but never a game in {@code played}. Once every game has been played,
+     * any game except {@code last}, so a new cycle does not open with the game that closed the old one.
+     */
+    public Minigame pickFresh(Set<String> played, String last) {
+        List<Minigame> pool = realGames();
         if (pool.isEmpty()) {
             return fallback;
         }
-        return pool.get(ThreadLocalRandom.current().nextInt(pool.size()));
+        List<Minigame> fresh = pool.stream().filter(m -> !played.contains(m.id())).toList();
+        if (fresh.isEmpty()) {
+            fresh = pool.stream().filter(m -> !m.id().equals(last)).toList();
+        }
+        List<Minigame> from = fresh.isEmpty() ? pool : fresh;
+        return from.get(ThreadLocalRandom.current().nextInt(from.size()));
     }
 }

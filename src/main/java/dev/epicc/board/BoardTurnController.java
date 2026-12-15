@@ -33,10 +33,12 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -45,7 +47,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * Board round loop: optional prep phase (shop, items) → everyone rolls at once (private dice) →
  * when all settled, hop (concurrent or sequential) → space effects → minigame → coins and bonus dice.
- * Dice hats appear on settle and are cleared before the minigame starts.
+ * Dice hats appear on settle and are cleared before the minigame starts. A forward move that passes
+ * the Star space buys a Star when the player can pay; reaching the finish adds bonus stars.
  */
 public final class BoardTurnController {
 
@@ -64,6 +67,7 @@ public final class BoardTurnController {
     private final PathHopMover pathHopMover;
     private final EconomySettings economySettings;
     private final BoardSpaceSettings spaceSettings;
+    private final StarSettings starSettings;
     private final boolean concurrentHops;
     private final BotService bots;
     private final BoardEconomy economy;
@@ -71,6 +75,9 @@ public final class BoardTurnController {
 
     private PartyInstance instance;
     private BoardSpaceLayout spaceLayout = BoardSpaceLayout.allNormal(0);
+    private BoardStar star = new BoardStar();
+    /** Players already paid their finish stars. */
+    private final Set<UUID> finishers = new HashSet<>();
     private boolean waitingForRoll;
     private boolean inMinigame;
     private boolean moving;
@@ -101,6 +108,7 @@ public final class BoardTurnController {
             PathHopMover pathHopMover,
             EconomySettings economySettings,
             BoardSpaceSettings spaceSettings,
+            StarSettings starSettings,
             boolean concurrentHops,
             BotService bots
     ) {
@@ -113,6 +121,7 @@ public final class BoardTurnController {
         this.pathHopMover = pathHopMover;
         this.economySettings = economySettings;
         this.spaceSettings = spaceSettings == null ? BoardSpaceSettings.disabled() : spaceSettings;
+        this.starSettings = starSettings;
         this.concurrentHops = concurrentHops;
         this.bots = bots;
         this.economy = new BoardEconomy(economySettings);
@@ -147,10 +156,15 @@ public final class BoardTurnController {
         this.settledRolls.clear();
         this.moveQueue = List.of();
         this.moveIndex = 0;
+        this.star = new BoardStar();
+        this.finishers.clear();
         if (instance != null && instance.slot() != null) {
             long seed = instance.id().getLeastSignificantBits() ^ instance.slot().id().hashCode();
             this.spaceLayout = BoardSpaceLayout.generate(instance.slot().path().size(), seed, spaceSettings.enabled());
             spaceDecorator.decorate(instance.slot(), this.spaceLayout);
+            if (starSettings.enabled()) {
+                moveStar();
+            }
         } else {
             this.spaceLayout = BoardSpaceLayout.allNormal(0);
         }
@@ -456,15 +470,15 @@ public final class BoardTurnController {
                     "roll", Integer.toString(Math.abs(next - from)),
                     "space", Integer.toString(next)
             ));
+            passStar(partyPlayer, player, from, next);
             pathHopMover.hop(player, dest, () -> {
                 if (instance != null && instance.state() == PartyState.PLAYING) {
-                    if (partyPlayer.boardIndex() >= lastPathIndex) {
-                        finishTriggered.set(true);
-                    } else {
+                    if (partyPlayer.boardIndex() < lastPathIndex) {
                         applyLandingSpaceEffect(partyPlayer, partyPlayer.boardIndex(), lastPathIndex);
-                        if (partyPlayer.boardIndex() >= lastPathIndex) {
-                            finishTriggered.set(true);
-                        }
+                    }
+                    if (partyPlayer.boardIndex() >= lastPathIndex) {
+                        reachFinish(partyPlayer);
+                        finishTriggered.set(true);
                     }
                     hudRefresh.run();
                 }
@@ -531,6 +545,7 @@ public final class BoardTurnController {
                 "roll", Integer.toString(Math.abs(next - from)),
                 "space", Integer.toString(next)
         ));
+        passStar(partyPlayer, player, from, next);
 
         moving = true;
         pathHopMover.hop(player, dest, () -> {
@@ -539,6 +554,7 @@ public final class BoardTurnController {
             if (partyPlayer.boardIndex() >= lastPathIndex
                     && landedPlayer != null
                     && landedPlayer.isOnline()) {
+                reachFinish(partyPlayer);
                 instance.requestEnd("Reached last slot");
                 return;
             }
@@ -546,6 +562,7 @@ public final class BoardTurnController {
                 applyLandingSpaceEffect(partyPlayer, partyPlayer.boardIndex(), lastPathIndex);
                 hudRefresh.run();
                 if (partyPlayer.boardIndex() >= lastPathIndex) {
+                    reachFinish(partyPlayer);
                     instance.requestEnd("Reached last slot");
                     return;
                 }
@@ -600,13 +617,15 @@ public final class BoardTurnController {
                     "board.space-title-coin", "coins", Integer.toString(bonus));
         } else {
             int step = rng.nextInt(1, 3);
-            int next = nextIndex(actor.boardIndex(), step, lastPathIndex);
+            int from = actor.boardIndex();
+            int next = nextIndex(from, step, lastPathIndex);
             actor.setBoardIndex(next);
             teleportPad(player, next);
             instance.broadcast(messages.get("board.space-lucky-boost",
                     "player", actor.name(), "steps", Integer.toString(step), "space", Integer.toString(next)));
             cueSpace(player, Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 1.2f, Particle.END_ROD,
                     "board.space-title-boost", "steps", Integer.toString(step));
+            passStar(actor, player, from, next);
         }
     }
 
@@ -699,6 +718,54 @@ public final class BoardTurnController {
             cueSpace(player, Sound.ENTITY_CREEPER_PRIMED, 1.0f, Particle.SMOKE,
                     "board.space-title-trap", "detail", "Lùi " + moved + " ô");
         }
+    }
+
+    /** Buys the Star for a forward move from {@code from} to {@code to} that passes it, if affordable. */
+    private void passStar(PartyPlayer actor, Player player, int from, int to) {
+        if (!starSettings.enabled() || !star.passedBy(from, to)) {
+            return;
+        }
+        String price = Integer.toString(starSettings.price());
+        if (!actor.spendCoins(starSettings.price())) {
+            if (player != null && player.isOnline() && !bots.isBot(player)) {
+                messages.send(player, "board.star-too-poor", "price", price, "coins", Integer.toString(actor.coins()));
+            }
+            return;
+        }
+        actor.addStars(1);
+        instance.broadcast(messages.get("board.star-bought",
+                "player", actor.name(), "price", price, "stars", Integer.toString(actor.stars())));
+        cueSpace(player, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.2f, Particle.TOTEM_OF_UNDYING,
+                "board.space-title-star", "stars", Integer.toString(actor.stars()));
+        moveStar();
+        hudRefresh.run();
+    }
+
+    /** Puts the Star on a new space ahead of the last player and announces where. */
+    private void moveStar() {
+        List<Location> path = instance.slot().path().points();
+        int lowest = instance.players().stream().mapToInt(PartyPlayer::boardIndex).min().orElse(0);
+        int highest = instance.players().stream().mapToInt(PartyPlayer::boardIndex).max().orElse(0);
+        star.relocate(lowest, highest, path.size() - 1,
+                i -> spaceLayout.typeAt(i) == BoardSpaceType.NORMAL, ThreadLocalRandom.current());
+        if (!star.placed()) {
+            spaceDecorator.showStar(null, Component.empty());
+            return;
+        }
+        String price = Integer.toString(starSettings.price());
+        spaceDecorator.showStar(path.get(star.index()), messages.get("board.space-label-star", "price", price));
+        instance.broadcast(messages.get("board.star-moved",
+                "space", Integer.toString(star.index()), "price", price));
+    }
+
+    private void reachFinish(PartyPlayer actor) {
+        if (!starSettings.enabled() || starSettings.finishBonus() <= 0 || !finishers.add(actor.uuid())) {
+            return;
+        }
+        actor.addStars(starSettings.finishBonus());
+        instance.broadcast(messages.get("board.star-finish",
+                "player", actor.name(), "bonus", Integer.toString(starSettings.finishBonus()),
+                "stars", Integer.toString(actor.stars())));
     }
 
     private void teleportPad(Player player, int index) {

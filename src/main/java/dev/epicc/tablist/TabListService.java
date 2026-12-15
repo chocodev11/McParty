@@ -140,7 +140,8 @@ public final class TabListService implements Listener {
     }
 
     /** Every value the tab-list templates can show for one viewer, besides name and UUID. */
-    private record TabState(String world, int online, String party, boolean host, boolean playing, int coins, int space) {
+    private record TabState(String world, int online, String party, boolean host, boolean playing, int coins, int space,
+                            int stars) {
     }
 
     private TabState state(Player player) {
@@ -154,7 +155,8 @@ public final class TabListService implements Listener {
                 party.filter(instance -> instance.isHost(id)).isPresent(),
                 party.filter(instance -> instance.state() == PartyState.PLAYING).isPresent(),
                 member.map(PartyPlayer::coins).orElse(0),
-                member.map(PartyPlayer::boardIndex).orElse(0)
+                member.map(PartyPlayer::boardIndex).orElse(0),
+                member.map(PartyPlayer::stars).orElse(0)
         );
     }
 
@@ -162,9 +164,10 @@ public final class TabListService implements Listener {
         if (raw.isBlank()) {
             return Component.empty();
         }
-        // Coins and board space only mean something once the board game runs
+        // Stars, coins and board space only mean something once the board game runs
         Component board = state.playing()
-                ? messages.get("board.tab-status", MessageService.ph("coins", state.coins()), MessageService.ph("space", state.space()))
+                ? messages.get("board.tab-status", MessageService.ph("coins", state.coins()),
+                        MessageService.ph("space", state.space()), MessageService.ph("stars", state.stars()))
                 : Component.empty();
         return messages.render(
                 raw,
@@ -175,6 +178,7 @@ public final class TabListService implements Listener {
                 MessageService.ph("party", state.party()),
                 MessageService.ph("coins", state.coins()),
                 MessageService.ph("space", state.space()),
+                MessageService.ph("stars", state.stars()),
                 MessageService.ph("board", board)
         );
     }

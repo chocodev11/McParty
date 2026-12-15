@@ -9,8 +9,10 @@ import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -25,11 +27,21 @@ public final class MinigameRunner {
     private UUID arenaOwner;
     private World arenaWorld;
     private CompletableFuture<Optional<World>> arenaLoad;
+    /** Games of the current cycle; one runner lives as long as its party's match. */
+    private final Set<String> played = new HashSet<>();
+    private String lastPlayed;
 
     MinigameRunner(MinigameManager manager) { this.manager = manager; }
 
+    /** Runs a game this match has not played yet; after all of them, a new cycle starts. */
     public void runRandom(PartyInstance instance, List<Player> players, ArenaTransitions transitions, Consumer<MinigameResult> done) {
-        run(manager.registry().pickRandom(), instance, players, transitions, done);
+        Minigame next = manager.registry().pickFresh(played, lastPlayed);
+        if (!played.add(next.id())) {
+            played.clear();
+            played.add(next.id());
+        }
+        lastPlayed = next.id();
+        run(next, instance, players, transitions, done);
     }
 
     public void run(Minigame definition, PartyInstance instance, List<Player> players, ArenaTransitions transitions,
@@ -62,6 +74,7 @@ public final class MinigameRunner {
             if (!isCurrent(runGeneration)) return;
             reveal = null;
             revealFinished.set(true);
+            manager.stats().showRecord(definition.id(), online.stream().filter(Player::isOnline).toList());
             if (arenaFailed.get()) {
                 complete.accept(new MinigameResult());
                 return;
@@ -133,6 +146,10 @@ public final class MinigameRunner {
         session.start(context, result -> {
             if (!isCurrent(runGeneration) || active != session) return;
             active = null;
+            // Admin test runs (no party) never set records
+            if (instance != null) {
+                manager.stats().submitRecords(definition.id(), result, stillOnline, manager.bots()::isBot);
+            }
             finish(runGeneration, transitions, done, result);
         });
     }

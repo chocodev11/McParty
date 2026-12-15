@@ -6,6 +6,7 @@ import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
@@ -34,6 +35,7 @@ import java.util.UUID;
 final class Spectators {
 
     private static final int COMPASS_SLOT = 0;
+    private static final NamespacedKey COMPASS_MODEL = new NamespacedKey("mcparty", "spectate_compass");
     /** A ghost this far below the nearest player fell out of the arena and starts beside that player instead. */
     private static final double SUNK = 4.0;
 
@@ -132,7 +134,10 @@ final class Spectators {
         player.setAllowFlight(true);
         player.setFlying(true);
         ItemStack compass = new ItemStack(Material.COMPASS);
-        compass.editMeta(meta -> meta.itemName(messages.get("minigame.spectate-item")));
+        compass.editMeta(meta -> {
+            meta.itemName(messages.get("minigame.spectate-item"));
+            meta.setItemModel(COMPASS_MODEL);
+        });
         player.getInventory().setItem(COMPASS_SLOT, compass);
         player.getInventory().setHeldItemSlot(COMPASS_SLOT);
     }

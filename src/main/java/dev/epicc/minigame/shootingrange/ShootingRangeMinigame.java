@@ -13,6 +13,7 @@ import dev.epicc.minigame.MinigameResult;
 import dev.epicc.minigame.MinigameSession;
 import dev.epicc.minigame.PowerUpBox;
 import dev.epicc.minigame.RankedResult;
+import dev.epicc.minigame.RecordKind;
 import dev.epicc.minigame.ScoreTracker;
 import dev.epicc.minigame.greybox.Marker;
 import dev.epicc.minigame.shootingrange.ShootingRangeLayout.Band;
@@ -593,8 +594,12 @@ public final class ShootingRangeMinigame implements Minigame, MinigameSession, M
             poof(target);
         }
         targets.clear();
+        Map<UUID, Long> records = new HashMap<>();
         for (Player player : scope.onlinePlayers()) {
             UUID id = player.getUniqueId();
+            if (scores.score(id) > 0) {
+                records.put(id, (long) scores.score(id));
+            }
             int fired = shots.getOrDefault(id, 0);
             if (fired >= settings.accuracyMinShots() && scores.hits(id) >= settings.accuracyMinRatio() * fired) {
                 bonus.merge(id, settings.accuracyCoins(), Integer::sum);
@@ -602,7 +607,8 @@ public final class ShootingRangeMinigame implements Minigame, MinigameSession, M
                         "coins", Integer.toString(settings.accuracyCoins()), "accuracy", Integer.toString(accuracy(id)));
             }
         }
-        scope.conclude(RankedResult.of(scores.ranked(), coinRewards, bonus, settings.bonusCoinCap()));
+        scope.conclude(RankedResult.of(scores.ranked(), coinRewards, bonus, settings.bonusCoinCap())
+                .withRecords(RecordKind.SCORE, records));
     }
 
     @Override

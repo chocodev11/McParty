@@ -10,7 +10,7 @@ softdepend: [packetevents, Multiverse-Core]
 commands:
   party:
     description: Party room commands
-    usage: /party <create|join|leave|start|list|end|roll|addbot|removebot>
+    usage: /party <create|join|leave|start|list|end|roll|stats|addbot|removebot>
     permission: mcparty.party
   partyadmin:
     description: Board, minigame, and lobby parkour setup admin commands

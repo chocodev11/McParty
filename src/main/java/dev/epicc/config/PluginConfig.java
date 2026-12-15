@@ -1,6 +1,7 @@
 package dev.epicc.config;
 
 import dev.epicc.board.BoardSpaceSettings;
+import dev.epicc.board.StarSettings;
 import dev.epicc.board.economy.EconomySettings;
 import dev.epicc.board.economy.ShopItem;
 import dev.epicc.minigame.ColorChaosSettings;
@@ -64,6 +65,7 @@ public final class PluginConfig {
     private int boardSpaceCoinMin;
     private int boardSpaceCoinMax;
     private int boardSpaceTrapCoins;
+    private StarSettings stars;
     private EconomySettings economy;
     private int dummyDurationSeconds;
     private List<Integer> dummyCoinRewards;
@@ -111,6 +113,7 @@ public final class PluginConfig {
     private String tabListHostPlayerName;
 
     private String databaseSqliteFile;
+    private String databaseStatsFile;
 
     private boolean slimeEnabled;
     private String slimeWorldsDirectory;
@@ -185,6 +188,11 @@ public final class PluginConfig {
         boardSpaceCoinMin = Math.max(1, c.getInt("board.spaces.coin-min", 5));
         boardSpaceCoinMax = Math.max(boardSpaceCoinMin, c.getInt("board.spaces.coin-max", 10));
         boardSpaceTrapCoins = Math.max(1, c.getInt("board.spaces.trap-coins", 6));
+        stars = new StarSettings(
+                c.getBoolean("board.stars.enabled", true),
+                Math.max(0, c.getInt("board.stars.price", 20)),
+                Math.max(0, c.getInt("board.stars.finish-bonus", 1))
+        );
         Map<ShopItem, Integer> shopPrices = new EnumMap<>(ShopItem.class);
         for (ShopItem item : ShopItem.values()) {
             shopPrices.put(item, Math.max(0, c.getInt("board.shop.prices." + item.id(), item.defaultPrice())));
@@ -537,6 +545,10 @@ public final class PluginConfig {
         if (databaseSqliteFile.isBlank()) {
             databaseSqliteFile = "parkour.db";
         }
+        databaseStatsFile = nullToEmpty(c.getString("database.stats-file", "stats.db"));
+        if (databaseStatsFile.isBlank()) {
+            databaseStatsFile = "stats.db";
+        }
 
         slimeEnabled = c.getBoolean("slime.enabled", true);
         slimeWorldsDirectory = c.getString("slime.worlds-directory", "slime_worlds");
@@ -674,6 +686,7 @@ public final class PluginConfig {
         return new BoardSpaceSettings(boardSpacesEnabled, boardSpaceCoinMin, boardSpaceCoinMax, boardSpaceTrapCoins);
     }
     public EconomySettings economy() { return economy; }
+    public StarSettings starSettings() { return stars; }
     public int dummyDurationSeconds() { return dummyDurationSeconds; }
     public List<Integer> dummyCoinRewards() { return dummyCoinRewards; }
     public int minigameIntroSeconds() { return minigameIntroSeconds; }
@@ -719,6 +732,7 @@ public final class PluginConfig {
     public String tabListHostPlayerName() { return tabListHostPlayerName; }
 
     public String databaseSqliteFile() { return databaseSqliteFile; }
+    public String databaseStatsFile() { return databaseStatsFile; }
 
     public boolean slimeEnabled() { return slimeEnabled; }
     public String slimeWorldsDirectory() { return slimeWorldsDirectory; }

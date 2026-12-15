@@ -3,6 +3,7 @@ package dev.epicc.minigame;
 import dev.epicc.bot.BotService;
 import dev.epicc.config.MessageService;
 import dev.epicc.slime.SlimeWorldService;
+import dev.epicc.stats.StatsService;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -21,6 +22,7 @@ public final class MinigameManager {
     private final SlimeWorldService slime;
     private final MinigameEventBus events;
     private final BotService bots;
+    private final StatsService stats;
     private int introSeconds;
     private int endSeconds;
 
@@ -31,6 +33,7 @@ public final class MinigameManager {
             SlimeWorldService slime,
             MinigameEventBus events,
             BotService bots,
+            StatsService stats,
             int introSeconds,
             int endSeconds
     ) {
@@ -40,6 +43,7 @@ public final class MinigameManager {
         this.slime = slime;
         this.events = events;
         this.bots = bots;
+        this.stats = stats;
         reconfigure(introSeconds, endSeconds);
     }
 
@@ -84,6 +88,10 @@ public final class MinigameManager {
 
     SlimeWorldService slime() {
         return slime;
+    }
+
+    StatsService stats() {
+        return stats;
     }
 
     int introSeconds() {

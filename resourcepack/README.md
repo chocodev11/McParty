@@ -12,6 +12,8 @@ Provides custom item models:
 - Props for upcoming minigames (`item/generated`, usable on items or `ItemDisplay`):
   `crown` (King of the Hill), `target` (Shooting Range), `checkpoint_flag` / `finish_flag` /
   `speed_boost` (races), `jump_marker` (Block Jump), `queen_core` (Antwar), `noise_maker` (Warden Escape)
+- Minigame hotbar items (`item/generated`): `coin` (Speed Race pickups), `glider` / `paint_bomb` (Color Chaos),
+  `scout_pulse` (Antwar), `ui_players_shown` / `ui_players_hidden` (race visibility switch), `spectate_compass`
 - `textures/minigame/*.png` — minigame icons; `font-images.yml` maps every minigame to `mg_<id>`
   for the final reveal title
 - `mcparty:elytra_ring` for server-spawned Elytra Race ring displays
@@ -24,6 +26,14 @@ Provides custom item models:
 - `mcparty:power_up_box` + `mcparty:power_up_question` for the shared minigame power-up box
   sharing one `power_up_box.png` sheet. The inside-out `rainbow_inside` element (`from` > `to`) is listed
   before the `glass` shell so the translucent glass blends over it instead of hiding it
+
+## Title font
+
+`assets/mcparty/font/title.json` (`mcparty:title`) is an all-caps pixel font for titles: 7 px capitals
+with 2 px stems, every Vietnamese letter (tone and vowel marks composed above, dot below under the
+baseline), lowercase drawn as capitals. Characters it lacks fall back to `minecraft:default`. Use it in
+`messages.yml` as `<font:mcparty:title>...</font>`. Both files are generated: edit the glyph tables in
+`tools/title_font.py` and run `python tools/title_font.py [preview.png]` from the repository root.
 
 ## Font images
 

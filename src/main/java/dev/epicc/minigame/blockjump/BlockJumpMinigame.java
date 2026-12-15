@@ -15,6 +15,7 @@ import dev.epicc.minigame.MinigameSession;
 import dev.epicc.minigame.RaceKit;
 import dev.epicc.minigame.RaceTracker;
 import dev.epicc.minigame.RankedResult;
+import dev.epicc.minigame.RecordKind;
 import dev.epicc.minigame.blockjump.JumpGenerator.Cell;
 import org.bukkit.DyeColor;
 import org.bukkit.GameMode;
@@ -462,7 +463,8 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
     }
 
     private void finish() {
-        scope.conclude(RankedResult.of(race.ranked(), coinRewards, bonus, settings.cleanFinishBonusCoins()));
+        scope.conclude(RankedResult.of(race.ranked(), coinRewards, bonus, settings.cleanFinishBonusCoins())
+                .withRecords(RecordKind.TIME, race.finishTimes()));
     }
 
     @Override

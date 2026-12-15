@@ -9,6 +9,7 @@ import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
@@ -74,6 +75,8 @@ public final class ColorChaosMinigame implements Minigame, MinigameSession, Matc
     }
 
     private static final Paint[] PALETTE = Paint.values();
+    private static final NamespacedKey GLIDER_MODEL = new NamespacedKey("mcparty", "glider");
+    private static final NamespacedKey BOMB_MODEL = new NamespacedKey("mcparty", "paint_bomb");
     private static final byte AIR = -1;
     private static final Title.Times CALL_TIMES =
             Title.Times.times(Duration.ZERO, Duration.ofMillis(900), Duration.ofMillis(200));
@@ -369,13 +372,19 @@ public final class ColorChaosMinigame implements Minigame, MinigameSession, Matc
 
     private ItemStack gliderItem() {
         ItemStack item = new ItemStack(Material.FEATHER);
-        item.editMeta(meta -> meta.displayName(itemName("minigame.color-chaos-item-glider")));
+        item.editMeta(meta -> {
+            meta.displayName(itemName("minigame.color-chaos-item-glider"));
+            meta.setItemModel(GLIDER_MODEL);
+        });
         return item;
     }
 
     private ItemStack bombItem() {
         ItemStack item = new ItemStack(Material.SNOWBALL);
-        item.editMeta(meta -> meta.displayName(itemName("minigame.color-chaos-item-bomb")));
+        item.editMeta(meta -> {
+            meta.displayName(itemName("minigame.color-chaos-item-bomb"));
+            meta.setItemModel(BOMB_MODEL);
+        });
         return item;
     }
 

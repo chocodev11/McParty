@@ -114,6 +114,7 @@ src/main/java/dev/epicc/
   slime/SlimeWorldService.java      # ASP load / clone / unload
   seamless/                   # Optional PacketEvents RESPAWN cancel (no dirt screen)
   resourcepack/               # Local/external pack host + player prompt
+  stats/                      # Career totals + minigame records (StatsService, SQLite StatsStore)
   store/                      # InstanceStore + in-memory impl
 
 src/main/resources/
@@ -121,6 +122,7 @@ src/main/resources/
   config.yml
 
 resourcepack/                 # Dice models bundled into the plugin JAR
+tools/title_font.py           # Regenerates the `mcparty:title` bitmap font (all-caps, Vietnamese marks)
 datapack/                     # `mcparty:mcparty_sky*` biomes (NOT bundled; copied into the level world by hand)
 deploy/                       # Config templates for several game nodes behind Velocity
 ```
@@ -135,6 +137,7 @@ Persistent data at runtime:
 | `plugins/McParty/slots.yml` | Board slots (world name, bounds, path, spawn) — `BoardSlotRegistry` |
 | `plugins/McParty/minigame-maps.yml` | Arena (template, spawn, boundary) and markers of the eight marker-driven minigames — `ArenaMapStore` |
 | `plugins/McParty/parkour.db` | SQLite parkour best times and attempt counts; schema versioned with SQLite `user_version` |
+| `plugins/McParty/stats.db` | SQLite career totals (`player_stats`) and per-player minigame bests (`minigame_records`); own file so its `user_version` never meets the parkour schema |
 | `plugins/McParty/slime_worlds/*.slime` | Template worlds for ASP FileLoader |
 
 ---
@@ -146,13 +149,13 @@ Persistent data at runtime:
 `onEnable` constructs (order matters for wiring):
 
 1. `PluginConfig`
-2. `SqliteParkourLeaderboardStore` (persistent parkour records)
+2. `SqliteParkourLeaderboardStore` (persistent parkour records), `SqliteStatsStore` (careers + minigame records)
 3. `PlayerSessionService`, `InMemoryInstanceStore`
 4. `BoardSlotRegistry` → `load()`
 5. `SlimeWorldService` (ASP + FileLoader)
 6. `SeamlessWorldChangeService` (PacketEvents hook if present)
 7. `ResourcePackService` (local HTTP or external URL; optional)
-8. `MinigameEventBus` (one shared listener for every session) + `MinigameManager` (registry/config) + per-controller `MinigameRunner`
+8. `MinigameEventBus` (one shared listener for every session) + `StatsService` + `MinigameManager` (registry/config/stats) + per-controller `MinigameRunner`
 9. `PartyManager`
 10. `MinigameEventBus`, `BoundaryListener`, `DiceClickListener`, `PrepListener`, resource-pack listener, commands
 
@@ -229,8 +232,9 @@ WAITING → STARTING → PLAYING → ENDING → CLEANUP
 3. Spin until **that player clicks** (or `/party roll`) or **timeout** (`board.dice-interact-seconds`). One click settles every die. No settle from being hit by others.
 4. On settle: land upright, set **public** dice hats (`DiceHatService`, one per die), hold **1 second**, then callback. When **all** rollers have settled → hop phase.
 5. Hops in party order: `PathHopMover` upward velocity → at apex (`vy ≤ 0`) TP to target XZ at that Y → fall (fall damage cancelled). Negative totals move back; the index is clamped to the path; a total of 0 stays put.
-6. After hops → controller-local `MinigameRunner` reveals the definition, loads any isolated arena clone, then starts a fresh session → `BoardEconomy` pays coins (×2 for Double Coins) and gives 1st/2nd/3rd a gold/silver/bronze die for the next roll → next round.
-7. The game ends when a player lands on the last space, or after `party.max-rounds` minigames (0 = off) → podium (space, then coins) → cleanup.
+   **Stars** (`board.stars.*`, `BoardStar`): one Star space on the path. A forward move (roll or Lucky boost, decided when the hop starts) that passes or lands on it buys a Star for `price` coins if the player has them; the Star then moves to a random normal space in `[last player + 2, leader + 8]` (`BoardSpaceDecorator.showStar` moves the marker). Reaching the last space adds `finish-bonus` stars once.
+6. After hops → controller-local `MinigameRunner` reveals a game this match has not played yet (`MinigameRegistry.pickFresh`; once all are played a new cycle starts, never with the game that closed the last one), loads any isolated arena clone, then starts a fresh session → `BoardEconomy` pays coins (×2 for Double Coins) and gives 1st/2nd/3rd a gold/silver/bronze die for the next roll → next round.
+7. The game ends when a player lands on the last space, or after `party.max-rounds` minigames (0 = off) → podium (`PartyPlayer.STANDING`: stars, then space, then coins; also used by the sidebar and standings menu) → career saved through `StatsService` (humans only) → cleanup.
 8. Custom look: resource pack `resourcepack/` models `mcparty:dice_1`…`dice_6` plus skins `dice_<bronze|silver|gold|chaos>_<face>` (`DiceSkin`, `DiceItems`; chaos negatives as `m3`…`m1`), prompted by `ResourcePackService`.
 
 **Resource pack** (`resourcepack/ResourcePackService`)
@@ -284,8 +288,14 @@ public interface MinigameSession {
 }
 ```
 
-- `MinigameRegistry` holds immutable game definitions; `pickRandom()` selects a real game. `DummyMinigame`
-  entries only feed the reveal roulette names and are picked when no real game is registered.
+- `MinigameRegistry` holds immutable game definitions; `pickFresh(played, last)` selects a real game the
+  runner's match has not played. `DummyMinigame` entries only feed the reveal roulette names and are picked
+  when no real game is registered.
+- **Records**: a game that has a measurable best adds it to its result with
+  `RankedResult.of(...).withRecords(RecordKind, values)` (races: finish ticks from `RaceTracker.finishTimes()`;
+  Shooting Range: score; Warden Escape: metres). `MinigameRunner` shows the server record after the reveal and
+  submits party runs (never admin test runs, never bots) to `StatsService`, which announces personal bests and
+  new server records. Records are keyed by game id only.
 - Arena-dependent games expose `MinigameArenaSpec` (template, spawn, mandatory AABB). The runner
   loads the arena clone, and during the reveal the chunks in view of its spawn, while `PartyManager` owns permit-protected board↔arena transitions; sessions
   receive an optional runtime `MinigameArena` and never manage worlds themselves.
@@ -392,6 +402,7 @@ and cooldowns apply. Stamp every hand-built click packet with `timestamp`, or Pa
 | Command | Permission | Role |
 |---------|------------|------|
 | `/party create\|join\|leave\|start\|list\|roll` | `mcparty.party` (default true) | Players |
+| `/party stats [player]` | `mcparty.party` | Career totals and personal minigame records (offline names via the stats file) |
 | `/party addbot [count]\|removebot [name]` | `mcparty.bots` (default op) | Host fills a waiting room with bots |
 | `/partyadmin bot spawn\|remove\|list\|walk\|match [count]\|game <id> [count]` | `mcparty.admin` | Test bots, an all-bot board match, or one minigame with bots |
 | `/party end [id]` | `mcparty.admin` | Force end |
@@ -485,6 +496,8 @@ Important groups:
 - `seamless-world-change.enabled` — cancel RESPAWN on McParty same-env world teleports (needs PacketEvents)  
 - `resource-pack.*` — local HTTP or external URL, send-on join/party, required/kick-on-decline (prompt/kick text in `messages.yml`)  
 - `database.sqlite-file` — persistent SQLite file path relative to the plugin data folder  
+- `database.stats-file` — SQLite file of careers and minigame records (default `stats.db`)  
+- `board.stars.*` — `enabled`, `price` (coins per Star), `finish-bonus` (stars for reaching the last space)  
 - `lobby.parkour.course-id` — stable leaderboard key for the configured parkour course  
 - `messages.yml` — all player chat/title/item strings (MiniMessage)
 - `slime.*` — ASP template and world naming; `view-distance` / `simulation-distance` for every party clone. `SlimeWorldService` also turns off random ticks, time, weather and natural spawning on each clone at load  
@@ -508,6 +521,9 @@ Tab-list text refreshes periodically but re-renders only when a viewer's inputs 
 ### Localization and visual style
 
 - The accent color is `#fcca32`; use the MiniMessage `<#fcca32>` tag for McParty branding and accent text.
+- Titles and short title-sized cues use `<font:mcparty:title>` (all-caps pixel font with every Vietnamese letter,
+  generated by `tools/title_font.py`; other characters fall back to the default font). It is already bold, so
+  do not add `<bold>` inside it.
 - The native language for player-facing messages is Vietnamese. Keep message keys and placeholder names stable when rewriting `messages.yml`.
 - Use white as the message base color, with red for errors, green for success, yellow for warnings/highlights, and aqua/blue for information. Keep `#fcca32` for branding and important values, but do not add a status label or color tag to every message. Use MiniMessage `<bold>` only when emphasis is genuinely needed.
 
@@ -621,7 +637,9 @@ Design doc also allows load on create — if changing, keep one clear owner (`Pa
 | Bots (NMS fake players) for the board and all 12 minigames | Done; tested with bots only on a scratch server, never next to human players |
 | Real minigames | All 12 of `minigamesv2.md` have code; differences from that spec are listed in its §0.4. The eight marker-driven ones are covered by unit tests of their pure logic only and were never played on a server |
 | Greybox demo maps | All 12 minigames; checked by unit tests only, not played on a server yet |
-| Stars | **Not implemented** |
+| Stars (Star space, finish bonus, ranking by stars) | Done; unit tests only, never played on a server |
+| No repeated minigame within a match | Done (`MinigameRegistry.pickFresh`) |
+| Career totals + minigame records (`/party stats`) | Done in SQLite (`stats.db`); MySQL adapter later |
 | Matchmaking dynamic countdown by queue size | Done (`WaitingQueueTracker`, `party.auto-start.*`) |
 | Lobby vs game server split | **Not implemented** |
 
@@ -655,6 +673,7 @@ Prefer incremental features that fit the current single-process, in-memory desig
 | `BoardSlotRegistry` / `BoardSlot` / `BoardPath` | Board geometry |
 | `BoardSpaceLayout` / `BoardSpaceDecorator` | Deterministic board special spaces (`COIN`, `LUCKY`, `EVENT`, `TRAP`) and floating displays |
 | `BoardTurnController` / `Dice` | Turn loop |
+| `BoardStar` / `StarSettings` | Star space position, purchase test and relocation (Bukkit-free, unit-tested) |
 | `DicePresenter` / `DiceHatService` / `DiceSkin` / `DieSpec` | Private multi-die rolls, public hats, die skins and face assets |
 | `BoardEconomy` / `EconomySettings` / `ShopItem` | Payouts, placement bonus dice, shop rules (Bukkit-free, unit-tested) |
 | `PrepPhase` / `ShopMenu` / `PrepItems` / `PrepListener` | Per-round shop/item phase: hotbar, chest menu, tagged items, input routing |
@@ -679,5 +698,7 @@ Prefer incremental features that fit the current single-process, in-memory desig
 | `HologramService` / `HologramCommand` | Packet text displays, YAML definitions, global/party/lobby scopes, and hologram administration |
 | `LobbyParkourService` | Pressure-plate start/checkpoints, goal ArmorStand + touch hitbox, and goal launch |
 | `ParkourLeaderboardStore` / `SqliteParkourLeaderboardStore` | Async persistent best times; replace the adapter for MySQL later |
+| `StatsService` / `StatsStore` / `SqliteStatsStore` | Careers (games, wins, stars, coins, minigame wins) and minigame records; async store, main-thread replies |
+| `RecordKind` | What a minigame record measures (`TIME` lower is better, `SCORE`, `DISTANCE`) |
 
 When in doubt: **put orchestration in `PartyManager`, world IO in `SlimeWorldService`, board rules in `board/`, minigame rules in `minigame/`.**

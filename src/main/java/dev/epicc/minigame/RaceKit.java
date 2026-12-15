@@ -4,6 +4,7 @@ import dev.epicc.config.MessageService;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
@@ -41,11 +42,11 @@ public final class RaceKit {
     }
 
     public void giveReset(Player player, int slot) {
-        player.getInventory().setItem(slot, item(Material.LIME_DYE, "minigame.race-item-reset"));
+        player.getInventory().setItem(slot, item(Material.LIME_DYE, "checkpoint_flag", "minigame.race-item-reset"));
     }
 
     public void giveToggle(Player player) {
-        player.getInventory().setItem(TOGGLE_SLOT, item(Material.ENDER_EYE, "minigame.race-item-hide"));
+        player.getInventory().setItem(TOGGLE_SLOT, item(Material.ENDER_EYE, "ui_players_shown", "minigame.race-item-hide"));
     }
 
     /** Handles a click with one of the kit's items; {@code reset} runs when the reset item is ready. */
@@ -86,8 +87,8 @@ public final class RaceKit {
             }
         }
         viewer.getInventory().setItem(TOGGLE_SLOT, hide
-                ? item(Material.ENDER_PEARL, "minigame.race-item-show")
-                : item(Material.ENDER_EYE, "minigame.race-item-hide"));
+                ? item(Material.ENDER_PEARL, "ui_players_hidden", "minigame.race-item-show")
+                : item(Material.ENDER_EYE, "ui_players_shown", "minigame.race-item-hide"));
         viewer.playSound(viewer, Sound.UI_BUTTON_CLICK, 0.5f, hide ? 0.8f : 1.2f);
     }
 
@@ -110,9 +111,12 @@ public final class RaceKit {
         });
     }
 
-    private ItemStack item(Material material, String nameKey) {
+    private ItemStack item(Material material, String model, String nameKey) {
         ItemStack item = new ItemStack(material);
-        item.editMeta(meta -> meta.itemName(messages.get(nameKey)));
+        item.editMeta(meta -> {
+            meta.itemName(messages.get(nameKey));
+            meta.setItemModel(new NamespacedKey("mcparty", model));
+        });
         return item;
     }
 }

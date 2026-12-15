@@ -10,8 +10,8 @@ party:
     half-full-seconds: 15
     full-seconds: 5
   starting-coins: 0
-  # End the game after this many minigames (0 = off; first to the last space still wins).
-  # Ranking stays board space, then coins.
+  # End the game after this many minigames (0 = off; reaching the last space still ends it).
+  # Ranking: stars, then board space, then coins.
   max-rounds: 15
 
 board:
@@ -43,6 +43,13 @@ board:
     coin-min: 5
     coin-max: 10
     trap-coins: 6
+  # One Star space on the path. A forward move that passes or lands on it buys a Star for `price`
+  # coins when the player has them; the Star then moves to a space between the last player and a few
+  # spaces past the leader. Reaching the last space adds `finish-bonus` stars and ends the game.
+  stars:
+    enabled: true
+    price: 20
+    finish-bonus: 1
   # Shop and item phase before the dice. Ends early once everyone is ready and is skipped
   # when nobody can buy or use anything.
   prep-seconds: 8
@@ -528,6 +535,8 @@ tablist:
 # Parkour records use a versioned schema so another JDBC backend can replace it later.
 database:
   sqlite-file: parkour.db
+  # Career totals (/party stats) and minigame records, kept in their own SQLite file
+  stats-file: stats.db
 
 # AdvancedSlimePaper — per-party world load/unload
 # Place templates as: plugins/McParty/<worlds-directory>/<name>.slime

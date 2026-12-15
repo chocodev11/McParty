@@ -65,6 +65,9 @@ import dev.epicc.resourcepack.ResourcePackService;
 import dev.epicc.seamless.SeamlessWorldChangeService;
 import dev.epicc.slime.SlimeFallDamageListener;
 import dev.epicc.slime.SlimeWorldService;
+import dev.epicc.stats.SqliteStatsStore;
+import dev.epicc.stats.StatsService;
+import dev.epicc.stats.StatsStore;
 import dev.epicc.store.InMemoryInstanceStore;
 import dev.epicc.tablist.TabListService;
 import org.bukkit.Location;
@@ -102,6 +105,7 @@ public final class McPartyPlugin extends JavaPlugin {
     private SlimeWorldService slimeWorldService;
     private LobbyParkourService lobbyParkour;
     private ParkourLeaderboardStore parkourLeaderboard;
+    private StatsService stats;
     private LobbyMatchmaker lobbyMatchmaker;
     private HologramService holograms;
     private ElytraCourseStore elytraCourses;
@@ -130,6 +134,14 @@ public final class McPartyPlugin extends JavaPlugin {
         } catch (Exception exception) {
             getLogger().log(Level.SEVERE,
                     "Parkour leaderboard is disabled because its SQLite database could not be opened", exception);
+        }
+        StatsStore statsStore = null;
+        try {
+            statsStore = new SqliteStatsStore(getDataFolder().toPath().resolve(config.databaseStatsFile()), getLogger());
+        } catch (Exception exception) {
+            getLogger().log(Level.SEVERE,
+                    "Career stats and minigame records are disabled because their SQLite database could not be opened",
+                    exception);
         }
         boolean packetEventsReady = Bukkit.getPluginManager().isPluginEnabled("packetevents");
         holograms = new HologramService(
@@ -201,6 +213,7 @@ public final class McPartyPlugin extends JavaPlugin {
         registerColorChaos(minigameRegistry);
         registerMapGames(minigameRegistry);
         minigameEvents = new MinigameEventBus();
+        stats = new StatsService(this, messages, minigameRegistry, statsStore);
         minigames = new MinigameManager(
                 this,
                 messages,
@@ -208,6 +221,7 @@ public final class McPartyPlugin extends JavaPlugin {
                 slimeWorldService,
                 minigameEvents,
                 botService,
+                stats,
                 config.minigameIntroSeconds(),
                 config.minigameEndSeconds()
         );
@@ -237,6 +251,7 @@ public final class McPartyPlugin extends JavaPlugin {
         );
         tabList = new TabListService(this, config, messages, partyManager);
         partyManager.setTabListRefresh(tabList::refreshMembership);
+        partyManager.setStats(stats);
         unloadStaleSlimeWorlds();
         holograms.setScopeVisibility((scopeId, player) -> partyManager.instanceOf(player.getUniqueId())
                 .map(instance -> instance.id().equals(scopeId)).orElse(false));
@@ -318,7 +333,7 @@ public final class McPartyPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(holograms, this);
         tabList.start();
 
-        PartyCommand partyCommand = new PartyCommand(partyManager, messages);
+        PartyCommand partyCommand = new PartyCommand(partyManager, messages, stats);
         PluginCommand party = getCommand("party");
         if (party != null) {
             party.setExecutor(partyCommand);
@@ -572,6 +587,9 @@ public final class McPartyPlugin extends JavaPlugin {
         }
         if (partyManager != null) {
             partyManager.shutdown();
+        }
+        if (stats != null) {
+            stats.close();
         }
         if (partyHud != null) {
             partyHud.shutdown();

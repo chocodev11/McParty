@@ -17,6 +17,7 @@ import dev.epicc.minigame.MinigameSession;
 import dev.epicc.minigame.RaceKit;
 import dev.epicc.minigame.RaceTracker;
 import dev.epicc.minigame.RankedResult;
+import dev.epicc.minigame.RecordKind;
 import dev.epicc.minigame.greybox.Marker;
 import net.kyori.adventure.bossbar.BossBar;
 import org.bukkit.GameMode;
@@ -131,7 +132,7 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
         kit = new RaceKit(scope, context, 0);
         placePlayers();
         scope.fadePlayers();
-        CoinPickups.spawn(scope, context.plugin(), world, layout.coins(), Material.ECHO_SHARD, this::collectShard);
+        CoinPickups.spawn(scope, context.plugin(), world, layout.coins(), new ItemStack(Material.ECHO_SHARD), this::collectShard);
         chase = new WardenChase(scope, world, layout.line());
         hud = MatchHud.attach(scope, displayName(), false);
         updateStandings();
@@ -335,7 +336,14 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
     private void finish() {
         Map<UUID, Integer> bonus = new HashMap<>();
         shards.forEach((id, count) -> bonus.put(id, Math.min(count, settings.shardCap()) * settings.shardCoins()));
-        scope.conclude(RankedResult.of(ranked(), coinRewards, bonus, settings.shardCap() * settings.shardCoins()));
+        Map<UUID, Long> records = new HashMap<>();
+        progress.forEach((id, metres) -> {
+            if (metres >= 1.0) {
+                records.put(id, Math.round(metres));
+            }
+        });
+        scope.conclude(RankedResult.of(ranked(), coinRewards, bonus, settings.shardCap() * settings.shardCoins())
+                .withRecords(RecordKind.DISTANCE, records));
     }
 
     @Override

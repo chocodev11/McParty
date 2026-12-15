@@ -23,6 +23,7 @@ import dev.epicc.resourcepack.ResourcePackService;
 import dev.epicc.lobby.parkour.LobbyParkourService;
 import dev.epicc.seamless.SeamlessWorldChangeService;
 import dev.epicc.slime.SlimeWorldService;
+import dev.epicc.stats.StatsService;
 import dev.epicc.store.InstanceStore;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -43,7 +44,6 @@ import org.bukkit.scheduler.BukkitTask;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -77,6 +77,7 @@ public final class PartyManager {
     private LobbyMatchmaker lobbyMatchmaker;
     private PartyHudService partyHud;
     private LobbyHotbarService lobbyHotbar;
+    private StatsService stats;
     private Runnable tabListRefresh = () -> { };
 
 
@@ -131,6 +132,10 @@ public final class PartyManager {
 
     public void setLobbyMatchmaker(LobbyMatchmaker lobbyMatchmaker) {
         this.lobbyMatchmaker = lobbyMatchmaker;
+    }
+
+    public void setStats(StatsService stats) {
+        this.stats = stats;
     }
 
     public void setTabListRefresh(Runnable tabListRefresh) {
@@ -662,6 +667,7 @@ public final class PartyManager {
                 pathHopMover,
                 config.economy(),
                 config.boardSpaceSettings(),
+                config.starSettings(),
                 config.concurrentHops(),
                 bots
         );
@@ -777,10 +783,12 @@ public final class PartyManager {
         if (ranked.isEmpty()) {
             return;
         }
-        ranked.sort(Comparator
-                .comparingInt(PartyPlayer::boardIndex).reversed()
-                .thenComparing(Comparator.comparingInt(PartyPlayer::coins).reversed()));
+        ranked.sort(PartyPlayer.STANDING);
         PartyPlayer winner = ranked.getFirst();
+        // Only a match that was played to its podium counts for careers
+        if (celebrate && stats != null && stats.enabled()) {
+            stats.saveMatch(ranked, bots::isBot);
+        }
         int roundsPlayed = instance.settings().roundLimitReached(instance.round())
                 ? instance.round()
                 : instance.round() + 1;
@@ -798,6 +806,7 @@ public final class PartyManager {
                     MessageService.ph("place", i + 1),
                     MessageService.ph("head", head),
                     MessageService.ph("player", pp.name()),
+                    MessageService.ph("stars", pp.stars()),
                     MessageService.ph("space", pp.boardIndex()),
                     MessageService.ph("coins", pp.coins())
             ));
@@ -813,11 +822,16 @@ public final class PartyManager {
                     player,
                     "party.results-self",
                     MessageService.ph("place", placeText),
+                    MessageService.ph("stars", pp.stars()),
                     MessageService.ph("space", pp.boardIndex()),
                     MessageService.ph("coins", pp.coins()),
                     MessageService.ph("wins", pp.minigameWins()),
                     MessageService.ph("rounds", roundsPlayed)
             );
+            if (celebrate && stats != null && stats.enabled()) {
+                messages.send(player, "party.results-saved",
+                        MessageService.ph("stars", pp.stars()), MessageService.ph("coins", pp.coins()));
+            }
             if (celebrate) {
                 messages.send(player, "party.results-next");
             }
@@ -828,6 +842,7 @@ public final class PartyManager {
                         messages.get(
                                 "party.results-winner-subtitle",
                                 "place", placeText,
+                                "stars", Integer.toString(pp.stars()),
                                 "space", Integer.toString(pp.boardIndex()),
                                 "coins", Integer.toString(pp.coins())
                         ),

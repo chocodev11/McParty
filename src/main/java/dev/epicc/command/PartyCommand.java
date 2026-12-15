@@ -3,6 +3,7 @@ package dev.epicc.command;
 import dev.epicc.config.MessageService;
 import dev.epicc.party.PartyInstance;
 import dev.epicc.party.PartyManager;
+import dev.epicc.stats.StatsService;
 import net.kyori.adventure.text.Component;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
@@ -21,10 +22,12 @@ public final class PartyCommand implements CommandExecutor, TabCompleter {
 
     private final PartyManager parties;
     private final MessageService messages;
+    private final StatsService stats;
 
-    public PartyCommand(PartyManager parties, MessageService messages) {
+    public PartyCommand(PartyManager parties, MessageService messages, StatsService stats) {
         this.parties = parties;
         this.messages = messages;
+        this.stats = stats;
     }
 
     @Override
@@ -55,6 +58,10 @@ public final class PartyCommand implements CommandExecutor, TabCompleter {
                 yield parties.forceEnd(player, args.length > 1 ? args[1] : null);
             }
             case "roll" -> parties.roll(player);
+            case "stats" -> {
+                stats.sendProfile(player, args.length > 1 ? args[1] : null);
+                yield Optional.empty();
+            }
             case "addbot" -> player.hasPermission("mcparty.bots")
                     ? addBots(player, args.length > 1 ? args[1] : "1")
                     : Optional.of(messages.get("general.no-permission"));
@@ -110,7 +117,14 @@ public final class PartyCommand implements CommandExecutor, TabCompleter {
     @Override
     public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
         if (args.length == 1) {
-            return filter(List.of("create", "join", "leave", "start", "list", "roll", "end", "addbot", "removebot"), args[0]);
+            return filter(List.of("create", "join", "leave", "start", "list", "roll", "stats", "end", "addbot", "removebot"),
+                    args[0]);
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("stats")) {
+            String prefix = args[1].toLowerCase(Locale.ROOT);
+            return sender.getServer().getOnlinePlayers().stream().map(Player::getName)
+                    .filter(name -> name.toLowerCase(Locale.ROOT).startsWith(prefix))
+                    .toList();
         }
         return List.of();
     }

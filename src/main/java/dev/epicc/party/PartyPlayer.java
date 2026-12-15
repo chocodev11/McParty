@@ -1,8 +1,15 @@
 package dev.epicc.party;
 
+import java.util.Comparator;
 import java.util.UUID;
 
 public final class PartyPlayer {
+
+    /** Match standing: stars, then board space, then coins. */
+    public static final Comparator<PartyPlayer> STANDING = Comparator
+            .comparingInt(PartyPlayer::stars).reversed()
+            .thenComparing(Comparator.comparingInt(PartyPlayer::boardIndex).reversed())
+            .thenComparing(Comparator.comparingInt(PartyPlayer::coins).reversed());
 
     private final UUID uuid;
     private final String name;
@@ -29,6 +36,10 @@ public final class PartyPlayer {
 
     public void addMinigameWin() {
         minigameWins++;
+    }
+
+    public void addStars(int amount) {
+        stars = Math.max(0, stars + amount);
     }
 
     public void addCoins(int amount) {

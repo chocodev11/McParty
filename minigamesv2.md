@@ -258,8 +258,13 @@ Minigame item models already in the pack:
 | `queen_core` | Antwar core marker |
 | `target`, `crown` | Not assigned yet (candidates: Shooting Range, King of the Hill) |
 | `claw_blade`, `musical_chair`, `tnt_multishot` | Not used by the launch twelve |
+| `coin` | Speed Race coin pickups (`CoinPickups`) |
+| `glider`, `paint_bomb` | Color Chaos glider feather and paint bomb (also seen in flight) |
+| `scout_pulse` | Antwar scout ability |
+| `ui_players_shown`, `ui_players_hidden` | `RaceKit` visibility switch; the reset item uses `checkpoint_flag` |
+| `spectate_compass` | Spectator compass (`Spectators`) |
 
-Still missing: `coin` (coin pickups, §3.6). Echo shards use the vanilla `ECHO_SHARD` item.
+Echo shards use the vanilla `ECHO_SHARD` item. Real gear (swords, armour, bows, TNT, wind charges, elytra) stays vanilla.
 
 Each game tags its own items with a PDC key in the plugin namespace (Hot Potato: `mcparty:hot_potato`). Exception: Mini Skywars kit and loot items are **not** tagged, because they are meant to drop and be looted. Drop, swap-hand (except where the off-hand is part of the kit), inventory click, item frame interaction and death drops are cancelled for tagged items. Drops are routed today; swap-hand and inventory click need new hooks (§4).
 
@@ -307,7 +312,7 @@ Optional: Cytooxien now gives every player a helmet in every minigame, for cosme
 
 ### 3.8 Records (deferred)
 
-Cytooxien shows per-minigame/per-map records in the intro sidebar and chat ("new record: 44s 586ms") [V]. This is deferred until MySQL. The hook is an optional `MinigameResult` record entry (best time or score per map), which a later stats service will consume.
+Cytooxien shows per-minigame/per-map records in the intro sidebar and chat ("new record: 44s 586ms") [V]. Implemented in SQLite (`stats.db`): a game adds its measurable best to `MinigameResult.withRecords`, and `StatsService` stores it per game id (not per map yet) and announces personal bests and server records.
 
 ---
 
@@ -2440,7 +2445,7 @@ Deferred from Cytooxien's list: Spleef's TNT Arrow, Bomb, Boxing Glove and Creep
 ### Phase B
 
 - Pick only enabled real games; use a dummy only when none is available. Dummies stay as roulette names.
-- Weighted random, with "no repeat of the last 2" (v1).
+- Random without repeats inside one match (`MinigameRegistry.pickFresh`); a new cycle starts once every game was played. Weights are not implemented.
 - Enable/disable per id (v1).
 - **Player-count gating:** skip games whose `max-players` is below the party size, or whose maps have no variant for it.
 - **Freshness boost:** new or recently updated games get a slight weight boost (Cytooxien does this [O]). `selection.new-boost: 1.25` for N parties after enable.
