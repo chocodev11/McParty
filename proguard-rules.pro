@@ -54,8 +54,9 @@
     dev.epicc.hologram.HologramRenderer renderer;
 }
 
-# Enums used by the JVM / switch tables
--keepclassmembers,allowoptimization enum * {
+# Enum.valueOf, EnumMap and EnumSet find values() by reflection and need it public: no allowoptimization,
+# which let ProGuard make it private ("X is not an enum class" at run time)
+-keepclassmembers enum * {
     public static **[] values();
     public static ** valueOf(java.lang.String);
 }
