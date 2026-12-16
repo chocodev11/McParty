@@ -11,7 +11,6 @@ import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
 import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.network.CommonListenerCookie;
-import net.minecraft.world.entity.player.Input;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.storage.LevelResource;
 import org.bukkit.GameMode;
@@ -30,6 +29,8 @@ import org.bukkit.event.world.WorldUnloadEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -39,6 +40,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.logging.Level;
 
 /**
@@ -58,13 +60,23 @@ public final class BotService implements Listener {
     private final Map<UUID, String> bots = new ConcurrentHashMap<>();
     private final Map<UUID, BotBrain> brains = new ConcurrentHashMap<>();
     private final Map<UUID, BotConnection> links = new ConcurrentHashMap<>();
+    private final Map<UUID, BotBody> bodies = new ConcurrentHashMap<>();
     /** Where each bot stood after its last tick: the start of its next move event. */
     private final Map<UUID, Location> lastSeen = new ConcurrentHashMap<>();
     private final BotRouter router = new BotRouter();
+    private final BotMotion motion;
 
     public BotService(JavaPlugin plugin) {
         this.plugin = plugin;
         this.server = ((CraftServer) plugin.getServer()).getServer();
+        try (InputStream in = plugin.getResource("bot-motion.txt")) {
+            if (in == null) {
+                throw new IllegalStateException("bot-motion.txt is missing from the plugin jar");
+            }
+            this.motion = BotMotion.load(in);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Could not read bot-motion.txt", e);
+        }
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::tick, 1L, 1L);
     }
 
@@ -112,6 +124,7 @@ public final class BotService implements Listener {
         server.getPlayerList().placeNewPlayer(link, bot, cookie);
         bot.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
         Player player = bot.getBukkitEntity();
+        bodies.put(id, new BotBody(player, router, motion, BotStyle.roll(motion, ThreadLocalRandom.current())));
         player.teleport(at);
         return Optional.of(player);
     }
@@ -123,6 +136,7 @@ public final class BotService implements Listener {
         }
         brains.remove(id);
         links.remove(id);
+        bodies.remove(id);
         lastSeen.remove(id);
         Player player = plugin.getServer().getPlayer(id);
         if (player != null) {
@@ -182,6 +196,7 @@ public final class BotService implements Listener {
      * presses keys, the player logic runs, and the events a client's movement packets would raise are raised here.
      */
     private void tick() {
+        router.newTick();
         for (UUID id : bots.keySet()) {
             Player player = plugin.getServer().getPlayer(id);
             if (player == null) {
@@ -209,12 +224,13 @@ public final class BotService implements Listener {
             handle.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket());
         }
         BotBrain brain = brains.get(id);
-        boolean acting = brain != null && !player.isDead() && player.getGameMode() != GameMode.SPECTATOR;
-        if (acting) {
-            brain.tick(new BotBody(player, router));
-        } else if (!handle.getLastClientInput().equals(Input.EMPTY)) {
-            new BotBody(player, router).stop();
+        BotBody body = bodies.get(id);
+        if (brain != null && !player.isDead() && player.getGameMode() != GameMode.SPECTATOR) {
+            brain.tick(body);
+        } else {
+            body.stop();
         }
+        body.tick();
         boolean grounded = handle.onGround();
         handle.doTick();
         raiseMovement(player, handle, grounded);

@@ -6,6 +6,7 @@ import dev.epicc.bot.BotRoamer;
 import org.bukkit.entity.Player;
 
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
 
 /** A holder runs at the nearest player without a potato and throws; everyone else keeps away from the nearest holder. */
@@ -13,6 +14,8 @@ final class HotPotatoBot implements BotBrain {
 
     private static final double THROW_RANGE = 9.0;
     private static final int THROW_COOLDOWN_TICKS = 15;
+    private static final double THROW_AIMED = 10.0;
+    private static final double HOP_ROOM = 5.0;
 
     private final MatchScope scope;
     private final Predicate<UUID> alive;
@@ -39,10 +42,15 @@ final class HotPotatoBot implements BotBrain {
                 return;
             }
             double distance = body.walkTo(target.getX(), target.getZ(), true);
-            if (distance < THROW_RANGE && cooldown == 0) {
+            if (distance > HOP_ROOM) {
+                body.hop();
+            }
+            if (distance < THROW_RANGE) {
                 body.aim(target);
-                body.use();
-                cooldown = THROW_COOLDOWN_TICKS;
+                if (cooldown == 0 && body.aimed(THROW_AIMED)) {
+                    body.use();
+                    cooldown = THROW_COOLDOWN_TICKS + ThreadLocalRandom.current().nextInt(body.style().clickJitter() + 1);
+                }
             }
             return;
         }

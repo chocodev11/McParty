@@ -42,7 +42,8 @@ final class BlockJumpBot implements BotBrain {
             return;
         }
         Vector goal = jump.goal();
-        body.face(goal.getX(), me.getEyeLocation().getY(), goal.getZ());
+        // Eyes on the landing block, as people look where they jump
+        body.face(goal.getX(), goal.getY(), goal.getZ());
         if (!body.onGround()) {
             running = false;
             body.keys(true, false, false, false, false, false);

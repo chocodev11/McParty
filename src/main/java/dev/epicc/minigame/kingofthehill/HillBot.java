@@ -3,6 +3,7 @@ package dev.epicc.minigame.kingofthehill;
 import dev.epicc.bot.BotBody;
 import dev.epicc.bot.BotBrain;
 import dev.epicc.bot.BotBridge;
+import dev.epicc.bot.BotMelee;
 import dev.epicc.minigame.greybox.Marker;
 import dev.epicc.minigame.kingofthehill.HillLayout.Checkpoint;
 import org.bukkit.GameMode;
@@ -35,7 +36,7 @@ final class HillBot implements BotBrain {
     private final HillLayout layout;
     private final ToIntFunction<UUID> stages;
     private final BotBridge bridge = new BotBridge(true);
-    private int cooldown;
+    private final BotMelee melee = new BotMelee(PUNCH_TICKS);
     private int waypoint;
     private Location last;
 
@@ -47,9 +48,6 @@ final class HillBot implements BotBrain {
     @Override
     public void tick(BotBody body) {
         Player me = body.player();
-        if (cooldown > 0) {
-            cooldown--;
-        }
         if (layout.onSummit(me.getX(), me.getY(), me.getZ()) && punch(body)) {
             return;
         }
@@ -128,16 +126,9 @@ final class HillBot implements BotBrain {
     private boolean punch(BotBody body) {
         Player me = body.player();
         for (Entity entity : me.getNearbyEntities(PUNCH_RANGE, 1.5, PUNCH_RANGE)) {
-            if (!(entity instanceof Player other) || other.getGameMode() == GameMode.SPECTATOR) {
-                continue;
+            if (entity instanceof Player other && other.getGameMode() != GameMode.SPECTATOR) {
+                return melee.fight(body, other, PUNCH_RANGE);
             }
-            body.stop();
-            body.aim(other);
-            if (cooldown == 0) {
-                body.attack(other);
-                cooldown = PUNCH_TICKS;
-            }
-            return true;
         }
         return false;
     }

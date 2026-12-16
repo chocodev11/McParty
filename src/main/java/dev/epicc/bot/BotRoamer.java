@@ -4,11 +4,17 @@ import dev.epicc.containment.SlotBoundary;
 
 import java.util.concurrent.ThreadLocalRandom;
 
-/** Walks between random points of an area; a new point is picked on arrival or when the way stays blocked. */
+/**
+ * Walks between random points of an area; a new point is picked on arrival or when the way stays blocked. On the
+ * way it sprint jumps now and then and glances aside, walking on with a strafe key while it looks away.
+ */
 public final class BotRoamer {
 
     private static final int GIVE_UP_TICKS = 80;
     private static final int FLEE_CANDIDATES = 5;
+    /** Chance per tick of starting a glance. */
+    private static final double GLANCE_CHANCE = 0.01;
+    private static final double HOP_ROOM = 4.0;
 
     private final double minX;
     private final double minZ;
@@ -17,6 +23,8 @@ public final class BotRoamer {
     private double targetX;
     private double targetZ;
     private int ticksLeft;
+    private int glanceTicks;
+    private float glance;
 
     public BotRoamer(double minX, double minZ, double maxX, double maxZ) {
         this.minX = minX;
@@ -34,9 +42,7 @@ public final class BotRoamer {
         if (ticksLeft-- <= 0) {
             pick(random());
         }
-        if (body.walkTo(targetX, targetZ, sprint) < 1.0) {
-            ticksLeft = 0;
-        }
+        walk(body, sprint);
     }
 
     /** Runs for the point of the area farthest from a threat. */
@@ -52,8 +58,26 @@ public final class BotRoamer {
             }
             pick(best);
         }
-        if (body.walkTo(targetX, targetZ, sprint) < 1.0) {
+        walk(body, sprint);
+    }
+
+    private void walk(BotBody body, boolean sprint) {
+        double distance = body.walkTo(targetX, targetZ, sprint);
+        if (distance < 1.0) {
             ticksLeft = 0;
+            return;
+        }
+        if (distance > HOP_ROOM) {
+            body.hop();
+        }
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        if (glanceTicks <= 0 && random.nextDouble() < GLANCE_CHANCE) {
+            glanceTicks = random.nextInt(10, 30);
+            glance = (float) (random.nextBoolean() ? 1 : -1) * random.nextFloat(20F, 60F);
+        }
+        if (glanceTicks > 0) {
+            glanceTicks--;
+            body.glance(glance);
         }
     }
 

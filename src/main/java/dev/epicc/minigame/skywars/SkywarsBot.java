@@ -3,6 +3,7 @@ package dev.epicc.minigame.skywars;
 import dev.epicc.bot.BotBody;
 import dev.epicc.bot.BotBrain;
 import dev.epicc.bot.BotBridge;
+import dev.epicc.bot.BotMelee;
 import org.bukkit.entity.Player;
 
 import java.util.Comparator;
@@ -25,7 +26,7 @@ final class SkywarsBot implements BotBrain {
     private final Predicate<UUID> alive;
     private final BooleanSupplier fighting;
     private final BotBridge bridge = new BotBridge(false);
-    private int cooldown;
+    private final BotMelee melee = new BotMelee(SWING_TICKS);
 
     SkywarsBot(Supplier<List<Player>> players, Predicate<UUID> alive, BooleanSupplier fighting) {
         this.players = players;
@@ -35,9 +36,6 @@ final class SkywarsBot implements BotBrain {
 
     @Override
     public void tick(BotBody body) {
-        if (cooldown > 0) {
-            cooldown--;
-        }
         Player me = body.player();
         Player target = fighting.getAsBoolean() ? nearest(me) : null;
         if (target == null) {
@@ -45,13 +43,8 @@ final class SkywarsBot implements BotBrain {
             return;
         }
         if (me.getLocation().distanceSquared(target.getLocation()) <= REACH * REACH) {
-            body.stop();
             body.select(SWORD);
-            body.aim(target);
-            if (cooldown == 0) {
-                body.attack(target);
-                cooldown = SWING_TICKS;
-            }
+            melee.fight(body, target, REACH);
             return;
         }
         body.select(BLOCKS);

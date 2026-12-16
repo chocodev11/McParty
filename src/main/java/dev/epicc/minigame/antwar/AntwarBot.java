@@ -2,6 +2,7 @@ package dev.epicc.minigame.antwar;
 
 import dev.epicc.bot.BotBody;
 import dev.epicc.bot.BotBrain;
+import dev.epicc.bot.BotMelee;
 import dev.epicc.minigame.greybox.Marker;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -28,6 +29,8 @@ final class AntwarBot implements BotBrain {
     private static final int SWING_TICKS = 13;
     private static final double REACH = 3.2;
     private static final double CORE_REACH = 4.0;
+    /** Half a swing animation: a new swing sooner would not restart it. */
+    private static final int SWING_EVERY = 3;
     /** A block that has not broken after this long is clicked again. */
     private static final int GIVE_UP_TICKS = 200;
 
@@ -36,6 +39,7 @@ final class AntwarBot implements BotBrain {
     private final BooleanSupplier sealed;
     private final List<Marker> diamonds;
     private final Function<UUID, List<Marker>> cores;
+    private final BotMelee melee = new BotMelee(SWING_TICKS);
     private Block mining;
     private int spent;
     private int cooldown;
@@ -82,14 +86,8 @@ final class AntwarBot implements BotBrain {
             if (other != me && alive.test(other.getUniqueId())
                     && other.getLocation().distanceSquared(me.getLocation()) <= REACH * REACH
                     && me.hasLineOfSight(other)) {
-                body.stop();
                 body.select(SWORD);
-                body.aim(other);
-                if (cooldown == 0) {
-                    body.attack(other);
-                    cooldown = SWING_TICKS;
-                }
-                return true;
+                return melee.fight(body, other, REACH);
             }
         }
         return false;
@@ -110,6 +108,10 @@ final class AntwarBot implements BotBrain {
         body.select(PICKAXE);
         if (mining != null && !mining.isPassable() && spent++ < GIVE_UP_TICKS) {
             body.stop();
+            // A client swings all the while the button is held on a block
+            if (spent % SWING_EVERY == 0) {
+                body.swing();
+            }
             return;
         }
         Block feet = body.player().getLocation().add(0.0, 0.1, 0.0).getBlock();

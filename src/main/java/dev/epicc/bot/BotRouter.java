@@ -18,13 +18,30 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * Plans walking routes with the pathfinder of a zombie that is never added to the world, so there is nothing to
  * see, tick or clean up beyond forgetting it when its world unloads. A zombie is as big as a player.
+ * <p>
+ * Planning runs on the main thread, so only a few routes are planned per tick across every bot of every match;
+ * the others wait a tick, which also spreads bots that all start at once over several ticks.
  */
 final class BotRouter {
 
-    private final Map<ServerLevel, Mob> planners = new ConcurrentHashMap<>();
+    private static final int ROUTES_PER_TICK = 4;
 
-    /** Cell centres from the bot to a goal; a route that cannot reach it ends at the closest cell it could. */
+    private final Map<ServerLevel, Mob> planners = new ConcurrentHashMap<>();
+    private int planned;
+
+    void newTick() {
+        planned = 0;
+    }
+
+    /**
+     * Cell centres from the bot to a goal; a route that cannot reach it ends at the closest cell it could. Null when
+     * this tick's share of planning is used up.
+     */
     List<Vector> route(ServerPlayer bot, double x, double y, double z) {
+        if (planned >= ROUTES_PER_TICK) {
+            return null;
+        }
+        planned++;
         ServerLevel level = bot.level();
         Mob planner = planners.computeIfAbsent(level,
                 world -> (Mob) EntityType.ZOMBIE.create(world, EntitySpawnReason.COMMAND));

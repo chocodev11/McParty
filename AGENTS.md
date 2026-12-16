@@ -123,6 +123,7 @@ src/main/resources/
   plugin.yml
   config.yml
   glyph-widths.txt            # Client glyph advances of the default, small and title fonts (tools/glyph_widths.py)
+  bot-motion.txt              # Camera and key habits of real players as quantiles, read by the bots (tools/bot_motion.py)
 
 resourcepack/                 # Dice models bundled into the plugin JAR
 tools/                        # Art generators; run from the repository root, read the PNG they render before keeping it
@@ -134,6 +135,7 @@ tools/                        # Art generators; run from the repository root, re
   ui_icons.py                 # 16x16 item icons from layered grids (space pins, hotbar icons), lint + contact sheet
   hud_preview.py              # Mock sidebars and action bar from the real PNGs and client metrics
   copy_check.py               # Flags art that matches a reference pack pixel for pixel
+  bot_motion.py               # Downloads VPT action logs (cached in build/vpt) and writes bot-motion.txt
 datapack/                     # `mcparty:mcparty_sky*` biomes (NOT bundled; copied into the level world by hand)
 deploy/                       # Config templates for several game nodes behind Velocity
 ```
@@ -416,7 +418,15 @@ and cooldowns apply. Stamp every hand-built click packet with `timestamp`, or Pa
 - A game gives its bots a brain in `go()` with `scope.drive(() -> new XBot(...))`; all twelve games do. Brains
   never tick while the scope is frozen or the bot is a spectator, and end with the scope.
 - Shared movement: `BotPath` (planned route), `BotCourse` (checkpoint races), `BotRoamer` (wander and flee),
-  `BotBridge` (lay blocks over gaps). Routes come from a zombie that is never added to the world (`BotRouter`).
+  `BotBridge` (backwards crouch bridging over gaps, L-shaped legs), `BotMelee` (aim, circle-strafe, swing on
+  cooldown). Routes come from a zombie that is never added to the world (`BotRouter`), at most four per tick
+  across all bots; `BotPath` replans only when the goal moved, the bot strayed or the route ran out.
+- Brains state intent only: `face`/`look`/`aim` set a look goal and `walkTo` a direction. `BotBody.tick()` (after
+  the brain) turns the head with `BotAim` and then picks keys relative to where the head points, so glances and
+  turns walk on with a strafe key. Act once `body.aimed(degrees)` holds, not right after `face`. `BotAim` and the
+  per-bot `BotStyle` draw turn durations, misses, held-camera shifts, walking pitch, jump habit and place rhythm
+  from `bot-motion.txt`, measured from OpenAI VPT recordings by `tools/bot_motion.py` (no model runs on the
+  server). `place` does not turn the head and swings the arm itself, since the server only swings for its own.
 - Anything that shows players a screen, pack or prompt must skip bots. When the last human leaves a
   party it is cleaned up, and its bots are removed rather than sent to the fallback world.
 - The brains are deliberately simple: Block Jump and Warden Escape bots often fail their course, and no bot
