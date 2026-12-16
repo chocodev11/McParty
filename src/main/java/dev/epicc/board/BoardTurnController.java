@@ -12,6 +12,7 @@ import dev.epicc.board.economy.PrepPhase;
 import dev.epicc.board.economy.ShopItem;
 import dev.epicc.board.economy.ShopMenu;
 import dev.epicc.board.economy.TargetMenu;
+import dev.epicc.board.recap.RecapScene;
 import dev.epicc.board.spotlight.SpotlightDirector;
 import dev.epicc.board.spotlight.SpotlightMode;
 import dev.epicc.board.spotlight.SpotlightSettings;
@@ -26,6 +27,8 @@ import dev.epicc.party.PartyPlayer;
 import dev.epicc.party.PartyState;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.object.ObjectContents;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Location;
 import org.bukkit.Particle;
@@ -56,7 +59,8 @@ import java.util.function.Consumer;
  * Dice hats appear on settle and are cleared before the minigame starts. A forward move that passes
  * the Star space buys a Star when the player can pay; reaching the finish adds bonus stars.
  * The spotlight resolves landings one at a time and films them; the finale (last rounds of a capped
- * match) multiplies space coins, puts a bounty on the leader and can film every hop.
+ * match) multiplies space coins, puts a bounty on the leader and can film every hop. Once everyone has hopped,
+ * the round recap replays the moves on a pixel map before the minigame is revealed.
  */
 public final class BoardTurnController {
 
@@ -85,6 +89,7 @@ public final class BoardTurnController {
     private final FinaleSettings finaleSettings;
     private final SpotlightDirector spotlight;
     private final boolean concurrentHops;
+    private final boolean recapEnabled;
     private final BotService bots;
     private final BoardEconomy economy;
     private final BoardSpaceDecorator spaceDecorator;
@@ -104,6 +109,10 @@ public final class BoardTurnController {
     private PrepPhase prep;
     private Runnable hudRefresh = () -> { };
     private Runnable boardHotbarRefresh = () -> { };
+    private Consumer<Boolean> sidebar = shown -> { };
+    private RecapScene recap;
+    /** Space each player stood on when this round's hops began, where the recap starts them. */
+    private final Map<UUID, Integer> roundStart = new HashMap<>();
 
     private java.util.function.Consumer<MinigameResult> onRoundEnd;
     private ArenaTransitions arenaTransitions;
@@ -131,6 +140,7 @@ public final class BoardTurnController {
             SpotlightSettings spotlightSettings,
             FinaleSettings finaleSettings,
             boolean concurrentHops,
+            boolean recapEnabled,
             BotService bots
     ) {
         this.plugin = plugin;
@@ -147,6 +157,7 @@ public final class BoardTurnController {
         this.finaleSettings = finaleSettings;
         this.spotlight = new SpotlightDirector(plugin, bots, pathHopMover, spotlightSettings.camera());
         this.concurrentHops = concurrentHops;
+        this.recapEnabled = recapEnabled;
         this.bots = bots;
         this.economy = new BoardEconomy(economySettings);
         this.spaceDecorator = new BoardSpaceDecorator(plugin);
@@ -160,6 +171,11 @@ public final class BoardTurnController {
         this.boardHotbarRefresh = boardHotbarRefresh == null ? () -> { } : boardHotbarRefresh;
     }
 
+    /** Hides ({@code false}) or shows the party's board sidebar, which the round recap would cover. */
+    public void setSidebar(Consumer<Boolean> sidebar) {
+        this.sidebar = sidebar == null ? shown -> { } : sidebar;
+    }
+
     public BoardEconomy economy() {
         return economy;
     }
@@ -169,6 +185,7 @@ public final class BoardTurnController {
         cancelMinigameRevealDelay();
         stopPrep();
         spotlight.wrap();
+        cancelRecap();
         spaceDecorator.clear();
         this.instance = instance;
         this.onRoundEnd = onRoundEnd;
@@ -241,6 +258,9 @@ public final class BoardTurnController {
 
     public void onPlayerLeft(Player player) {
         spotlight.release(player);
+        if (recap != null) {
+            recap.release(player);
+        }
         if (prep != null) {
             prep.leave(player);
         }
@@ -250,6 +270,7 @@ public final class BoardTurnController {
     public void stop() {
         stopPrep();
         spotlight.wrap();
+        cancelRecap();
         spaceDecorator.clear();
         for (UUID id : new ArrayList<>(pendingRollers.keySet())) {
             dicePresenter.cancel(id);
@@ -441,6 +462,10 @@ public final class BoardTurnController {
             return;
         }
 
+        roundStart.clear();
+        for (PartyPlayer pp : instance.players()) {
+            roundStart.put(pp.uuid(), pp.boardIndex());
+        }
         moveQueue = order;
         moveIndex = 0;
         SpotlightMode mode = spotlightMode();
@@ -556,7 +581,7 @@ public final class BoardTurnController {
             instance.requestEnd("Reached last slot");
             return;
         }
-        scheduleMinigameThenContinue();
+        recapThenMinigame();
     }
 
     private void hopNext() {
@@ -568,7 +593,7 @@ public final class BoardTurnController {
         if (moveIndex >= moveQueue.size()) {
             moving = false;
             spotlight.wrap();
-            scheduleMinigameThenContinue();
+            recapThenMinigame();
             return;
         }
 
@@ -1001,6 +1026,57 @@ public final class BoardTurnController {
     /** Board index after moving {@code total} spaces (negative = back), clamped to the path. */
     static int nextIndex(int index, int total, int last) {
         return Math.max(0, Math.min(last, index + total));
+    }
+
+    /** Replays the round's moves to the humans of the party, then reveals the minigame. */
+    private void recapThenMinigame() {
+        if (instance == null || instance.state() != PartyState.PLAYING || recap != null) {
+            return;
+        }
+        List<Player> viewers = new ArrayList<>();
+        List<RecapScene.Token> tokens = new ArrayList<>();
+        boolean moved = false;
+        // Last place first: the leader hops last and sits on top where tokens share a space
+        for (PartyPlayer pp : instance.players().stream().sorted(PartyPlayer.STANDING.reversed()).toList()) {
+            Player player = plugin.getServer().getPlayer(pp.uuid());
+            if (player == null || !player.isOnline()) {
+                continue;
+            }
+            if (!bots.isBot(player)) {
+                viewers.add(player);
+            }
+            int from = roundStart.getOrDefault(pp.uuid(), pp.boardIndex());
+            moved |= from != pp.boardIndex();
+            Component head = Component.object(ObjectContents.playerHead(player.getPlayerProfile()))
+                    .color(NamedTextColor.WHITE);
+            tokens.add(new RecapScene.Token(pp.uuid(), head, from, pp.boardIndex()));
+        }
+        if (!recapEnabled || viewers.isEmpty() || !moved) {
+            scheduleMinigameThenContinue();
+            return;
+        }
+        int rounds = instance.settings().maxRounds();
+        int round = instance.round() + 1;
+        Component header = rounds > 0
+                ? messages.get("board.recap-round-capped",
+                        "round", Integer.toString(Math.min(round, rounds)), "rounds", Integer.toString(rounds))
+                : messages.get("board.recap-round", "round", Integer.toString(round));
+        sidebar.accept(false);
+        recap = RecapScene.play(plugin, messages, viewers, spaceLayout, star.placed() ? star.index() : -1, tokens,
+                header, () -> {
+                    recap = null;
+                    sidebar.accept(true);
+                    scheduleMinigameThenContinue();
+                });
+    }
+
+    private void cancelRecap() {
+        if (recap == null) {
+            return;
+        }
+        recap.cancel();
+        recap = null;
+        sidebar.accept(true);
     }
 
     private void scheduleMinigameThenContinue() {

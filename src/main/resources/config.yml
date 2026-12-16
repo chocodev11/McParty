@@ -62,6 +62,10 @@ board:
     # Length of a notable landing's shot and of an ordinary one in `all` mode (20 ticks = 1 s).
     beat-ticks: 50
     quick-ticks: 24
+  # After everyone has hopped, the round replays as a small pixel map: each player's head bounces
+  # from their old space to the new one. Bots never see it.
+  recap:
+    enabled: true
   # The last `rounds` rounds of a match with party.max-rounds. Special-space coins are multiplied,
   # the board puts `leader-bounty` coins on the leader before each minigame, the last player gets a
   # free item when it starts, and `spotlight-all` films every hop.

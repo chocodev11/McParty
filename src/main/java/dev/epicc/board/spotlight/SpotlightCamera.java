@@ -36,7 +36,7 @@ import java.util.UUID;
  * spectator mode, so each viewer's client alone is told it spectates while on the rig. The server keeps
  * their real game mode and sends it back, with their abilities, when the camera returns.
  */
-final class SpotlightCamera {
+public final class SpotlightCamera {
 
     /** Eye height 0.85 × 1.9 = 1.615, a standing player's, so a cut to or from the rig does not slide the view. */
     private static final float RIG_HEIGHT = 1.9f;
@@ -55,7 +55,7 @@ final class SpotlightCamera {
     }
 
     /** Looks through the rig from now on, creating it at {@code pose} in the player's world if needed. */
-    void add(Player player, ShotPath.Pose pose) {
+    public void add(Player player, ShotPath.Pose pose) {
         if (viewers.contains(player.getUniqueId())) {
             return;
         }
@@ -98,7 +98,7 @@ final class SpotlightCamera {
     }
 
     /** Gives the player their own camera back. */
-    void remove(Player player) {
+    public void remove(Player player) {
         if (!viewers.remove(player.getUniqueId()) || rig == null || !player.isOnline()) {
             return;
         }

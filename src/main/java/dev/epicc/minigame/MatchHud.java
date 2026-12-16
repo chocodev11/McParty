@@ -36,8 +36,8 @@ import java.util.function.Predicate;
 public final class MatchHud {
 
     /**
-     * One ranking line. {@code metric} may hold HUD icons; {@code place} 0 means still tied with the other unplaced
-     * players.
+     * One ranking line. {@code metric} is text only, as is everything in the sidebar: an icon glyph would touch the
+     * line next to it. {@code place} 0 means still tied with the other unplaced players.
      */
     public record Row(UUID playerId, Component metric, int place, boolean out) {
     }

@@ -3,6 +3,9 @@ package dev.epicc.command;
 import dev.epicc.McPartyPlugin;
 import dev.epicc.board.BoardSlot;
 import dev.epicc.board.BoardSlotRegistry;
+import dev.epicc.board.BoardSpaceLayout;
+import dev.epicc.board.BoardSpaceType;
+import dev.epicc.board.recap.RecapScene;
 import dev.epicc.bot.BotService;
 import dev.epicc.board.setup.PathSetupService;
 import dev.epicc.config.MessageService;
@@ -26,9 +29,12 @@ import dev.epicc.minigame.greybox.GreyboxMap;
 import dev.epicc.minigame.greybox.GreyboxMaps;
 import dev.epicc.minigame.greybox.SpleefBowl;
 import dev.epicc.minigame.greybox.VoxelPainter;
+import dev.epicc.party.PartyInstance;
 import dev.epicc.party.PartyManager;
 import dev.epicc.slime.SlimeWorldService;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.object.ObjectContents;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
@@ -41,12 +47,14 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -64,6 +72,8 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
     private final ArenaMapStore arenaMaps;
     private final ArenaMapCommand mapCommand;
     private final BotCommand botCommand;
+    private final PartyManager parties;
+    private final Map<UUID, RecapScene> recaps = new HashMap<>();
     private final Map<UUID, Location> elytraPos1 = new HashMap<>();
     private final Map<UUID, Location> elytraPos2 = new HashMap<>();
     private final Map<UUID, String> elytraPos1Course = new HashMap<>();
@@ -95,6 +105,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
         this.arenaMaps = arenaMaps;
         this.mapCommand = new ArenaMapCommand(plugin, arenaMaps, minigames, slime, messages);
         this.botCommand = new BotCommand(bots, parties, minigames, messages);
+        this.parties = parties;
     }
 
     @Override
@@ -157,6 +168,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
             case "parkour" -> handleParkour(player, args);
             case "elytra" -> handleElytra(player, args);
             case "map" -> mapCommand.handle(player, args);
+            case "recap" -> handleRecap(player, args);
             default -> help(player);
         }
         return true;
@@ -687,6 +699,66 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
         messages.send(player, "admin.lobby-spawn-set");
     }
 
+    /** Plays the round recap for the caller alone, with random moves on a board: the party's, the named one or the first. */
+    private void handleRecap(Player player, String[] args) {
+        if (args.length < 2 || !args[1].equalsIgnoreCase("test")) {
+            messages.send(player, "admin.help-recap");
+            return;
+        }
+        Optional<BoardSlot> board = args.length >= 3
+                ? slots.get(args[2])
+                : parties.instanceOf(player.getUniqueId()).map(PartyInstance::slot)
+                        .or(() -> slots.all().stream().filter(BoardSlot::isReady).min(Comparator.comparing(BoardSlot::id)));
+        if (board.isEmpty() || board.get().path().size() < 2) {
+            messages.send(player, "admin.recap-no-board");
+            return;
+        }
+        int count = 8;
+        if (args.length >= 4) {
+            try {
+                count = Math.clamp(Integer.parseInt(args[3]), 1, 16);
+            } catch (NumberFormatException e) {
+                messages.send(player, "admin.help-recap");
+                return;
+            }
+        }
+        BoardSlot slot = board.get();
+        int size = slot.path().size();
+        BoardSpaceLayout spaces = BoardSpaceLayout.generate(size, slot.id().hashCode(), true);
+
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        List<Player> faces = new ArrayList<>(Bukkit.getOnlinePlayers());
+        faces.remove(player);
+        faces.addFirst(player);
+        List<RecapScene.Token> tokens = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            // The second token shares the first one's start and the third stays put, so both cases show up
+            int from = i == 1 ? tokens.getFirst().from() : random.nextInt(Math.max(1, size - 14));
+            int roll = i == 2 ? 0 : random.nextInt(-3, 13);
+            int to = Math.clamp(from + roll, 0, size - 1);
+            Player face = faces.get(i % faces.size());
+            Component head = Component.object(ObjectContents.playerHead(face.getPlayerProfile())).color(NamedTextColor.WHITE);
+            tokens.add(new RecapScene.Token(face.getUniqueId(), head, from, to));
+        }
+        tokens.sort(Comparator.comparingInt(RecapScene.Token::to));
+        List<Integer> normal = new ArrayList<>();
+        for (int i = 0; i < size; i++) {
+            if (spaces.typeAt(i) == BoardSpaceType.NORMAL) {
+                normal.add(i);
+            }
+        }
+        int star = normal.isEmpty() ? -1 : normal.get(random.nextInt(normal.size()));
+
+        RecapScene running = recaps.remove(player.getUniqueId());
+        if (running != null) {
+            running.cancel();
+        }
+        UUID id = player.getUniqueId();
+        recaps.put(id, RecapScene.play(plugin, messages, List.of(player), spaces, star, tokens,
+                messages.get("board.recap-round", "round", "1"), () -> recaps.remove(id)));
+        messages.send(player, "admin.recap-started", "board", slot.id(), "count", Integer.toString(count));
+    }
+
     private void help(CommandSender sender) {
         messages.send(sender, "admin.help-path");
         messages.send(sender, "admin.help-slot");
@@ -696,6 +768,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
         messages.send(sender, "admin.help-hotpotato");
         messages.send(sender, "admin.help-greybox");
         messages.send(sender, "admin.help-map");
+        messages.send(sender, "admin.help-recap");
         messages.send(sender, "admin.help-bot");
         messages.send(sender, "admin.help-setlobby");
         messages.send(sender, "admin.help-parkour");
@@ -706,7 +779,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
     @Override
     public @Nullable List<String> onTabComplete(@NotNull CommandSender sender, @NotNull Command command, @NotNull String alias, @NotNull String[] args) {
         if (args.length == 1) {
-            return filter(List.of("slot", "path", "setlobby", "parkour", "elytra", "minigame", "spleef", "colorchaos", "hotpotato", "greybox", "map", "bot", "reload"), args[0]);
+            return filter(List.of("slot", "path", "setlobby", "parkour", "elytra", "minigame", "spleef", "colorchaos", "hotpotato", "greybox", "map", "bot", "recap", "reload"), args[0]);
         }
         if (args.length >= 2 && args[0].equalsIgnoreCase("bot")) {
             return filter(botCommand.complete(args), args[args.length - 1]);
@@ -738,13 +811,17 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
             if (g.equals("greybox")) {
                 return filter(List.of("generate", "markers"), args[1]);
             }
+            if (g.equals("recap")) {
+                return filter(List.of("test"), args[1]);
+            }
             return List.of();
         }
         if (args.length == 3) {
             String g = args[0].toLowerCase(Locale.ROOT);
             String s = args[1].toLowerCase(Locale.ROOT);
             if ((g.equals("slot") && s.equals("delete"))
-                    || (g.equals("path") && (s.equals("remove") || s.equals("slime")))) {
+                    || (g.equals("path") && (s.equals("remove") || s.equals("slime")))
+                    || (g.equals("recap") && s.equals("test"))) {
                 List<String> ids = slots.all().stream().map(BoardSlot::id).sorted().collect(Collectors.toCollection(ArrayList::new));
                 return filter(ids, args[2]);
             }

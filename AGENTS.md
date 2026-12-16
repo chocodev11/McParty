@@ -102,6 +102,7 @@ src/main/java/dev/epicc/
     dice/                     # Dice presenter (multi-die), hats, skins (standard/bronze/silver/gold/chaos)
     economy/                  # Coin payouts, placement bonus dice, prep phase + coin shop, bounties
     spotlight/                # Landing spotlight: packet-only camera rig (NMS) and its shot paths
+    recap/                    # Round recap: snake road layout, hop poses, packet-only pixel stage per viewer
     setup/                    # Path stick (blaze rod) builder (gold/yellow 3x3 pads)
   command/                    # /party, /partyadmin, /partyadmin bot, /hologram
   config/PluginConfig.java    # Typed config from config.yml
@@ -258,8 +259,15 @@ WAITING → STARTING → PLAYING → ENDING → CLEANUP
    **Finale** (`board.finale.*`, `FinaleSettings`): the last rounds of a match with `party.max-rounds` multiply
    special-space coins, give the last player a free item when it opens, put a board-funded bounty on the leader
    before each minigame and can switch the spotlight to `all`.
+   **Recap** (`board.recap.enabled`, `board/recap/`): once every hop has landed (not when someone reached the
+   finish), each human watches the round replay as a pixel map before the reveal: every space on one road snaking
+   up from the bottom left (`RecapLayout`, 16:9 canvas in art pixels), each player's head hopping from the space
+   they started the round on to where they ended it, last place first (`RecapBounce`; faces are never scaled), with
+   the route lit behind them and a `+N`/`-N` pill on landing. Packet-only displays above the build limit over the
+   viewer, filmed straight down by their own `SpotlightCamera`; the board sidebar is hidden meanwhile
+   (`PartyHudService.showSidebar`). Art: `recap_*` item models from `tools/ui_icons.py`.
    **Stars** (`board.stars.*`, `BoardStar`): one Star space on the path. A forward move (roll or Lucky boost, decided when the hop starts) that passes or lands on it buys a Star for `price` coins if the player has them; the Star then moves to a random normal space in `[last player + 2, leader + 8]` (`BoardSpaceDecorator.showStar` moves the marker). Reaching the last space adds `finish-bonus` stars once.
-6. After hops → controller-local `MinigameRunner` reveals a game this match has not played yet (`MinigameRegistry.pickFresh`; once all are played a new cycle starts, never with the game that closed the last one), loads any isolated arena clone, then starts a fresh session → `BoardEconomy` pays coins (×2 for Double Coins) and gives 1st/2nd/3rd a gold/silver/bronze die for the next roll → next round.
+6. After hops (and the recap) → controller-local `MinigameRunner` reveals a game this match has not played yet (`MinigameRegistry.pickFresh`; once all are played a new cycle starts, never with the game that closed the last one), loads any isolated arena clone, then starts a fresh session → `BoardEconomy` pays coins (×2 for Double Coins) and gives 1st/2nd/3rd a gold/silver/bronze die for the next roll → next round.
 7. The game ends when a player lands on the last space, or after `party.max-rounds` minigames (0 = off) → podium (`PartyPlayer.STANDING`: stars, then space, then coins; also used by the sidebar and standings menu) → podium titles (`MatchTitle`, from `PartyPlayer` match tallies) → career, titles and punishment saved through `StatsService` (humans only) → cleanup. The last human of a match of 3+ is punished: at the start of their next match `PunishmentHat` puts a PDC-tagged cauldron on their head (stripped at leave, cleanup, quit and join; `PrepListener` blocks moving it).
 8. Custom look: resource pack `resourcepack/` models `mcparty:dice_1`…`dice_6` plus skins `dice_<bronze|silver|gold|chaos>_<face>` (`DiceSkin`, `DiceItems`; chaos negatives as `m3`…`m1`), prompted by `ResourcePackService`.
 
@@ -441,7 +449,7 @@ and cooldowns apply. Stamp every hand-built click packet with `timestamp`, or Pa
 | `/party addbot [count]\|removebot [name]` | `mcparty.bots` (default op) | Host fills a waiting room with bots |
 | `/partyadmin bot spawn\|remove\|list\|walk\|match [count]\|game <id> [count]` | `mcparty.admin` | Test bots, an all-bot board match, or one minigame with bots |
 | `/party end [id]` | `mcparty.admin` | Force end |
-| `/partyadmin path\|slot\|minigame\|spleef\|colorchaos\|hotpotato\|greybox\|map\|reload` (alias `padmin`) | `mcparty.admin` | Board setup, minigame testing, Spleef / Color Chaos / Hot Potato / demo map template generation, minigame arena markers + config reload |
+| `/partyadmin path\|slot\|minigame\|spleef\|colorchaos\|hotpotato\|greybox\|map\|recap\|reload` (alias `padmin`) | `mcparty.admin` | Board setup, minigame testing, Spleef / Color Chaos / Hot Potato / demo map template generation, minigame arena markers, round recap test (`recap test [board] [count]`, caller only) + config reload |
 | `/hologram ...` (alias `holo`) | `mcparty.admin.hologram` | Create, edit, reload, and remove packet holograms |
 | Bypass boundary | `mcparty.admin.bypass` | Ops |
 
@@ -533,7 +541,7 @@ Important groups:
 - `database.sqlite-file` — persistent SQLite file path relative to the plugin data folder  
 - `database.stats-file` — SQLite file of careers and minigame records (default `stats.db`)  
 - `board.stars.*` — `enabled`, `price` (coins per Star), `finish-bonus` (stars for reaching the last space)  
-- `board.spotlight.*` — `mode` (off/events/all), `camera`, `beat-ticks`, `quick-ticks`; `board.finale.*` — `rounds`, `space-multiplier`, `leader-bounty`, `spotlight-all`, `catch-up-item`; `board.bounty.price`  
+- `board.spotlight.*` — `mode` (off/events/all), `camera`, `beat-ticks`, `quick-ticks`; `board.recap.enabled`; `board.finale.*` — `rounds`, `space-multiplier`, `leader-bounty`, `spotlight-all`, `catch-up-item`; `board.bounty.price`  
 - `lobby.parkour.course-id` — stable leaderboard key for the configured parkour course  
 - `messages.yml` — all player chat/title/item strings (MiniMessage)
 - `slime.*` — ASP template and world naming; `view-distance` / `simulation-distance` for every party clone. `SlimeWorldService` also turns off random ticks, time, weather and natural spawning on each clone at load  
@@ -561,10 +569,13 @@ Tab-list text refreshes periodically but re-renders only when a viewer's inputs 
   generated by `tools/title_font.py`; other characters fall back to the default font). It is already bold and
   carries a baked black outline that every text colour keeps, so do not add `<bold>` inside it.
 - Labels of a few words use `<font:mcparty:small>` (5 px caps, `tools/small_font.py`), never sentences. A label on a
-  tinted pill is `%pill_<context|time|rank|wealth>:LABEL%` in `messages.yml`; `MessageService` expands it before the
-  `%img_…%` aliases. Tones and every other colour come from `tools/palette.py`.
+  tinted pill is `%pill_<context|time|rank|wealth|gain|loss>:LABEL%` in `messages.yml`; `MessageService` expands it before the
+  `%img_…%` aliases (`MessageService.pill(tone, label)` for labels built at run time). Tones and every other colour come from `tools/palette.py`.
 - Font images (`%img_…%`, `MessageService.image`) are white and cast no shadow, whatever colour surrounds them.
   Register them at a scale that is a whole multiple (or divisor) of the PNG height, or the client smears them.
+- The sidebar and the tab list hold only text, pills and player heads, as on the reference server. Put icons
+  (`%img_hud_…%`) only where a line has no neighbour: action bar, boss bar, titles, chat, item names and lore. A
+  sidebar row is 9 px, and anything taller than the text touches the line above or below.
 - Lay out HUD text by measured advances, never by character counts: `MessageService.width(Component)` (fonts,
   sprites, bold, heads) and `width(Font, text)` read `glyph-widths.txt` and the sprite PNGs. `panel` centres content
   on the dark boss-bar tiles, `rule(width)` draws the gold sidebar line. Rerun `tools/glyph_widths.py` after
@@ -724,6 +735,7 @@ Prefer incremental features that fit the current single-process, in-memory desig
 | `BoardTurnController` / `Dice` | Turn loop |
 | `BoardStar` / `StarSettings` | Star space position, purchase test and relocation (Bukkit-free, unit-tested) |
 | `SpotlightDirector` / `SpotlightCamera` / `ShotPath` | Landing spotlight sequencing, packet-only camera rig, camera poses (pure, unit-tested) |
+| `RecapLayout` / `RecapBounce` / `RecapScene` | Round recap after the hops: snake road of every space in art pixels (pure), per-tick hop poses without face scaling (pure), packet-only pixel stage above the build limit over each viewer, filmed straight down by their own `SpotlightCamera`. `/partyadmin recap test` plays it for the caller alone |
 | `FinaleSettings` / `BountyBoard` / `TargetMenu` | Finale rules, bounty pots and settlement (Bukkit-free, unit-tested), opponent picker for bounty and Thief |
 | `MatchTitle` / `PunishmentHat` | Podium titles from match tallies, cauldron worn by last match's loser |
 | `DicePresenter` / `DiceHatService` / `DiceSkin` / `DieSpec` | Private multi-die rolls, public hats, die skins and face assets |

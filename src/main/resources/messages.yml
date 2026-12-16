@@ -82,7 +82,7 @@ board:
   prep-started: "{prefix}Chuẩn bị <seconds> giây: mở <#fcca32>Cửa hàng</#fcca32> hoặc dùng item, rồi bấm <green>Sẵn sàng</green>."
   prep-actionbar: "%img_hud_time% <white><seconds>s</white>%img_hud_div% %img_hud_coin% <#fcca32><coins></#fcca32>%img_hud_div% %img_hud_check% <font:mcparty:small><gray>SẴN SÀNG</gray></font> <white><ready>/<total></white>"
   # Tab-list <board> placeholder while the board game runs
-  tab-status: " <gray>|</gray> <#fcca32><stars> %img_hud_star%</#fcca32> <#fcca32><coins> xu</#fcca32> <gray>· ô <space></gray>"
+  tab-status: " <gray>|</gray> <#fcca32><stars> sao</#fcca32> <#fcca32><coins> xu</#fcca32> <gray>· ô <space></gray>"
   # Price tag under the Star
   space-label-star: "<#fcca32><price></#fcca32> %img_hud_coin%"
   space-coin-hit: "{prefix}<white><player></white> nhặt được <#fcca32>+<coins> xu</#fcca32> trên đường!"
@@ -108,6 +108,12 @@ board:
   star-finish: "{prefix}<white><player></white> về đích và nhận <#fcca32>+<bonus> sao</#fcca32>! <gray>(<stars> sao)</gray>"
   # Spotlight: cả party xem từng cú đáp qua camera; tiêu đề là tên người đang được quay
   spotlight-name: "<white><player></white>"
+  # Recap: con đường pixel sau khi mọi người nhảy xong, mỗi token nhảy từng ô từ ô đầu lượt sang ô cuối lượt.
+  # recap-forward / recap-back là chữ thường (không tag), đặt trên pill xanh / đỏ phía trên token
+  recap-round: "%pill_context:LƯỢT% <white><round></white>"
+  recap-round-capped: "%pill_context:LƯỢT% <white><round></white><gray>/<rounds></gray>"
+  recap-forward: "+<spaces>"
+  recap-back: "-<spaces>"
   # Hồi kết: các round cuối của trận có giới hạn round
   finale-title: "<font:mcparty:title><red>HỒI KẾT</red></font>"
   finale-subtitle: "<white>Còn <#fcca32><rounds></#fcca32> round — mọi thứ có thể đảo ngược!</white>"
@@ -218,7 +224,7 @@ minigame:
   end-line: "  <#fcca32>#<place></#fcca32> <head> <white><player></white>"
   end-self: "  <gray>Hạng của bạn:</gray> <#fcca32>#<place></#fcca32> <gray>·</gray> <#fcca32>+<coins> %img_hud_coin%</#fcca32>"
   # Bảng bên phải và thanh boss trong trận
-  side-title: "<font:mcparty:small><#fcca32>◆ MCPARTY ◆</#fcca32></font>"
+  side-title: "%img_hud_title%"
   side-pill-game: "%pill_context:TRÒ CHƠI%"
   side-pill-time: "%pill_time:THỜI GIAN%"
   side-game: "<white><name></white>"
@@ -357,7 +363,7 @@ minigame:
   antwar-started: "{prefix}<#fcca32><bold>Antwar</bold></#fcca32><newline><white>• Đào quặng là có đồ ngay: sắt cho giáp, than cho TNT, đá đỏ cho thêm tim, kim cương nâng cấp.<newline>• Sau <dig> giây mọi người lộ diện và được đánh nhau.<newline>• Đánh vỡ nữ hoàng (<health> máu) của ai thì người đó bị loại. Bảo vệ nữ hoàng của bạn!"
   antwar-item-scout: "<#fcca32>Dò tìm</#fcca32> <gray>(chuột phải)"
   antwar-queen-label: "%img_hud_queen% <white><player></white><newline><bar> <white><health></white>"
-  antwar-side-metric: "%img_hud_queen% <health> %img_hud_sword% <kills>"
+  antwar-side-metric: "<health><gray> máu </gray><kills><gray> hạ</gray>"
   antwar-reveal-title: "<font:mcparty:title><red>Lộ diện!</font>"
   antwar-reveal-subtitle: "<white>PvP đã bật, hãy săn nữ hoàng"
   antwar-sudden-death: "{prefix}<red>Các nữ hoàng đang kiệt sức và mất máu dần!"
@@ -435,6 +441,9 @@ admin:
   hotpotato-invalid: "{prefix}<red>minigame.hot_potato.arena không hợp lệ: quảng trường 75×75 quanh spawn (từ 1 khối dưới đến 13 khối phía trên) phải nằm gọn trong arena boundary.</red>"
   hotpotato-generated: "{prefix}<green>Đã tạo '<template>.slime' (quảng trường demo 2 tầng). Trận Hot Potato mới sẽ dùng template này.</green>"
   help-greybox: "<aqua>/partyadmin greybox generate <id> [overwrite] | markers <id></aqua>"
+  help-recap: "<aqua>/partyadmin recap test [board] [số token]</aqua>"
+  recap-no-board: "{prefix}<red>Không có board nào đủ 2 ô để phát recap.</red>"
+  recap-started: "{prefix}Đang phát recap trên board <#fcca32><board></#fcca32> với <count> token."
   help-bot: "<aqua>/partyadmin bot spawn [tên] [world x y z] | remove <tên|all> | list</aqua>"
   bot-usage: "{prefix}Cú pháp: /partyadmin bot spawn [tên] [world x y z] | remove <tên|all> | list | walk <tên> <x> <z> | match [số] | game <minigame> [số]"
   bot-spawned: "{prefix}Đã thêm bot <#fcca32><name></#fcca32>."
@@ -554,7 +563,7 @@ lobby:
   parkour-warped: "{prefix}<aqua>Đã dịch chuyển tới điểm bắt đầu Parkour.</aqua>"
 
 hud:
-  title: "<font:mcparty:small><#fcca32>◆ MCPARTY ◆</#fcca32></font>"
+  title: "%img_hud_title%"
   pill-map: "%pill_context:BẢN ĐỒ%"
   pill-players: "%pill_rank:NGƯỜI CHƠI%"
   pill-parkour: "%pill_time:PARKOUR%"
@@ -570,9 +579,9 @@ hud:
   lobby-top1-value: "<white><time></white>"
   board-space-value: "<white><space>/<total></white>"
   board-rank-value: "<white>#<place></white>"
-  board-wealth-value: "<white><stars></white> %img_hud_star%  <white><coins></white> %img_hud_coin%"
+  board-wealth-value: "<white><stars></white><gray> sao · </gray><white><coins></white><gray> xu</gray>"
   # Where the Star is and what it costs; hidden while no Star is placed
-  board-star-line: "%img_hud_star% <gray>ô <space> · <price></gray> %img_hud_coin%"
+  board-star-line: "<gray>Sao: ô <white><space></white> · <white><price></white> xu</gray>"
   board-round: "<gray>Vòng <white><round></white></gray>"
 menu:
   close: "<red><bold>Đóng</bold></red>"

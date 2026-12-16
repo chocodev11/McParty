@@ -30,7 +30,7 @@ SPRITES = {
     "cap_l": ("bossbar_cap_l", 14, 10), "cap_r": ("bossbar_cap_r", 14, 10),
     **{f"mid{w}": (f"bossbar_mid_{w}", 14, 10) for w in (1, 2, 4, 8, 16, 32, 64)},
     "coin": ("coin", 9, 8), "star": ("star", 9, 8), "time": ("time", 9, 8), "check": ("check", 9, 8),
-    "div": ("div", 14, 10),
+    "div": ("div", 14, 10), "title": ("title", 6, 6),
 }
 X_OFFSET = {"div": 4}
 
@@ -98,7 +98,7 @@ def pill(fonts, label, tone):
     return run + space(-(p - 3)) + text(label, WHITE, "small", PILL_SHADOW[tone]) + space(2)
 
 
-def rule(px, tint=BRAND):
+def rule(px, tint=None):
     return (sprite("rule_l", tint) + space(-1) + tiles(px - 10, "rule_m", 64, tint)
             + sprite("rule_r", tint) + space(-1))
 
@@ -194,7 +194,7 @@ def with_rule(fonts, lines):
 
 
 def board(fonts):
-    title = text("◆ MCPARTY ◆", BRAND, "small")
+    title = sprite("title")
     lines = [
         pill(fonts, "Ô", "context"),
         text("3/54"),
@@ -202,16 +202,16 @@ def board(fonts):
         pill(fonts, "HẠNG", "rank") + text(" #2"),
         [],
         pill(fonts, "TÀI SẢN", "wealth"),
-        text("0 ") + sprite("star") + text("  138 ") + sprite("coin"),
+        text("0") + text(" sao · ", GREY) + text("138") + text(" xu", GREY),
         [],
-        sprite("star") + text(" ô 17 · 20 ", GREY) + sprite("coin"),
+        text("Sao: ô ", GREY) + text("17") + text(" · ", GREY) + text("20") + text(" xu", GREY),
         text("Vòng ", GREY) + text("2/4"),
     ]
     return sidebar(fonts, title, with_rule(fonts, lines))
 
 
 def lobby(fonts):
-    title = text("◆ MCPARTY ◆", BRAND, "small")
+    title = sprite("title")
     lines = [
         pill(fonts, "BẢN ĐỒ", "context"),
         text("Đảo Nhiệt Đới"),
@@ -227,7 +227,7 @@ def lobby(fonts):
 
 
 def minigame(fonts):
-    title = text("◆ MCPARTY ◆", BRAND, "small")
+    title = sprite("title")
     rows = [("12", "Alice"), ("9", "Bob_the_Builder"), ("7", "Carol"), ("5", "Dave"), ("1", "Steve_1234567890")]
     col = max(gw.width(fonts.default, m) for m, _ in rows) + 3
     body = []

@@ -52,6 +52,12 @@ images:
     codepoint: E008
   # HUD icons: 9 px toned icons in the item icon style (tools/hud_sprites.py); one row above the capitals to
   # the descender row, so a sidebar line keeps its free last row.
+  # Sidebar title in three flat saturated bands (yellow, gold, orange), capitals one pixel below the line top like the small font
+  hud_title:
+    texture: hud/title.png
+    scale: 6
+    y-position: 6
+    codepoint: E13B
   hud_time:
     texture: hud/time.png
     scale: 9
@@ -349,7 +355,7 @@ images:
     scale: 26
     y-position: 25
     codepoint: E05B
-  # HUD tiles (tools/hud_sprites.py): greyscale, tinted by the text colour. Each is followed by a -1 space
+  # HUD tiles (tools/hud_sprites.py): pills white and tinted by the text colour, rules in their own gold. Each is followed by a -1 space
   # in the markup (MessageService), so runs of them join without gaps. Retired codepoints, never reuse:
   # E029, E02B, E02C, E030-E03D, E060-E079, E07B.
   pill_l:

@@ -64,6 +64,7 @@ public final class PluginConfig {
     private double hopRiseMaxSeconds;
     private double hopFallMaxSeconds;
     private boolean concurrentHops;
+    private boolean recapEnabled;
     private boolean boardSpacesEnabled;
     private int boardSpaceCoinMin;
     private int boardSpaceCoinMax;
@@ -190,6 +191,7 @@ public final class PluginConfig {
         hopRiseMaxSeconds = c.getDouble("board.hop-rise-max-seconds", 2.0);
         hopFallMaxSeconds = c.getDouble("board.hop-fall-max-seconds", 4.0);
         concurrentHops = c.getBoolean("board.concurrent-hops", true);
+        recapEnabled = c.getBoolean("board.recap.enabled", true);
         boardSpacesEnabled = c.getBoolean("board.spaces.enabled", true);
         boardSpaceCoinMin = Math.max(1, c.getInt("board.spaces.coin-min", 5));
         boardSpaceCoinMax = Math.max(boardSpaceCoinMin, c.getInt("board.spaces.coin-max", 10));
@@ -718,6 +720,7 @@ public final class PluginConfig {
     public double hopRiseMaxSeconds() { return hopRiseMaxSeconds; }
     public double hopFallMaxSeconds() { return hopFallMaxSeconds; }
     public boolean concurrentHops() { return concurrentHops; }
+    public boolean recapEnabled() { return recapEnabled; }
     public BoardSpaceSettings boardSpaceSettings() {
         return new BoardSpaceSettings(boardSpacesEnabled, boardSpaceCoinMin, boardSpaceCoinMax, boardSpaceTrapCoins,
                 boardSpacePaintPads);

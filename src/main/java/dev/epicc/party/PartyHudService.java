@@ -82,6 +82,16 @@ public final class PartyHudService {
         minigameActiveParties.remove(partyId);
     }
 
+    /** Hides or shows the board sidebar of every member, keeping its lines (the round recap fills the screen). */
+    public void showSidebar(PartyInstance instance, boolean shown) {
+        for (PartyPlayer member : instance.players()) {
+            ViewerSidebar sidebar = viewers.get(member.uuid());
+            if (sidebar != null) {
+                sidebar.objective.setDisplaySlot(shown ? DisplaySlot.SIDEBAR : null);
+            }
+        }
+    }
+
     public void refresh(PartyInstance instance) {
         if (instance == null || instance.state() == PartyState.CLEANUP) {
             return;

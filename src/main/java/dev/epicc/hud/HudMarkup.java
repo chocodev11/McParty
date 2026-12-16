@@ -17,7 +17,9 @@ public final class HudMarkup {
         CONTEXT("#d22b47", "#731727"),
         TIME("#d9481e", "#772710"),
         RANK("#c7287e", "#6d1645"),
-        WEALTH("#8448d6", "#482775");
+        WEALTH("#8448d6", "#482775"),
+        GAIN("#139108", "#0a4f04"),
+        LOSS("#aa0e13", "#5d070a");
 
         private final String hex;
         private final String shadow;

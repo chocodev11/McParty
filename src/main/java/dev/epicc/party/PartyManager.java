@@ -686,6 +686,7 @@ public final class PartyManager {
                 config.spotlightSettings(),
                 config.finaleSettings(),
                 config.concurrentHops(),
+                config.recapEnabled(),
                 bots
         );
         // The controller has already paid coins and bonus dice for this result
@@ -711,6 +712,11 @@ public final class PartyManager {
         controller.setBoardHotbarRefresh(() -> {
             if (lobbyHotbar != null) {
                 lobbyHotbar.refreshBoardHotbar(instance);
+            }
+        });
+        controller.setSidebar(shown -> {
+            if (partyHud != null) {
+                partyHud.showSidebar(instance, shown);
             }
         });
         if (partyHud != null) {

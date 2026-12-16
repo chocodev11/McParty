@@ -1,7 +1,8 @@
 """Draws the HUD sprites registered in src/main/resources/font-images.yml into
 resourcepack/assets/mcparty/textures/hud/.
 
-Tiles (pill_*, rule_*) are greyscale: the text colour tints them, so one set serves every tone. Each tile's
+Pill tiles are white: the text colour tints them, so one set serves every tone. Rule tiles and the sidebar title
+carry their own saturated gold (TITLE_BANDS) and are drawn untinted. Each tile's
 last column is opaque, so its advance is width + 1 and the markup follows every tile with a -1 space.
 Icons (coin, star, time, check and the Antwar ones) are 9 px toned icons in the style of the item icons; the
 queen_bar_<0..10> health bars of the Antwar queens keep an ink outline.
@@ -14,7 +15,8 @@ from pathlib import Path
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from palette import INK, RAMPS, WHITE  # noqa: E402
+from palette import INK, RAMPS, RULE_SHADOW, TITLE_BANDS, WHITE  # noqa: E402
+from small_font import GLYPHS, SPACE_ADVANCE  # noqa: E402
 from ui_icons import blank, flat_colours, lint, place, toned  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
@@ -24,12 +26,9 @@ OUT = REPO / "resourcepack/assets/mcparty/textures/hud"
 # lines above and below keep a gap; Vietnamese marks stand above it. Flat and square: one tone, no gradient.
 PILL_H = 7
 RULE_H = 9
-RULE_LINE, RULE_SHADOW = 0xFF, 0x90
+RULE_LINE = TITLE_BANDS[1]
+TITLE_TEXT = "◆ MCPARTY ◆"
 MIDS = {"pill": (1, 2, 4, 8, 16, 32), "rule": (1, 2, 4, 8, 16, 32, 64)}
-
-
-def grey(value, alpha=255):
-    return (value, value, value, alpha)
 
 
 def pill_column():
@@ -44,22 +43,48 @@ def tile(columns):
     return image
 
 
+def band(row, height):
+    """Title band of a row in a shape `height` rows tall: rows split 2/2/1 for 5, the last band the darkest."""
+    return TITLE_BANDS[row * len(TITLE_BANDS) // height]
+
+
 def rule_column():
     column = [(0, 0, 0, 0)] * RULE_H
-    column[4], column[5] = grey(RULE_LINE), grey(RULE_SHADOW)
+    column[4], column[5] = RULE_LINE + (255,), RULE_SHADOW + (255,)
     return column
 
 
 def rule_end(mirror):
-    """5x5 diamond on rows 2-6, lit above, shaded below, joined to the line on row 5."""
+    """5x5 diamond on rows 2-6 in the title bands, joined to the line on row 5."""
     shape = ["..#..", ".###.", "#####", ".###.", "..#.."]
     columns = [[(0, 0, 0, 0)] * RULE_H for _ in range(5)]
     for r, line in enumerate(shape):
         for c, cell in enumerate(line):
             if cell == "#":
-                columns[c][r + 2] = grey(RULE_LINE if r <= 2 else RULE_SHADOW)
-    columns[4][5] = grey(RULE_SHADOW)
+                columns[c][r + 2] = band(r, len(shape)) + (255,)
+    columns[4][5] = RULE_SHADOW + (255,)
     return columns[::-1] if mirror else columns
+
+
+def title():
+    """TITLE_TEXT in the small font's capitals in the three title bands, over a clear bottom row so the glyph can
+    sit one pixel below the line top (ascent 6 needs 6 rows)."""
+    columns = []
+    for i, ch in enumerate(TITLE_TEXT):
+        if ch == " ":
+            columns += [None] * SPACE_ADVANCE
+            continue
+        rows = GLYPHS[ch]
+        columns += [[line[x] for line in rows] for x in range(len(rows[0]))]
+        if i + 1 < len(TITLE_TEXT) and TITLE_TEXT[i + 1] != " ":
+            columns.append(None)
+    height = len(GLYPHS["M"])
+    image = Image.new("RGBA", (len(columns), height + 1), (0, 0, 0, 0))
+    for x, column in enumerate(columns):
+        for y, cell in enumerate(column or []):
+            if cell == "#":
+                image.putpixel((x, y), band(y, height) + (255,))
+    return image
 
 
 # Icons: 9x9 toned layers drawn like the item icons (tools/ui_icons.py), so sidebar, bars and hotbar share one
@@ -171,6 +196,7 @@ def build():
         "pill_l": tile([pill_column()] * 2),
         "pill_r": tile([pill_column()] * 2),
         "rule_l": tile(rule_end(mirror=False)),
+        "title": title(),
         "rule_r": tile(rule_end(mirror=True)),
         # Divider between action-bar groups: a faint line over the text rows
         "div": tile([[(0, 0, 0, 0)] * 3 + [(255, 255, 255, 48)] * 8 + [(0, 0, 0, 0)] * 3]),

@@ -1,18 +1,19 @@
 """Draws McParty's 16x16 item icons from character grids into resourcepack/assets/mcparty/textures/item/,
-lints them and renders a contact sheet.
+lints them and renders a contact sheet. Also draws the textures of custom item models (the coin box, the round recap stage).
 
 '#' is the body of a layer, shaded from one TONES ramp; other letters are flat DETAIL colours on it; '.' is
 transparent.
 
 Run from the repository root: python tools/ui_icons.py [sheet.png] [icon ...]
 """
+import math
 import sys
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from palette import DETAIL, TONES  # noqa: E402
+from palette import DETAIL, RECAP_DROP, RECAP_ROAD, RECAP_ROAD_EDGE, TONES, WHITE  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 OUT = REPO / "resourcepack/assets/mcparty/textures/item"
@@ -255,22 +256,22 @@ ARROW_DOWN = ["....######...."] * 6 + [
 CRYSTAL = ["..##..", ".####."] + ["######"] * 10 + [".####.", "..##.."]
 BRACKET = ["..."] + [".##"] * 2 + ["##."] * 8 + [".##"] * 2 + ["..."]
 BRACKETS = place(place(blank(14, 14), BRACKET, (0, 0)), [line[::-1] for line in BRACKET], (11, 0))
-# Coin: gold disc with an engraved rim and a slot
-COIN14 = [
-    ".....####.....",
-    "...########...",
-    "..###gggg###..",
-    ".##gg####gg##.",
-    ".##g##gg##g##.",
-    "##g###gg###g##",
-    "##g###gg###g##",
-    "##g###gg###g##",
-    "##g###gg###g##",
-    ".##g##gg##g##.",
-    ".##gg####gg##.",
-    "..###gggg###..",
-    "...########...",
-    ".....####.....",
+# Coin model face: square gold plate with an engraved rim and a slot, the whole 14x14 face of the box
+COIN_FACE = [
+    "##############",
+    "##############",
+    "##############",
+    "###gggggggg###",
+    "###g######g###",
+    "###g##gg##g###",
+    "###g##gg##g###",
+    "###g##gg##g###",
+    "###g##gg##g###",
+    "###g######g###",
+    "###gggggggg###",
+    "##############",
+    "##############",
+    "##############",
 ]
 # Compass: gold case, a white face one pixel flatter than round, red needle north-east and a dark tail
 COMPASS_FACE = ["..####..", ".####RR.", "###RR###", "##KK####", "#KK#####", ".######.", "..####.."]
@@ -486,7 +487,6 @@ ICONS = {
     "ui_players_faded": [("magenta", place(BUTTON, EYE_LINE, (2, 4)), 2)],
     "ui_players_hidden": [("steel", place(BUTTON, EYE_SHUT, (1, 5)), 2)],
     "crown": [("gold", CROWN_TOP, 3), ("gold", CROWN_BAND, 3)],
-    "coin": [("gold", COIN14, 3)],
     "queen_core": [("violet", place(blank(14, 14), GEM, (0, 4)), 3), ("gold", place(blank(14, 14), TIARA, (2, 0)), 3)],
     "speed_boost": [("orange", place(blank(14, 14), CHEVRON, (0, 6)), 3),
                     ("gold", place(blank(14, 14), CHEVRON, (0, 0)), 3)],
@@ -601,6 +601,100 @@ def icons():
     return {name: toned(layers) for name, layers in ICONS.items()}
 
 
+def coin_texture():
+    """Texture of the 14x14x4 coin box (32x32, 2 px per UV unit, one texel per model unit): the face at 0,0, the
+    edge strip under it and the same strip turned upright beside it. A model gets no dark outline: it wraps round
+    the box and looks dirty, so the face keeps only its bevel and the flat edge is lighter where it meets a face."""
+    face = toned([("gold", COIN_FACE, 3)]).crop((1, 1, 15, 15))
+    tone = TONES["gold"]
+    strip = Image.new("RGBA", (14, 4))
+    for y, colour in enumerate((tone[7], tone[4], tone[4], tone[7])):
+        for x in range(14):
+            strip.putpixel((x, y), colour + (255,))
+    image = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+    image.paste(face, (0, 0))
+    image.paste(strip, (0, 14))
+    image.paste(strip.transpose(Image.Transpose.ROTATE_90), (14, 0))
+    return image
+
+
+# Round recap: every space is a 12 px tile on a 4 px road, one art pixel per texel. Tiles and tokens are centred on
+# the texture centre, which is the space's place on the road; a straight road runs between two space centres 16 px
+# apart, a turn joins the ends of two rows 18 px apart. Lit roads and the token are white, tinted by the plugin.
+RECAP_TILE = ["#" * 10] * 10
+RECAP_TILES = {
+    "normal": [("slate", RECAP_TILE, 2)],
+    "start": [("green", place(RECAP_TILE, ["WW....", "WWWW..", "WWWWWW", "WWWWWW", "WWWW..", "WW...."], (3, 2)), 2)],
+    "coin": [("lime", RECAP_TILE, 2), ("gold", place(blank(10, 10), COIN, (2, 2)), 3)],
+    "lucky": [("blue", place(RECAP_TILE, SYMBOLS["lucky"][1], (2, 1)), 2)],
+    "event": [("magenta", place(RECAP_TILE, SYMBOLS["event"][1], (2, 2)), 2)],
+    "trap": [("red", place(RECAP_TILE, SYMBOLS["trap"][1], (4, 2)), 2)],
+    "finish": [("steel", place(RECAP_TILE, SYMBOLS["finish"][1], (1, 1)), 2)],
+}
+TURN_RADIUS = 9
+
+
+def recap_tile(layers):
+    """A space tile with the shadow it casts on the road below it."""
+    image = toned(layers)
+    for x in range(2, 14):
+        for y in range(14, 16):
+            image.putpixel((x, y), RECAP_DROP + (255,))
+    return image
+
+
+def paint(size, cells, colour, rim=None):
+    """`cells` in `colour` on a clear square, ringed by `rim` (8 neighbours) where given; off-canvas cells drop."""
+    image = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    layers = ((ring(cells), rim), (cells, colour)) if rim else ((cells, colour),)
+    for pixels, tone in layers:
+        for x, y in pixels:
+            if 0 <= x < size and 0 <= y < size:
+                image.putpixel((x, y), tone + (255,))
+    return image
+
+
+def straight(step, width):
+    """Road cells of `width` rows from the left space centre (x 0) to the right one (x 16), `step` px lower there."""
+    return {(x, 8 + (step if x >= 8 else 0) + dy) for x in range(16) for dy in range(-(width // 2), width - width // 2)}
+
+
+def turn(width):
+    """Road cells of a right-hand turn from a space centre at (8, 7) round to the one at (8, 25) below it."""
+    cells = set()
+    for t in range(49):
+        angle = math.pi * t / 48
+        x = math.floor(8 + TURN_RADIUS * math.sin(angle) + 0.5)
+        y = math.floor(16 - TURN_RADIUS * math.cos(angle) + 0.5)
+        cells |= {(x + dx, y + dy) for dx in range(-(width // 2), width - width // 2)
+                  for dy in range(-(width // 2), width - width // 2)}
+    return cells
+
+
+def recap_token():
+    """A token's frame: white face mat ringed in ink, corners cut; the player's face sits in its middle 8 x 8."""
+    cells = {(x, y) for x in range(2, 14) for y in range(2, 14)} - {(2, 2), (13, 2), (2, 13), (13, 13)}
+    image = paint(16, cells, WHITE)
+    for x, y in cells:
+        if not {(x + dx, y + dy) for dx, dy in SIDES} <= cells:
+            image.putpixel((x, y), TONES["ink"][0] + (255,))
+    return image
+
+
+# name: builder of a custom model's texture, saved next to the icons but kept out of the lint and contact sheet
+MODEL_TEXTURES = {
+    "coin": coin_texture,
+    **{f"recap_tile_{name}": (lambda layers=layers: recap_tile(layers)) for name, layers in RECAP_TILES.items()},
+    **{f"recap_road{suffix}": (lambda step=step: paint(16, straight(step, 4), RECAP_ROAD, RECAP_ROAD_EDGE))
+       for suffix, step in (("", 0), ("_up", -1), ("_down", 1))},
+    **{f"recap_road_lit{suffix}": (lambda step=step: paint(16, straight(step, 2), WHITE))
+       for suffix, step in (("", 0), ("_up", -1), ("_down", 1))},
+    "recap_turn": lambda: paint(32, turn(4), RECAP_ROAD, RECAP_ROAD_EDGE),
+    "recap_turn_lit": lambda: paint(32, turn(2), WHITE),
+    "recap_token": recap_token,
+}
+
+
 def flat_colours(layers):
     """Colours of the flat layers, which may sit on the edge of an icon without an outline."""
     return {DETAIL[c] if c != "#" else TONES[tone][6]
@@ -660,6 +754,9 @@ if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
     for name, image in built.items():
         image.save(OUT / f"{name}.png")
+    for name, build in MODEL_TEXTURES.items():
+        if not wanted or name in wanted:
+            build().save(OUT / f"{name}.png")
     if len(sys.argv) > 1:
         sheet(built, sys.argv[1])
     print("%d icons, %d problems" % (len(built), len(problems)))

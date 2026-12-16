@@ -36,16 +36,15 @@ import java.util.regex.Pattern;
  * Loads {@code messages.yml} and builds Adventure components via MiniMessage.
  * Placeholders: {@code <name>} in YAML, passed as {@code ph("name", value)}.
  * Insert the configured prefix with {@code {prefix}} in the template string, and a small-font label on a
- * tinted pill with {@code %pill_<context|time|rank|wealth>:LABEL%}.
+ * tinted pill with {@code %pill_<context|time|rank|wealth|gain|loss>:LABEL%}.
  */
 public final class MessageService {
 
     private static final MiniMessage MM = MiniMessage.miniMessage();
-    private static final Pattern PILL = Pattern.compile("%pill_(context|time|rank|wealth):([^%<>]+)%");
+    private static final Pattern PILL = Pattern.compile("%pill_(context|time|rank|wealth|gain|loss):([^%<>]+)%");
     private static final Key IMAGES = Key.key("mcparty", "images");
     private static final Key SMALL = Key.key("mcparty", "small");
     private static final Key TITLE = Key.key("mcparty", "title");
-    private static final String BRAND = "#fcca32";
     private static final int HEAD_ADVANCE = 8;
 
     private final JavaPlugin plugin;
@@ -169,7 +168,7 @@ public final class MessageService {
     /** Gold ornament line advancing {@code width} pixels (at least 10); cached per width until reload. */
     public Component rule(int width) {
         return rules.computeIfAbsent(Math.max(HudMarkup.RULE_MIN, width),
-                w -> MM.deserialize(HudMarkup.rule(w, BRAND, fontImages::glyph)));
+                w -> MM.deserialize(HudMarkup.rule(w, "white", fontImages::glyph)));
     }
 
     /** Advance in GUI pixels of {@code component} as the client lays it out (fonts, sprites, bold, heads). */
@@ -217,14 +216,19 @@ public final class MessageService {
         return glyphWidths.width(font, text);
     }
 
+    /** {@code label} (plain text) on a pill of {@code tone}, for labels built at run time. */
+    public Component pill(HudMarkup.Tone tone, String label) {
+        return MM.deserialize(pillMarkup(tone, label));
+    }
+
+    private String pillMarkup(HudMarkup.Tone tone, String label) {
+        return HudMarkup.pill(label, glyphWidths.width(GlyphWidths.Font.SMALL, label), tone, fontImages::glyph);
+    }
+
     private String expandPills(String raw) {
         Matcher matcher = PILL.matcher(raw);
-        return matcher.replaceAll(match -> {
-            String label = match.group(2);
-            HudMarkup.Tone tone = HudMarkup.Tone.valueOf(match.group(1).toUpperCase(Locale.ROOT));
-            return Matcher.quoteReplacement(HudMarkup.pill(label,
-                    glyphWidths.width(GlyphWidths.Font.SMALL, label), tone, fontImages::glyph));
-        });
+        return matcher.replaceAll(match -> Matcher.quoteReplacement(pillMarkup(
+                HudMarkup.Tone.valueOf(match.group(1).toUpperCase(Locale.ROOT)), match.group(2))));
     }
 
     public Component get(String path, String k1, String v1, String k2, String v2) {
