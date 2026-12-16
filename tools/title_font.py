@@ -1,7 +1,9 @@
 """Builds the McParty title font: resourcepack/assets/mcparty/{font/title.json,textures/font/title.png}.
 
 An all-caps pixel font (7 px caps, 2 px stems) with every Vietnamese letter: tone and vowel marks are
-composed onto the base letters, lowercase reuses the capitals. Characters it lacks fall back to
+composed onto the base letters, lowercase reuses the capitals. Glyphs are white inside a baked 1 px black
+outline: the text colour tints the white and leaves the outline black. The lower rows of the fill are a light
+grey, so any colour comes out two-toned (light above, a shade below). Characters it lacks fall back to
 minecraft:default. Run from the repository root: python tools/title_font.py [preview.png]
 """
 import json
@@ -11,10 +13,12 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-CELL_W, CELL_H = 12, 14
+CELL_W, CELL_H = 12, 16   # 14 glyph rows plus the outline row above and below
 CAP_TOP = 5          # rows 0-4 hold marks above the capitals
 BASELINE = 12        # first row below the capitals: rows 12-13 hold the dot below and tails
 COLUMNS = 16
+SHADE_FROM = 10      # cell rows from here down (bottom three cap rows, dots and tails) use SHADE
+SHADE = (180, 180, 180, 255)
 
 GLYPHS = {
     "A": [".####.", "##..##", "##..##", "######", "##..##", "##..##", "##..##"],
@@ -166,16 +170,24 @@ def charset():
     return out
 
 
+def outlined(pixels):
+    """(fill, outline) in cell coordinates: the glyph moved one pixel in, ringed by its 8-neighbours."""
+    fill = {(x + 1, y + 1) for x, y in pixels}
+    ring = {(x + dx, y + dy) for x, y in fill for dx in (-1, 0, 1) for dy in (-1, 0, 1)} - fill
+    return fill, ring
+
+
 def build(root):
-    glyphs = charset()
+    glyphs = [(ch, outlined(pixels)) for ch, pixels in charset()]
     rows = (len(glyphs) + COLUMNS - 1) // COLUMNS
     sheet = Image.new("RGBA", (COLUMNS * CELL_W, rows * CELL_H), (0, 0, 0, 0))
     chars = []
-    for i, (ch, pixels) in enumerate(glyphs):
+    for i, (ch, (fill, ring)) in enumerate(glyphs):
         cx, cy = i % COLUMNS * CELL_W, i // COLUMNS * CELL_H
-        for x, y in pixels:
-            assert 0 <= x < CELL_W and 0 <= y < CELL_H, (ch, x, y)
-            sheet.putpixel((cx + x, cy + y), (255, 255, 255, 255))
+        for pixels, colour in ((ring, (0, 0, 0, 255)), (fill, (255, 255, 255, 255))):
+            for x, y in pixels:
+                assert 0 <= x < CELL_W and 0 <= y < CELL_H, (ch, x, y)
+                sheet.putpixel((cx + x, cy + y), SHADE if pixels is fill and y >= SHADE_FROM else colour)
         if i % COLUMNS == 0:
             chars.append("")
         chars[-1] += ch
@@ -185,7 +197,7 @@ def build(root):
     sheet.save(texture)
     font = {"providers": [
         {"type": "space", "advances": {" ": 4}},
-        {"type": "bitmap", "file": "mcparty:font/title.png", "height": CELL_H, "ascent": BASELINE,
+        {"type": "bitmap", "file": "mcparty:font/title.png", "height": CELL_H, "ascent": BASELINE + 1,
          "chars": chars},
         {"type": "reference", "id": "minecraft:default"},
     ]}
@@ -196,11 +208,11 @@ def build(root):
 
 
 def preview(glyphs, lines, out, scale=4):
-    """Renders lines roughly as a Minecraft title: white glyphs with a 1-unit dark shadow."""
+    """Renders lines roughly as a Minecraft title: outlined glyphs with a 1-unit dark shadow."""
     def advance(ch):
         if ch == " ":
             return 4
-        return max(x for x, _ in glyphs[ch]) + 2
+        return max(x for x, _ in glyphs[ch][1]) + 2
 
     height = len(lines) * (CELL_H + 4) + 8
     width_px = max(sum(advance(c) for c in line) for line in lines) + 16
@@ -211,10 +223,15 @@ def preview(glyphs, lines, out, scale=4):
         x = 8
         for ch in line:
             if ch != " ":
-                for colour, off in (((63, 63, 63, 255), 1), ((255, 213, 60, 255), 0)):
-                    for px, py in glyphs[ch]:
+                fill, ring = glyphs[ch]
+                for pixels, colour, off in ((fill | ring, (16, 16, 16, 255), 1), (ring, (0, 0, 0, 255), 0),
+                                            (fill, (252, 202, 50, 255), 0)):
+                    for px, py in pixels:
                         X, Y = (x + px + off) * scale, (y + py + off) * scale
-                        draw.rectangle([X, Y, X + scale - 1, Y + scale - 1], fill=colour)
+                        tint = colour
+                        if pixels is fill and py >= SHADE_FROM:
+                            tint = tuple(c * s // 255 for c, s in zip(colour[:3], SHADE)) + (255,)
+                        draw.rectangle([X, Y, X + scale - 1, Y + scale - 1], fill=tint)
             x += advance(ch)
         y += CELL_H + 4
     img.save(out)

@@ -14,6 +14,9 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.Plugin;
 
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -33,12 +36,15 @@ public final class RaceKit {
     private final MessageService messages;
     private final Plugin plugin;
     private final int resetCooldownTicks;
+    private final RacerSight sight;
+    private final Map<UUID, RacerSight.Mode> modes = new HashMap<>();
 
     public RaceKit(MatchScope scope, MinigameContext context, int resetCooldownTicks) {
         this.scope = scope;
         this.messages = context.messages();
         this.plugin = context.plugin();
         this.resetCooldownTicks = resetCooldownTicks;
+        this.sight = context.events().sight();
     }
 
     public void giveReset(Player player, int slot) {
@@ -46,7 +52,7 @@ public final class RaceKit {
     }
 
     public void giveToggle(Player player) {
-        player.getInventory().setItem(TOGGLE_SLOT, item(Material.ENDER_EYE, "ui_players_shown", "minigame.race-item-hide"));
+        player.getInventory().setItem(TOGGLE_SLOT, toggleItem(base()));
     }
 
     /** Handles a click with one of the kit's items; {@code reset} runs when the reset item is ready. */
@@ -64,10 +70,10 @@ public final class RaceKit {
                     reset.accept(player);
                 }
             }
-            case ENDER_EYE, ENDER_PEARL -> {
+            case ENDER_EYE, PHANTOM_MEMBRANE, ENDER_PEARL -> {
                 event.setCancelled(true);
                 if (event.getAction().isRightClick()) {
-                    toggle(player, item.getType() == Material.ENDER_EYE);
+                    toggle(player);
                 }
             }
             default -> {
@@ -75,21 +81,46 @@ public final class RaceKit {
         }
     }
 
-    private void toggle(Player viewer, boolean hide) {
-        for (Player other : scope.onlinePlayers()) {
-            if (other == viewer || scope.spectating(other.getUniqueId())) {
-                continue;
-            }
-            if (hide) {
-                viewer.hidePlayer(plugin, other);
-            } else {
-                viewer.showPlayer(plugin, other);
-            }
+    /** How the others look before the switch is used. */
+    private RacerSight.Mode base() {
+        return scope.faded() ? RacerSight.Mode.FADED : RacerSight.Mode.SHOWN;
+    }
+
+    /** Plain, translucent, hidden and round again; without PacketEvents only between the start look and hidden. */
+    private RacerSight.Mode next(RacerSight.Mode mode) {
+        if (!sight.canFade()) {
+            return mode == RacerSight.Mode.HIDDEN ? base() : RacerSight.Mode.HIDDEN;
         }
-        viewer.getInventory().setItem(TOGGLE_SLOT, hide
-                ? item(Material.ENDER_PEARL, "ui_players_hidden", "minigame.race-item-show")
-                : item(Material.ENDER_EYE, "ui_players_shown", "minigame.race-item-hide"));
-        viewer.playSound(viewer, Sound.UI_BUTTON_CLICK, 0.5f, hide ? 0.8f : 1.2f);
+        return switch (mode) {
+            case SHOWN -> RacerSight.Mode.FADED;
+            case FADED -> RacerSight.Mode.HIDDEN;
+            case HIDDEN -> RacerSight.Mode.SHOWN;
+        };
+    }
+
+    private void toggle(Player viewer) {
+        RacerSight.Mode mode = next(modes.getOrDefault(viewer.getUniqueId(), base()));
+        modes.put(viewer.getUniqueId(), mode);
+        List<Player> racers = scope.onlinePlayers().stream()
+                .filter(other -> other != viewer && !scope.spectating(other.getUniqueId()))
+                .toList();
+        sight.apply(plugin, viewer, racers, mode);
+        viewer.getInventory().setItem(TOGGLE_SLOT, toggleItem(mode));
+        viewer.playSound(viewer, Sound.UI_BUTTON_CLICK, 0.5f, mode == RacerSight.Mode.HIDDEN ? 0.8f : 1.2f);
+    }
+
+    /** Shows the current look; its name says what the next click does. */
+    private ItemStack toggleItem(RacerSight.Mode mode) {
+        String action = switch (next(mode)) {
+            case SHOWN -> "minigame.race-item-show";
+            case FADED -> "minigame.race-item-fade";
+            case HIDDEN -> "minigame.race-item-hide";
+        };
+        return switch (mode) {
+            case SHOWN -> item(Material.ENDER_EYE, "ui_players_shown", action);
+            case FADED -> item(Material.PHANTOM_MEMBRANE, "ui_players_faded", action);
+            case HIDDEN -> item(Material.ENDER_PEARL, "ui_players_hidden", action);
+        };
     }
 
     /** Announces a finisher and lets them watch as a spectator after two seconds. */

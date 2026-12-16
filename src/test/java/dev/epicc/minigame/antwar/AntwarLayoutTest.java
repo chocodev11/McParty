@@ -41,21 +41,26 @@ final class AntwarLayoutTest {
         }
     }
 
-    /** The rock names the ring, so ore that grows back stays where its kind belongs. */
+    /** The rings are the ones the demo map fills, so ore that grows back stays where its kind belongs. */
     @Test
-    void ringsMatchTheRockOfTheDemoMap() {
-        Map<String, Integer> rings = Map.of("minecraft:deepslate", 0, "minecraft:tuff", 1);
+    void ringsMatchTheOreOfTheDemoMap() {
+        // iron lies in two rings
+        Map<String, Integer> rings = Map.of("minecraft:diamond_ore", 0, "minecraft:amethyst_block", 0,
+                "minecraft:gold_ore", 1, "minecraft:redstone_ore", 1, "minecraft:coal_ore", 2,
+                "minecraft:copper_ore", 2);
         int compared = 0;
-        for (int x = -31; x <= 30; x++) {
-            for (int z = -31; z <= 30; z++) {
-                Integer ring = rings.get(block(x, 45, z));
-                if (ring != null) {
-                    compared++;
-                    assertEquals(ring, LAYOUT.ringAt(x, z), x + " " + z);
+        for (int x = -32; x <= 31; x++) {
+            for (int y = 40; y <= 59; y++) {
+                for (int z = -32; z <= 31; z++) {
+                    Integer ring = rings.get(block(x, y, z));
+                    if (ring != null) {
+                        compared++;
+                        assertEquals(ring, LAYOUT.ringAt(x, z), x + " " + y + " " + z);
+                    }
                 }
             }
         }
-        assertTrue(compared > 500);
+        assertTrue(compared > 3000, "ore compared: " + compared);
     }
 
     @Test

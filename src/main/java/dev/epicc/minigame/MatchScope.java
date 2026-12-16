@@ -71,6 +71,7 @@ public final class MatchScope {
     private boolean damageProtected;
     private boolean fallDamageAllowed;
     private boolean inventoryLocked;
+    private boolean faded;
     private boolean frozen;
     private boolean concluding;
     private boolean closed;
@@ -347,7 +348,12 @@ public final class MatchScope {
 
     /** Every player turns translucent, for races where the others must not block the view. */
     public void fadePlayers() {
+        faded = true;
         onlinePlayers().forEach(Spectators::fade);
+    }
+
+    public boolean faded() {
+        return faded;
     }
 
     /** Everyone plays alone and sees the others only once they spectate. */
@@ -388,6 +394,7 @@ public final class MatchScope {
         }
         holds.remove(playerId);
         roots.release(player);
+        events.sight().forget(playerId);
         spectators.add(player, bots.isBot(playerId));
     }
 
@@ -419,6 +426,7 @@ public final class MatchScope {
         holds.remove(id);
         playerIds.remove(id);
         events.unregister(player, this);
+        events.sight().forget(id);
         PlayerStateSnapshot.preparePhase(player);
         snapshot.restore(player);
         for (Consumer<Player> action : detachActions) {
@@ -507,6 +515,7 @@ public final class MatchScope {
         }
         closed = true;
         events.unregister(this);
+        playerIds.forEach(events.sight()::forget);
         for (BukkitTask task : tasks) {
             task.cancel();
         }

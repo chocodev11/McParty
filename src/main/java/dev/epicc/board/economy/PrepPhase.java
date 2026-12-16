@@ -367,13 +367,13 @@ public final class PrepPhase {
                 render(player);
             }
             int coins = instance.player(id).map(PartyPlayer::coins).orElse(0);
-            player.sendActionBar(messages.get(
+            player.sendActionBar(messages.panel(messages.get(
                     "board.prep-actionbar",
                     "seconds", Integer.toString(secondsLeft),
                     "coins", Integer.toString(coins),
                     "ready", Integer.toString(readyCount),
                     "total", Integer.toString(participants.size())
-            ));
+            )));
         }
         secondsLeft--;
         finishIfAllReady();

@@ -24,6 +24,7 @@ import org.bukkit.DyeColor;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
@@ -83,6 +84,7 @@ public final class ShootingRangeMinigame implements Minigame, MinigameSession, M
     private static final int POPUP_TICKS = 20;
     private static final int STUCK_ARROW_TICKS = 20;
     private static final float POWERUP_SCALE = 0.8f;
+    private static final NamespacedKey BOW_MODEL = new NamespacedKey("mcparty", "range_bow");
 
     private final ShootingRangeSettings settings;
     private final ArenaMap map;
@@ -626,6 +628,7 @@ public final class ShootingRangeMinigame implements Minigame, MinigameSession, M
         ItemStack item = new ItemStack(Material.BOW);
         item.editMeta(meta -> {
             meta.itemName(messages.get("minigame.shooting-range-item-bow"));
+            meta.setItemModel(BOW_MODEL);
             meta.setUnbreakable(true);
             meta.addEnchant(Enchantment.INFINITY, 1, true);
         });

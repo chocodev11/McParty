@@ -89,7 +89,7 @@ public final class PrepItems {
             }
             case WARP_PIPE -> {
                 ItemStack s = new ItemStack(Material.ENDER_PEARL);
-                s.editMeta(meta -> meta.setItemModel(new NamespacedKey("mcparty", "ui_warp_pipe")));
+                s.editMeta(meta -> meta.setItemModel(new NamespacedKey("mcparty", "ui_motorbike")));
                 yield s;
             }
             case THIEF -> new ItemStack(Material.SHEARS);

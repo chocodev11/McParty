@@ -1,9 +1,12 @@
 package dev.epicc.resourcepack;
 
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.junit.jupiter.api.Test;
 
+import javax.imageio.ImageIO;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -69,6 +72,43 @@ final class FontImageServiceTest {
             assertFalse(FontImageService.isReservedSpaceCodepoint(cp), "Reserved codepoint reused by " + id);
             assertTrue(seenCodepoints.add(cp), "Duplicate codepoint in font-images.yml for " + id);
         }
+    }
+
+    @Test
+    void bundledImagesScaleByWholePixels() throws Exception {
+        YamlConfiguration yaml = YamlConfiguration.loadConfiguration(
+                Files.newBufferedReader(Path.of("src/main/resources/font-images.yml"), StandardCharsets.UTF_8)
+        );
+        ConfigurationSection images = yaml.getConfigurationSection("images");
+        assertNotNull(images);
+        for (String id : images.getKeys(false)) {
+            // The transition logo is a painted picture, not pixel art
+            if (id.equals("logo")) {
+                continue;
+            }
+            ConfigurationSection entry = images.getConfigurationSection(id);
+            int height = ImageIO.read(Path.of("resourcepack/assets/mcparty/textures", entry.getString("texture"))
+                    .toFile()).getHeight();
+            int scale = entry.getInt("scale");
+            assertTrue(scale % height == 0 || height % scale == 0,
+                    id + ": scale " + scale + " smears a " + height + " px texture");
+        }
+    }
+
+    @Test
+    void advanceFollowsTheClientBitmapRule() {
+        assertEquals(9, FontImageService.advance(8, 8, 8));
+        assertEquals(15, FontImageService.advance(14, 14, 14));
+        assertEquals(3, FontImageService.advance(2, 11, 11));
+        assertEquals(7, FontImageService.advance(14, 14, 6));
+    }
+
+    @Test
+    void shadowTagParsesToNoShadow() {
+        Component parsed = MiniMessage.miniMessage().deserialize("<shadow:#00000000>x</shadow>");
+        Component glyph = parsed.children().isEmpty() ? parsed : parsed.children().getFirst();
+        assertNotNull(glyph.shadowColor());
+        assertEquals(0, glyph.shadowColor().alpha());
     }
 
     private static int sumAdvance(String raw) {

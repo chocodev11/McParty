@@ -1,5 +1,6 @@
 package dev.epicc.minigame;
 
+import net.kyori.adventure.text.Component;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -14,49 +15,54 @@ final class MatchHudCompressionTest {
     private static List<MatchHud.Row> sampleRows(int count) {
         List<MatchHud.Row> rows = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
-            rows.add(new MatchHud.Row(new UUID(0L, i + 1L), Integer.toString(100 - i), i + 1, false));
+            rows.add(new MatchHud.Row(new UUID(0L, i + 1L), Component.text(100 - i), i + 1, false));
         }
         return rows;
     }
 
+    private static List<Integer> shownIndices(List<MatchHud.RankEntry> entries) {
+        List<Integer> indices = new ArrayList<>();
+        for (MatchHud.RankEntry entry : entries) {
+            if (entry instanceof MatchHud.RankEntry.PlayerRow row) {
+                indices.add(row.index());
+            }
+        }
+        return indices;
+    }
+
     @Test
-    void smallRoomsShowAllRowsWithoutTruncation() {
-        List<MatchHud.Row> rows = sampleRows(5);
-        List<MatchHud.RankEntry> result = MatchHud.compressRanking(rows, rows.get(4).playerId());
-        assertEquals(5, result.size());
-        for (int i = 0; i < 5; i++) {
-            MatchHud.RankEntry.PlayerRow pr = assertInstanceOf(MatchHud.RankEntry.PlayerRow.class, result.get(i));
-            assertEquals(i, pr.index());
+    void upToSixRowsShowEveryone() {
+        List<MatchHud.Row> rows = sampleRows(6);
+        List<MatchHud.RankEntry> result = MatchHud.compressRanking(rows, rows.get(5).playerId());
+        assertEquals(List.of(0, 1, 2, 3, 4, 5), shownIndices(result));
+        assertEquals(6, result.size());
+    }
+
+    @Test
+    void viewerInTopFiveSeesTopFiveAndTheRestCounted() {
+        List<MatchHud.Row> rows = sampleRows(10);
+        for (int viewer = 0; viewer < 5; viewer++) {
+            List<MatchHud.RankEntry> result = MatchHud.compressRanking(rows, rows.get(viewer).playerId());
+            assertEquals(List.of(0, 1, 2, 3, 4), shownIndices(result));
+            assertEquals(new MatchHud.RankEntry.Hidden(5), result.getLast());
         }
     }
 
     @Test
-    void topFourViewerShowsFourPlusBelowCount() {
+    void lowerViewerSeesTopFourAndThemselves() {
         List<MatchHud.Row> rows = sampleRows(10);
-        List<MatchHud.RankEntry> result = MatchHud.compressRanking(rows, rows.get(2).playerId());
-        assertEquals(5, result.size());
-        assertEquals(new MatchHud.RankEntry.Hidden(false, 6), result.get(4));
+        for (int viewer : new int[]{5, 7, 9}) {
+            List<MatchHud.RankEntry> result = MatchHud.compressRanking(rows, rows.get(viewer).playerId());
+            assertEquals(List.of(0, 1, 2, 3, viewer), shownIndices(result));
+            assertEquals(new MatchHud.RankEntry.Hidden(5), result.getLast());
+            assertInstanceOf(MatchHud.RankEntry.PlayerRow.class, result.get(4));
+        }
     }
 
     @Test
-    void midRankedViewerShowsTopThreeAboveGapSelfAndBelowGap() {
-        List<MatchHud.Row> rows = sampleRows(10);
-        List<MatchHud.RankEntry> result = MatchHud.compressRanking(rows, rows.get(5).playerId());
-        assertEquals(6, result.size());
-        assertEquals(0, ((MatchHud.RankEntry.PlayerRow) result.get(0)).index());
-        assertEquals(1, ((MatchHud.RankEntry.PlayerRow) result.get(1)).index());
-        assertEquals(2, ((MatchHud.RankEntry.PlayerRow) result.get(2)).index());
-        assertEquals(new MatchHud.RankEntry.Hidden(true, 2), result.get(3));
-        assertEquals(5, ((MatchHud.RankEntry.PlayerRow) result.get(4)).index());
-        assertEquals(new MatchHud.RankEntry.Hidden(false, 4), result.get(5));
-    }
-
-    @Test
-    void lastPlaceViewerOmitsTrailingHiddenFooter() {
-        List<MatchHud.Row> rows = sampleRows(10);
-        List<MatchHud.RankEntry> result = MatchHud.compressRanking(rows, rows.get(9).playerId());
-        assertEquals(5, result.size());
-        assertEquals(new MatchHud.RankEntry.Hidden(true, 6), result.get(3));
-        assertEquals(9, ((MatchHud.RankEntry.PlayerRow) result.get(4)).index());
+    void spectatorSeesTopFive() {
+        List<MatchHud.RankEntry> result = MatchHud.compressRanking(sampleRows(12), new UUID(9L, 9L));
+        assertEquals(List.of(0, 1, 2, 3, 4), shownIndices(result));
+        assertEquals(new MatchHud.RankEntry.Hidden(7), result.getLast());
     }
 }

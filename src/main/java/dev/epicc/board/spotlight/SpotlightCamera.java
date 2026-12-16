@@ -2,6 +2,7 @@ package dev.epicc.board.spotlight;
 
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket;
+import net.minecraft.network.protocol.game.ClientboundGameEventPacket;
 import net.minecraft.network.protocol.game.ClientboundRemoveEntitiesPacket;
 import net.minecraft.network.protocol.game.ClientboundSetCameraPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
@@ -9,6 +10,7 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Interaction;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
@@ -29,6 +31,10 @@ import java.util.UUID;
  *
  * <p>A client keeps a removed camera entity, so a viewer always gets their own camera back before the
  * rig is removed from their client.
+ *
+ * <p>A client draws its first-person hand and hotbar whatever entity it looks through, unless it is in
+ * spectator mode, so each viewer's client alone is told it spectates while on the rig. The server keeps
+ * their real game mode and sends it back, with their abilities, when the camera returns.
  */
 final class SpotlightCamera {
 
@@ -70,6 +76,8 @@ final class SpotlightCamera {
             handle.connection.send(new ClientboundSetEntityDataPacket(rig.getId(), data));
         }
         handle.connection.send(new ClientboundSetCameraPacket(rig));
+        handle.connection.send(new ClientboundGameEventPacket(ClientboundGameEventPacket.CHANGE_GAME_MODE,
+                GameType.SPECTATOR.getId()));
         viewers.add(player.getUniqueId());
     }
 
@@ -96,6 +104,10 @@ final class SpotlightCamera {
         }
         ServerPlayer handle = ((CraftPlayer) player).getHandle();
         handle.connection.send(new ClientboundSetCameraPacket(handle));
+        handle.connection.send(new ClientboundGameEventPacket(ClientboundGameEventPacket.CHANGE_GAME_MODE,
+                handle.gameMode.getGameModeForPlayer().getId()));
+        // The client reset flying and may-fly for the mode it was told; the server's abilities win
+        handle.onUpdateAbilities();
         handle.connection.send(new ClientboundRemoveEntitiesPacket(rig.getId()));
     }
 

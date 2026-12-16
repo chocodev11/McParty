@@ -119,10 +119,11 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
         scope.protectFromDamage();
         scope.lockInventory();
         kit = new RaceKit(scope, context, settings.resetCooldownTicks());
-        placePlayers();
+        // Faded first: the visibility switch handed out with the kit starts from the faded look
         if (settings.invisibleRacers()) {
             scope.fadePlayers();
         }
+        placePlayers();
         ItemStack coin = new ItemStack(Material.GOLD_NUGGET);
         coin.editMeta(meta -> meta.setItemModel(COIN_MODEL));
         CoinPickups.spawn(scope, context.plugin(), world, layout.coins(), coin, this::collectCoin);

@@ -44,6 +44,16 @@ public final class MinigameEventBus implements Listener {
     /** Match-spawned entities (creepers, primed TNT) whose events belong to one scope. */
     private final Map<UUID, MatchScope> byEntity = new ConcurrentHashMap<>();
 
+    private final RacerSight sight;
+
+    public MinigameEventBus(RacerSight sight) {
+        this.sight = sight;
+    }
+
+    public RacerSight sight() {
+        return sight;
+    }
+
     void register(MatchScope scope, Collection<UUID> playerIds) {
         for (UUID id : playerIds) {
             byPlayer.put(id, scope);

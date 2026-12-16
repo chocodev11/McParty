@@ -10,33 +10,33 @@
 images:
   dice_1:
     texture: item/dice_1.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E001
   dice_2:
     texture: item/dice_2.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E002
   dice_3:
     texture: item/dice_3.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E003
   dice_4:
     texture: item/dice_4.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E004
   dice_5:
     texture: item/dice_5.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E005
   dice_6:
     texture: item/dice_6.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E006
   background:
     texture: misc/background.png
@@ -50,31 +50,17 @@ images:
     # The vanilla subtitle baseline is 5 pixels below screen center.
     y-position: 65
     codepoint: E008
-  # Minigame sidebar: the logo stands on the title line, the icons replace the labels.
-  hud_logo:
-    texture: hud/logo.png
-    scale: 36
-    y-position: 33
-    codepoint: E029
+  # HUD icons: 9 px toned icons in the item icon style (tools/hud_sprites.py); one row above the capitals to
+  # the descender row, so a sidebar line keeps its free last row.
   hud_time:
     texture: hud/time.png
-    scale: 8
-    y-position: 7
+    scale: 9
+    y-position: 8
     codepoint: E02A
-  hud_place:
-    texture: hud/place.png
-    scale: 8
-    y-position: 7
-    codepoint: E02B
-  hud_alive:
-    texture: hud/alive.png
-    scale: 8
-    y-position: 7
-    codepoint: E02C
   hud_coin:
     texture: hud/coin.png
-    scale: 8
-    y-position: 7
+    scale: 9
+    y-position: 8
     codepoint: E02D
   hud_star:
     texture: hud/star.png
@@ -145,180 +131,104 @@ images:
   # Dice skins (board/dice/DiceSkin): placement and shop dice, chaos faces -3..6 (m = minus).
   dice_bronze_1:
     texture: item/dice_bronze_1.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E015
   dice_bronze_2:
     texture: item/dice_bronze_2.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E016
   dice_bronze_3:
     texture: item/dice_bronze_3.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E017
   dice_silver_2:
     texture: item/dice_silver_2.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E018
   dice_silver_3:
     texture: item/dice_silver_3.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E019
   dice_silver_4:
     texture: item/dice_silver_4.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E01A
   dice_silver_5:
     texture: item/dice_silver_5.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E01B
   dice_gold_4:
     texture: item/dice_gold_4.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E01C
   dice_gold_5:
     texture: item/dice_gold_5.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E01D
   dice_gold_6:
     texture: item/dice_gold_6.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E01E
   dice_chaos_m3:
     texture: item/dice_chaos_m3.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E01F
   dice_chaos_m2:
     texture: item/dice_chaos_m2.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E020
   dice_chaos_m1:
     texture: item/dice_chaos_m1.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E021
   dice_chaos_0:
     texture: item/dice_chaos_0.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E022
   dice_chaos_1:
     texture: item/dice_chaos_1.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E023
   dice_chaos_2:
     texture: item/dice_chaos_2.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E024
   dice_chaos_3:
     texture: item/dice_chaos_3.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E025
   dice_chaos_4:
     texture: item/dice_chaos_4.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E026
   dice_chaos_5:
     texture: item/dice_chaos_5.png
-    scale: 16
-    y-position: 12
+    scale: 14
+    y-position: 10
     codepoint: E027
   dice_chaos_6:
     texture: item/dice_chaos_6.png
-    scale: 16
-    y-position: 12
-    codepoint: E028
-  # Cytooxien-style sidebar banner & pixel pill badges
-  hud_banner:
-    texture: hud/logo_banner.png
-    scale: 12
+    scale: 14
     y-position: 10
-    codepoint: E030
-  pill_map:
-    texture: hud/pill_map.png
-    scale: 10
-    y-position: 8
-    codepoint: E031
-  pill_space:
-    texture: hud/pill_space.png
-    scale: 10
-    y-position: 8
-    codepoint: E032
-  pill_minigame:
-    texture: hud/pill_minigame.png
-    scale: 10
-    y-position: 8
-    codepoint: E033
-  pill_players:
-    texture: hud/pill_players.png
-    scale: 10
-    y-position: 8
-    codepoint: E034
-  pill_rank:
-    texture: hud/pill_rank.png
-    scale: 10
-    y-position: 8
-    codepoint: E035
-  pill_time:
-    texture: hud/pill_time.png
-    scale: 10
-    y-position: 8
-    codepoint: E036
-  pill_room:
-    texture: hud/pill_room.png
-    scale: 10
-    y-position: 8
-    codepoint: E037
-  pill_coins:
-    texture: hud/pill_coins.png
-    scale: 10
-    y-position: 8
-    codepoint: E038
-  pill_round:
-    texture: hud/pill_round.png
-    scale: 10
-    y-position: 8
-    codepoint: E039
-  pill_parkour:
-    texture: hud/pill_parkour.png
-    scale: 10
-    y-position: 8
-    codepoint: E03A
-  pill_price:
-    texture: hud/pill_price.png
-    scale: 10
-    y-position: 8
-    codepoint: E03B
-  pill_owned:
-    texture: hud/pill_owned.png
-    scale: 10
-    y-position: 8
-    codepoint: E03C
-  pill_top:
-    texture: hud/pill_top.png
-    scale: 10
-    y-position: 8
-    codepoint: E03D
-  pill_stars:
-    texture: hud/pill_stars.png
-    scale: 10
-    y-position: 8
-    codepoint: E07B
+    codepoint: E028
   # Modular dark rounded BossBar pill tiles
   bossbar_cap_l:
     texture: hud/bossbar_cap_l.png
@@ -439,134 +349,194 @@ images:
     scale: 26
     y-position: 25
     codepoint: E05B
-  # 2D Actionbar dice faces (Cytooxien height=22, ascent=20)
-  hud_dice_1:
-    texture: item/dice_1.png
-    scale: 22
-    y-position: 20
-    codepoint: E060
-  hud_dice_2:
-    texture: item/dice_2.png
-    scale: 22
-    y-position: 20
-    codepoint: E061
-  hud_dice_3:
-    texture: item/dice_3.png
-    scale: 22
-    y-position: 20
-    codepoint: E062
-  hud_dice_4:
-    texture: item/dice_4.png
-    scale: 22
-    y-position: 20
-    codepoint: E063
-  hud_dice_5:
-    texture: item/dice_5.png
-    scale: 22
-    y-position: 20
-    codepoint: E064
-  hud_dice_6:
-    texture: item/dice_6.png
-    scale: 22
-    y-position: 20
-    codepoint: E065
-  hud_dice_bronze_1:
-    texture: item/dice_bronze_1.png
-    scale: 22
-    y-position: 20
-    codepoint: E066
-  hud_dice_bronze_2:
-    texture: item/dice_bronze_2.png
-    scale: 22
-    y-position: 20
-    codepoint: E067
-  hud_dice_bronze_3:
-    texture: item/dice_bronze_3.png
-    scale: 22
-    y-position: 20
-    codepoint: E068
-  hud_dice_silver_2:
-    texture: item/dice_silver_2.png
-    scale: 22
-    y-position: 20
-    codepoint: E069
-  hud_dice_silver_3:
-    texture: item/dice_silver_3.png
-    scale: 22
-    y-position: 20
-    codepoint: E06A
-  hud_dice_silver_4:
-    texture: item/dice_silver_4.png
-    scale: 22
-    y-position: 20
-    codepoint: E06B
-  hud_dice_silver_5:
-    texture: item/dice_silver_5.png
-    scale: 22
-    y-position: 20
-    codepoint: E06C
-  hud_dice_gold_4:
-    texture: item/dice_gold_4.png
-    scale: 22
-    y-position: 20
-    codepoint: E06D
-  hud_dice_gold_5:
-    texture: item/dice_gold_5.png
-    scale: 22
-    y-position: 20
-    codepoint: E06E
-  hud_dice_gold_6:
-    texture: item/dice_gold_6.png
-    scale: 22
-    y-position: 20
-    codepoint: E06F
-  hud_dice_chaos_m3:
-    texture: item/dice_chaos_m3.png
-    scale: 22
-    y-position: 20
-    codepoint: E070
-  hud_dice_chaos_m2:
-    texture: item/dice_chaos_m2.png
-    scale: 22
-    y-position: 20
-    codepoint: E071
-  hud_dice_chaos_m1:
-    texture: item/dice_chaos_m1.png
-    scale: 22
-    y-position: 20
-    codepoint: E072
-  hud_dice_chaos_0:
-    texture: item/dice_chaos_0.png
-    scale: 22
-    y-position: 20
-    codepoint: E073
-  hud_dice_chaos_1:
-    texture: item/dice_chaos_1.png
-    scale: 22
-    y-position: 20
-    codepoint: E074
-  hud_dice_chaos_2:
-    texture: item/dice_chaos_2.png
-    scale: 22
-    y-position: 20
-    codepoint: E075
-  hud_dice_chaos_3:
-    texture: item/dice_chaos_3.png
-    scale: 22
-    y-position: 20
-    codepoint: E076
-  hud_dice_chaos_4:
-    texture: item/dice_chaos_4.png
-    scale: 22
-    y-position: 20
-    codepoint: E077
-  hud_dice_chaos_5:
-    texture: item/dice_chaos_5.png
-    scale: 22
-    y-position: 20
-    codepoint: E078
-  hud_dice_chaos_6:
-    texture: item/dice_chaos_6.png
-    scale: 22
-    y-position: 20
-    codepoint: E079
+  # HUD tiles (tools/hud_sprites.py): greyscale, tinted by the text colour. Each is followed by a -1 space
+  # in the markup (MessageService), so runs of them join without gaps. Retired codepoints, never reuse:
+  # E029, E02B, E02C, E030-E03D, E060-E079, E07B.
+  pill_l:
+    texture: hud/pill_l.png
+    scale: 7
+    y-position: 7
+    codepoint: E100
+  pill_r:
+    texture: hud/pill_r.png
+    scale: 7
+    y-position: 7
+    codepoint: E101
+  pill_m1:
+    texture: hud/pill_m1.png
+    scale: 7
+    y-position: 7
+    codepoint: E102
+  pill_m2:
+    texture: hud/pill_m2.png
+    scale: 7
+    y-position: 7
+    codepoint: E103
+  pill_m4:
+    texture: hud/pill_m4.png
+    scale: 7
+    y-position: 7
+    codepoint: E104
+  pill_m8:
+    texture: hud/pill_m8.png
+    scale: 7
+    y-position: 7
+    codepoint: E105
+  pill_m16:
+    texture: hud/pill_m16.png
+    scale: 7
+    y-position: 7
+    codepoint: E106
+  pill_m32:
+    texture: hud/pill_m32.png
+    scale: 7
+    y-position: 7
+    codepoint: E107
+  rule_l:
+    texture: hud/rule_l.png
+    scale: 9
+    y-position: 7
+    codepoint: E110
+  rule_r:
+    texture: hud/rule_r.png
+    scale: 9
+    y-position: 7
+    codepoint: E111
+  rule_m1:
+    texture: hud/rule_m1.png
+    scale: 9
+    y-position: 7
+    codepoint: E112
+  rule_m2:
+    texture: hud/rule_m2.png
+    scale: 9
+    y-position: 7
+    codepoint: E113
+  rule_m4:
+    texture: hud/rule_m4.png
+    scale: 9
+    y-position: 7
+    codepoint: E114
+  rule_m8:
+    texture: hud/rule_m8.png
+    scale: 9
+    y-position: 7
+    codepoint: E115
+  rule_m16:
+    texture: hud/rule_m16.png
+    scale: 9
+    y-position: 7
+    codepoint: E116
+  rule_m32:
+    texture: hud/rule_m32.png
+    scale: 9
+    y-position: 7
+    codepoint: E117
+  rule_m64:
+    texture: hud/rule_m64.png
+    scale: 9
+    y-position: 7
+    codepoint: E118
+  hud_div:
+    texture: hud/div.png
+    scale: 14
+    y-position: 10
+    x-offset: 4
+    codepoint: E120
+  hud_check:
+    texture: hud/check.png
+    scale: 9
+    y-position: 8
+    codepoint: E121
+  # Antwar: queen, kills and ore rewards (tools/hud_sprites.py)
+  hud_queen:
+    texture: hud/queen.png
+    scale: 9
+    y-position: 8
+    codepoint: E122
+  hud_sword:
+    texture: hud/sword.png
+    scale: 9
+    y-position: 8
+    codepoint: E123
+  hud_heart:
+    texture: hud/heart.png
+    scale: 9
+    y-position: 8
+    codepoint: E124
+  hud_tnt:
+    texture: hud/tnt.png
+    scale: 9
+    y-position: 8
+    codepoint: E125
+  hud_armor:
+    texture: hud/armor.png
+    scale: 9
+    y-position: 8
+    codepoint: E126
+  hud_diamond:
+    texture: hud/diamond.png
+    scale: 9
+    y-position: 8
+    codepoint: E127
+  hud_scout:
+    texture: hud/scout.png
+    scale: 9
+    y-position: 8
+    codepoint: E128
+  # Queen health, 10 cells; queen_bar_<lit cells>
+  queen_bar_0:
+    texture: hud/queen_bar_0.png
+    scale: 7
+    y-position: 7
+    codepoint: E130
+  queen_bar_1:
+    texture: hud/queen_bar_1.png
+    scale: 7
+    y-position: 7
+    codepoint: E131
+  queen_bar_2:
+    texture: hud/queen_bar_2.png
+    scale: 7
+    y-position: 7
+    codepoint: E132
+  queen_bar_3:
+    texture: hud/queen_bar_3.png
+    scale: 7
+    y-position: 7
+    codepoint: E133
+  queen_bar_4:
+    texture: hud/queen_bar_4.png
+    scale: 7
+    y-position: 7
+    codepoint: E134
+  queen_bar_5:
+    texture: hud/queen_bar_5.png
+    scale: 7
+    y-position: 7
+    codepoint: E135
+  queen_bar_6:
+    texture: hud/queen_bar_6.png
+    scale: 7
+    y-position: 7
+    codepoint: E136
+  queen_bar_7:
+    texture: hud/queen_bar_7.png
+    scale: 7
+    y-position: 7
+    codepoint: E137
+  queen_bar_8:
+    texture: hud/queen_bar_8.png
+    scale: 7
+    y-position: 7
+    codepoint: E138
+  queen_bar_9:
+    texture: hud/queen_bar_9.png
+    scale: 7
+    y-position: 7
+    codepoint: E139
+  queen_bar_10:
+    texture: hud/queen_bar_10.png
+    scale: 7
+    y-position: 7
+    codepoint: E13A

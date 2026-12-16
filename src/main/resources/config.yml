@@ -43,6 +43,9 @@ board:
     coin-min: 5
     coin-max: 10
     trap-coins: 6
+    # Recolour the pads of special spaces (and ring the Star's pad white) in each party's board clone.
+    # Permanent worlds (slime disabled) are never painted.
+    paint-pads: true
   # One Star space on the path. A forward move that passes or lands on it buys a Star for `price`
   # coins when the player has them; the Star then moves to a space between the last player and a few
   # spaces past the leader. Reaching the last space adds `finish-bonus` stars and ends the game.
@@ -394,8 +397,8 @@ minigame:
     punch:
       push: 0.5
       lift: 0.36
-    # Thrown flip-flops knock a player back much harder than a punch.
-    flip-flop:
+    # Thrown clogs knock a player back much harder than a punch.
+    clog:
       count: 3
       push: 1.4
       lift: 0.5
@@ -497,7 +500,8 @@ minigame:
 
   antwar:
     duration-seconds: 120
-    # Dig phase: no fighting, queens cannot be hurt and nobody can dig into another burrow.
+    # Dig phase: no fighting, queens cannot be hurt, and nobody can dig into another burrow or within
+    # tnt.damage-radius + 1 of another queen, so nobody waits at a queen's wall for the reveal.
     preparation-seconds: 25
     # Deaths that send a player back to their burrow; the next one is final. A lost queen always is.
     respawn-lives: 1
@@ -507,14 +511,16 @@ minigame:
     scout-pulse-seconds: 20
     scout-glow-seconds: 5
     core-health: 20
-    core-hit-cooldown-ticks: 10
+    # A queen takes at most one hit (punch or TNT) per this many ticks, however many attack her: with the
+    # defaults an unguarded queen lasts at least 5 seconds, and the owner hears it from the first hit.
+    core-damage-cooldown-ticks: 10
     tnt:
       fuse-ticks: 40
       # Blocks are dug out within radius, players and queens hurt within damage-radius.
       radius: 2
       damage-radius: 3.0
       player-damage: 6.0
-      core-damage: 4
+      core-damage: 2
     sudden-death:
       last-seconds: 20
       core-loss-every-ticks: 40

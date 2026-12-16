@@ -58,6 +58,7 @@ import org.bukkit.util.Vector;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -87,7 +88,20 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
     private static final int SCOUT_SLOT = 3;
     private static final int SCOUT_COOLDOWN_TICKS = 20;
     private static final int SCOUT_FOLLOW_TICKS = 2;
-    private static final int CORE_BAR_CELLS = 10;
+    /** Cells of the {@code queen_bar_<lit>} health bar sprites. */
+    private static final int QUEEN_BAR_CELLS = 10;
+    /** Each queen turn packet interpolates this long; a step must stay below 180° for slerp. */
+    private static final int QUEEN_SPIN_PERIOD_TICKS = 5;
+    private static final float QUEEN_CALM_STEP = (float) Math.toRadians(12.0);
+    private static final float QUEEN_ALARM_STEP = (float) Math.toRadians(45.0);
+    private static final float FULL_TURN = (float) (Math.PI * 2.0);
+    /** How long after her cooldown a hit queen keeps spinning fast. */
+    private static final long QUEEN_ALARM_TICKS = 30L;
+    /** Ore rewards pop up under the crosshair, short enough to keep up with a digger. */
+    private static final Title.Times POPUP = Title.Times.times(Duration.ZERO, Duration.ofMillis(600),
+            Duration.ofMillis(250));
+    /** How long the reveal title stays up with the default times; rewards wait in the action bar meanwhile. */
+    private static final long REVEAL_TITLE_TICKS = 100L;
     /** Places tried for a piece of ore that grows back, before it waits another second. */
     private static final int REGROW_TRIES = 60;
     private static final Set<Material> ROCK = Set.of(Material.STONE, Material.ANDESITE, Material.TUFF,
@@ -104,6 +118,9 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
         private int kills;
         private int oreValue;
         private int goldCoins;
+        /** Match tick from which the queen can be hurt again. */
+        private long hurtReadyAt;
+        private float spin;
 
         private Colony(UUID owner, int burrow, int lives, int coreHealth) {
             this.owner = owner;
@@ -124,7 +141,6 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
 
     private final Map<UUID, Colony> colonies = new LinkedHashMap<>();
     private final Map<UUID, Hit> lastHits = new HashMap<>();
-    private final Map<UUID, Long> coreHitReadyAt = new HashMap<>();
 
     private Plugin plugin;
     private MessageService messages;
@@ -219,19 +235,23 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
         }));
         colony.label = scope.track(world.spawn(at.clone().add(0.0, 2.0, 0.0), TextDisplay.class, spawned -> {
             spawned.setBillboard(Display.Billboard.CENTER);
+            spawned.setShadowed(true);
+            spawned.setDefaultBackground(false);
+            spawned.setBackgroundColor(Color.fromARGB(0, 0, 0, 0));
             spawned.setPersistent(false);
         }));
         showHealth(colony);
     }
 
     private void showHealth(Colony colony) {
-        int filled = Math.ceilDiv(colony.coreHealth * CORE_BAR_CELLS, settings.coreHealth());
-        colony.label.text(messages.get("minigame.antwar-core-label",
-                "player", scope.name(colony.owner),
-                "filled", "█".repeat(filled),
-                "empty", "░".repeat(CORE_BAR_CELLS - filled),
-                "health", Integer.toString(colony.coreHealth),
-                "total", Integer.toString(settings.coreHealth())));
+        colony.label.text(messages.get("minigame.antwar-queen-label",
+                MessageService.ph("player", scope.name(colony.owner)),
+                MessageService.ph("bar", healthBar(colony)),
+                MessageService.ph("health", colony.coreHealth)));
+    }
+
+    private Component healthBar(Colony colony) {
+        return messages.image("queen_bar_" + Math.ceilDiv(colony.coreHealth * QUEEN_BAR_CELLS, settings.coreHealth()));
     }
 
     private void go() {
@@ -273,6 +293,9 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
         if (ticksLeft < settings.suddenDeathSeconds() * 20 && ticksLeft % settings.coreLossTicks() == 0) {
             starveQueens();
         }
+        if (tick % QUEEN_SPIN_PERIOD_TICKS == 0) {
+            spinQueens();
+        }
         showTime();
         if (ticksLeft <= 0) {
             finish();
@@ -298,6 +321,21 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
                 .thenComparingInt(colony -> colony.oreValue));
         for (Colony colony : worstFirst) {
             hurtQueen(colony, 1, null);
+        }
+    }
+
+    /** Queens turn slowly, and fast for a moment after a landed hit, so a raid shows from across the tunnel. */
+    private void spinQueens() {
+        for (Colony colony : colonies.values()) {
+            if (colony.coreHealth <= 0) {
+                continue;
+            }
+            boolean alarmed = colony.hurtReadyAt > 0 && tick < colony.hurtReadyAt + QUEEN_ALARM_TICKS;
+            colony.spin = (colony.spin + (alarmed ? QUEEN_ALARM_STEP : QUEEN_CALM_STEP)) % FULL_TURN;
+            colony.queen.setInterpolationDelay(0);
+            colony.queen.setInterpolationDuration(QUEEN_SPIN_PERIOD_TICKS);
+            colony.queen.setTransformation(new Transformation(new Vector3f(),
+                    new Quaternionf().rotationY(colony.spin), new Vector3f(1.0f), new Quaternionf()));
         }
     }
 
@@ -327,8 +365,14 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
         List<UUID> standing = elimination.standing();
         standing.sort(Comparator.comparing((UUID id) -> !elimination.isAlive(id)).thenComparing(id ->
                 elimination.isAlive(id) ? -colonies.get(id).coreHealth * 1000 - colonies.get(id).kills : 0));
-        hud.rows(standing, id -> "♛" + colonies.get(id).coreHealth + " ⚔" + colonies.get(id).kills,
-                id -> !elimination.isAlive(id));
+        List<MatchHud.Row> rows = new ArrayList<>(standing.size());
+        for (int i = 0; i < standing.size(); i++) {
+            Colony colony = colonies.get(standing.get(i));
+            rows.add(new MatchHud.Row(colony.owner, messages.get("minigame.antwar-side-metric",
+                    MessageService.ph("health", colony.coreHealth), MessageService.ph("kills", colony.kills)),
+                    i + 1, !elimination.isAlive(colony.owner)));
+        }
+        hud.rows(rows);
     }
 
     // --- mining ---
@@ -342,7 +386,7 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
             event.setCancelled(true);
             return;
         }
-        if (digging() && foreignBurrow(block, colony)) {
+        if (digging() && rivalGround(block, colony)) {
             event.setCancelled(true);
             player.sendActionBar(messages.get("minigame.antwar-burrow-protected"));
             return;
@@ -371,11 +415,21 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
         return null;
     }
 
-    /** Whether the block is part of another colony's burrow; burrows nobody lives in are free to dig. */
-    private boolean foreignBurrow(Block block, Colony digger) {
+    /**
+     * Whether the block is another colony's ground while digging: its burrow, or so close to its queen that TNT left
+     * there could hurt her after the reveal. Burrows nobody lives in are free to dig.
+     */
+    private boolean rivalGround(Block block, Colony digger) {
         int burrow = layout.burrowAt(block.getX(), block.getY(), block.getZ());
-        return burrow >= 0 && burrow != digger.burrow
-                && colonies.values().stream().anyMatch(colony -> colony.burrow == burrow);
+        double reach = settings.tntDamageRadius() + 1.0;
+        Location middle = block.getLocation().add(0.5, 0.5, 0.5);
+        for (Colony colony : colonies.values()) {
+            if (colony != digger && (colony.burrow == burrow
+                    || colony.coreHealth > 0 && coreLocation(colony).distanceSquared(middle) <= reach * reach)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void mined(Player player, Colony colony, Ore ore) {
@@ -403,7 +457,13 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
             case GOLD -> colony.goldCoins += settings.goldCoins();
             case AMETHYST -> giveScout(player);
         }
-        player.sendActionBar(messages.get(reward, "coins", Integer.toString(settings.goldCoins())));
+        Component popup = messages.get(reward, "coins", Integer.toString(settings.goldCoins()));
+        long sinceReveal = tick - settings.digSeconds() * 20L;
+        if (sinceReveal >= 0 && sinceReveal < REVEAL_TITLE_TICKS) {
+            player.sendActionBar(popup);
+        } else {
+            player.showTitle(Title.title(Component.empty(), popup, POPUP));
+        }
         player.playSound(player, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, 1.4f);
     }
 
@@ -541,7 +601,7 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
                 for (int dz = -radius; dz <= radius; dz++) {
                     Block block = middle.getRelative(dx, dy, dz);
                     if (dx * dx + dy * dy + dz * dz > radius * radius + 1 || block.getType().isAir()
-                            || !diggable(block) || digging() && foreignBurrow(block, miner)) {
+                            || !diggable(block) || digging() && rivalGround(block, miner)) {
                         continue;
                     }
                     Ore ore = Ore.of(block.getType());
@@ -596,21 +656,31 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
 
     private void punchQueen(Player attacker, Colony colony) {
         UUID id = attacker.getUniqueId();
-        if (colony.owner.equals(id) || scope.held(id) || tick < coreHitReadyAt.getOrDefault(id, 0L)) {
+        if (colony.owner.equals(id) || scope.held(id)) {
             return;
         }
         if (digging()) {
             attacker.sendActionBar(messages.get("minigame.antwar-burrow-protected"));
             return;
         }
-        coreHitReadyAt.put(id, tick + settings.coreHitCooldownTicks());
         hurtQueen(colony, 1, attacker);
     }
 
-    /** @param attacker null when nobody in particular did it */
+    /**
+     * An attack lands at most once per {@code core-damage-cooldown-ticks}, so neither a pile of TNT nor a crowd of
+     * attackers can take a queen down before her owner can answer the alarm. Starving ignores that.
+     *
+     * @param attacker null when nobody in particular did it
+     */
     private void hurtQueen(Colony colony, int damage, Player attacker) {
         if (elimination.aliveCount() < 2) {
             return; // the last queen has won, whatever else goes off in the same tick
+        }
+        if (attacker != null) {
+            if (tick < colony.hurtReadyAt) {
+                return;
+            }
+            colony.hurtReadyAt = tick + settings.coreDamageCooldownTicks();
         }
         colony.coreHealth = Math.max(0, colony.coreHealth - damage);
         Location at = coreLocation(colony);
@@ -639,7 +709,8 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
         for (Player player : scope.onlinePlayers()) {
             if (player.getUniqueId().equals(colony.owner)) {
                 player.sendActionBar(messages.get("minigame.antwar-queen-attacked",
-                        "health", Integer.toString(colony.coreHealth)));
+                        MessageService.ph("bar", healthBar(colony)),
+                        MessageService.ph("health", colony.coreHealth)));
                 player.playSound(player, Sound.BLOCK_BELL_USE, 1.0f, 0.7f);
             }
         }

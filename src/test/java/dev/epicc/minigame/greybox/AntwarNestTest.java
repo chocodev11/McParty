@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -28,11 +27,8 @@ class AntwarNestTest {
     private static final int HALL = AntwarNest.HALL;
     private static final int MINE_BLOCKS = 64 * 64 * 20;
     private static final int[][] SIDES = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
-    /** The earth of the nest: all dig at the same speed with a shovel. */
-    private static final Set<String> EARTH = Set.of("coarse_dirt", "dirt", "rooted_dirt");
-    /** The rock of each ring from the centre outwards; the blocks of one ring dig at the same speed. */
-    private static final List<Set<String>> RING_ROCK = List.of(
-            Set.of("deepslate"), Set.of("tuff"), Set.of("stone", "andesite"));
+    /** The rock of the whole mine: both dig at the same speed. */
+    private static final Set<String> ROCK = Set.of("stone", "andesite");
     /** Ore values of the spec's timeout ranking. */
     private static final Map<String, Integer> ORE_VALUE = Map.of("coal_ore", 1, "copper_ore", 1, "iron_ore", 2,
             "redstone_ore", 2, "gold_ore", 3, "amethyst_block", 3, "diamond_ore", 5);
@@ -82,9 +78,7 @@ class AntwarNestTest {
             assertEquals(2, Math.abs(dx) + Math.abs(dz), "core " + i + " is not at the end of the chamber");
             assertTrue(dx * spawn[0] + dz * spawn[2] > 0, "core " + i + " is not on the far side");
             assertFalse(open(core[0] + dx / 2, core[1], core[2] + dz / 2), "no wall behind core " + i);
-            // a path is 15/16 high and would leave a gap under the anchor
-            String below = id(core[0], core[1] - 1, core[2]);
-            assertFalse(open(core[0], core[1] - 1, core[2]) || below.equals("dirt_path"), "core " + i + " floats");
+            assertTrue(rock(core[0], core[1] - 1, core[2]), "core " + i + " floats");
         }
     }
 
@@ -136,50 +130,6 @@ class AntwarNestTest {
         }
     }
 
-    /**
-     * Past the doorway a gallery is part of the nest, earthen walls and roof over a trodden floor, up to its far
-     * end: a 2x3 face of bare ring rock where the colony stops and the digging starts.
-     */
-    @Test
-    void galleriesAreEarthenUpToAFaceOfBareRock() {
-        for (int i = 0; i < 12; i++) {
-            int[] spawn = cell(MAP.markers("spawn").get(i));
-            int[] core = cell(MAP.markers("core").get(i));
-            int outX = (core[0] - spawn[0]) / 2;
-            int outZ = (core[2] - spawn[2]) / 2;
-            Set<Long> hollow = flood(spawn, AntwarNestTest::open);
-            int face = 0;
-            for (int x = spawn[0] - 10; x <= spawn[0] + 10; x++) {
-                for (int z = spawn[2] - 10; z <= spawn[2] + 10; z++) {
-                    int step = -((x - spawn[0]) * outX + (z - spawn[2]) * outZ);
-                    for (int y = FLOOR; y <= FLOOR + 2; y++) {
-                        if (step < 4 || !hollow.contains(Walk.key(x, y, z))) {
-                            continue;
-                        }
-                        for (int[] side : SIDES) {
-                            int nx = x + side[0];
-                            int ny = y + side[1];
-                            int nz = z + side[2];
-                            int next = -((nx - spawn[0]) * outX + (nz - spawn[2]) * outZ);
-                            String id = id(nx, ny, nz);
-                            String at = "gallery " + i + ": " + id + " at " + nx + " " + ny + " " + nz;
-                            if (hollow.contains(Walk.key(nx, ny, nz)) || next <= 3) {
-                                continue;
-                            }
-                            if (next == 9) {
-                                assertTrue(rock(nx, ny, nz), at);
-                                face++;
-                            } else {
-                                assertTrue(side[1] < 0 ? id.equals("dirt_path") : EARTH.contains(id), at);
-                            }
-                        }
-                    }
-                }
-            }
-            assertEquals(2 * 3, face, "end face of gallery " + i);
-        }
-    }
-
     @Test
     void burrowRegionsDoNotOverlap() {
         List<Marker> spawns = MAP.markers("spawn");
@@ -211,12 +161,9 @@ class AntwarNestTest {
         }
     }
 
-    /**
-     * The sealed 9x9x5 hall: open everywhere but four root pillars on the diagonals, the crown of roots they carry
-     * above head height, and the middle column the nodes hang in. The whole floor round the pillars is walkable.
-     */
+    /** The sealed 9x9x5 hall: open everywhere but the nodes and the rock they hang from, so the whole floor is walkable. */
     @Test
-    void theSealedHallIsNineByNineByFiveAndOpenRoundFourPillars() {
+    void theSealedHallIsNineByNineByFiveAndOpenUnderTheNodes() {
         int[] centre = cell(MAP.markers("center").get(0));
         assertEquals(List.of(0, FLOOR, 0), List.of(centre[0], centre[1], centre[2]));
         assertEquals(centre[0] + 0.5, MAP.arena().spawnX());
@@ -225,14 +172,11 @@ class AntwarNestTest {
         int open = 0;
         for (int x = -HALL; x <= HALL; x++) {
             for (int z = -HALL; z <= HALL; z++) {
-                boolean pillar = Math.abs(x) == 2 && Math.abs(z) == 2;
-                assertEquals(!pillar, walked.contains(Walk.key(x, FLOOR, z)), "floor " + x + " " + z);
+                assertTrue(walked.contains(Walk.key(x, FLOOR, z)), "floor " + x + " " + z);
                 for (int y = FLOOR; y <= FLOOR + 4; y++) {
-                    boolean crown = y == FLOOR + 4 && Math.abs(x) == Math.abs(z) && Math.abs(x) <= 2;
                     boolean nodes = x == 0 && z == 0 && y >= FLOOR + 2;
-                    boolean solid = pillar || crown || nodes;
-                    assertEquals(!solid, hollow.contains(Walk.key(x, y, z)), x + " " + y + " " + z);
-                    open += solid ? 0 : 1;
+                    assertEquals(!nodes, hollow.contains(Walk.key(x, y, z)), x + " " + y + " " + z);
+                    open += nodes ? 0 : 1;
                 }
             }
         }
@@ -302,34 +246,18 @@ class AntwarNestTest {
         }
     }
 
-    /**
-     * The game regrows a mined ore in rock of the same ring, and a digger reads the ring off the walls: every rock
-     * block is the one of its ring. The granite seams fill exactly their rows of ring rock.
-     */
+    /** A plain mine: rock, ore, the hollows and the anchors, so the ore is all that stands out. */
     @Test
-    void theRockNamesItsRingAndTheSeamsRunLevel() {
-        List<Integer> seams = Arrays.stream(AntwarNest.SEAMS).boxed().toList();
-        int seam = 0;
+    void theMineHoldsNothingButRockAndOre() {
         for (int x = LOW; x <= HIGH; x++) {
             for (int z = LOW; z <= HIGH; z++) {
-                int d = x * x + z * z;
-                int ring = d < 100 ? 0 : d < 400 ? 1 : d < 1024 ? 2 : -1;
                 for (int y = BOTTOM; y <= TOP; y++) {
                     String id = id(x, y, z);
-                    String at = id + " at " + x + " " + y + " " + z;
-                    if (rock(x, y, z)) {
-                        assertTrue(ring >= 0 && RING_ROCK.get(ring).contains(id), at);
-                        assertFalse(seams.contains(y), at + " in a seam row");
-                    } else if (id.equals("cobbled_deepslate")) {
-                        assertEquals(-1, ring, at);
-                    } else if (id.equals("granite")) {
-                        assertTrue(seams.contains(y) && ring >= 0, at);
-                        seam++;
-                    }
+                    assertTrue(ROCK.contains(id) || ORE_VALUE.containsKey(id) || open(x, y, z)
+                            || id.equals("respawn_anchor"), id + " at " + x + " " + y + " " + z);
                 }
             }
         }
-        assertTrue(seam > 2 * 0.8 * Math.PI * 32 * 32, "seams with gaps: " + seam);
     }
 
     @Test
@@ -337,15 +265,15 @@ class AntwarNestTest {
         for (int x = LOW + 1; x <= HIGH; x++) {
             for (int z = LOW + 1; z <= HIGH; z++) {
                 for (int y = BOTTOM; y <= TOP; y++) {
-                    assertEquals(untinted(id(x, y, z)), untinted(id(-z, y, x)), x + " " + y + " " + z);
+                    assertEquals(id(x, y, z), id(-z, y, x), x + " " + y + " " + z);
                 }
             }
         }
-        // 64 blocks have no middle block: the one spare row and column on the low side is bare rubble
+        // 64 blocks have no middle block: the one spare row and column on the low side is bare rock
         for (int c = LOW; c <= HIGH; c++) {
             for (int y = BOTTOM; y <= TOP; y++) {
-                assertEquals("cobbled_deepslate", id(LOW, y, c));
-                assertEquals("cobbled_deepslate", id(c, y, LOW));
+                assertTrue(rock(LOW, y, c), LOW + " " + y + " " + c);
+                assertTrue(rock(c, y, LOW), c + " " + y + " " + LOW);
             }
         }
     }
@@ -512,99 +440,6 @@ class AntwarNestTest {
     }
 
     @Test
-    void hangingRootsHaveTheBlockTheyHangOn() {
-        int[] found = new int[1];
-        V.forEach((x, y, z, state) -> {
-            if (state.equals("minecraft:hanging_roots")) {
-                found[0]++;
-                assertFalse(open(x, y + 1, z), "roots in the air at " + x + " " + y + " " + z);
-            }
-        });
-        // four per burrow and eight in the hall
-        assertEquals(12 * 4 + 8, found[0]);
-    }
-
-    /**
-     * Twelve colonies, twelve colours: a burrow shows only its own, in a band all round its walls at eye level, and
-     * none is an earth tone that would vanish against the rooted dirt.
-     */
-    @Test
-    void everyColonyShowsItsOwnBrightColourAllRound() {
-        Set<String> colours = new HashSet<>();
-        for (int i = 0; i < 12; i++) {
-            String colour = colony(i);
-            int[] at = cell(MAP.markers("spawn").get(i));
-            Set<String> own = new HashSet<>();
-            int band = 0;
-            for (int x = at[0] - 3; x <= at[0] + 3; x++) {
-                for (int z = at[2] - 3; z <= at[2] + 3; z++) {
-                    for (int y = FLOOR - 1; y <= FLOOR + 3; y++) {
-                        String dye = dye(id(x, y, z));
-                        if (dye != null) {
-                            own.add(dye);
-                        }
-                    }
-                    boolean wall = Math.max(Math.abs(x - at[0]), Math.abs(z - at[2])) == 3;
-                    boolean seen = false;
-                    for (int[] side : SIDES) {
-                        int nx = x + side[0];
-                        int nz = z + side[2];
-                        seen |= side[1] == 0 && Math.max(Math.abs(nx - at[0]), Math.abs(nz - at[2])) <= 2
-                                && open(nx, FLOOR + 1, nz);
-                    }
-                    if (wall && seen && !open(x, FLOOR + 1, z)) {
-                        assertEquals(colour, dye(id(x, FLOOR + 1, z)), "band of burrow " + i + " at " + x + " " + z);
-                        band++;
-                    }
-                }
-            }
-            assertEquals(Set.of(colour), own, "colours in burrow " + i);
-            // four walls of five, less the doorway
-            assertEquals(4 * 5 - 2, band, "band of burrow " + i);
-            colours.add(colour);
-        }
-        assertEquals(12, colours.size());
-        assertTrue(Collections.disjoint(colours, Set.of("brown", "black", "gray", "light_gray")), colours.toString());
-    }
-
-    /**
-     * The hall is the compass of the mine: each colony's crest hangs under a strip of its colour where the line from
-     * the middle to that burrow meets the wall. Its diggers break in right there, through plain earth under the
-     * banner, so the banner is still standing after they arrive.
-     */
-    @Test
-    void theHallBannersPointAtTheirColonies() {
-        for (int i = 0; i < 12; i++) {
-            String colour = colony(i);
-            Marker spawn = MAP.markers("spawn").get(i);
-            double bearing = Math.toDegrees(Math.atan2(spawn.z() - 0.5, spawn.x() - 0.5));
-            List<int[]> crests = new ArrayList<>();
-            for (int x = -HALL - 1; x <= HALL + 1; x++) {
-                for (int z = -HALL - 1; z <= HALL + 1; z++) {
-                    if (id(x, FLOOR + 2, z).equals(colour + "_glazed_terracotta")) {
-                        crests.add(new int[]{x, z});
-                    }
-                }
-            }
-            assertEquals(1, crests.size(), "crests of colony " + i + " in the hall");
-            int x = crests.get(0)[0];
-            int z = crests.get(0)[1];
-            assertEquals(HALL + 1, Math.max(Math.abs(x), Math.abs(z)), "crest of colony " + i + " is not in the wall");
-            double off = Math.floorMod(Math.round(Math.toDegrees(Math.atan2(z, x)) - bearing) + 180, 360L) - 180;
-            assertTrue(Math.abs(off) <= 3, "banner of colony " + i + " is " + off + " degrees off its burrow");
-            int inX = Math.abs(x) == HALL + 1 ? -Integer.signum(x) : 0;
-            int inZ = inX == 0 ? -Integer.signum(z) : 0;
-            assertTrue(open(x + inX, FLOOR + 2, z + inZ), "banner of colony " + i + " faces no hall");
-            for (int y = FLOOR + 3; y <= FLOOR + 4; y++) {
-                assertEquals(colour + "_concrete", id(x, y, z), "banner of colony " + i);
-            }
-            for (int y = FLOOR; y <= FLOOR + 1; y++) {
-                assertTrue(EARTH.contains(id(x, y, z)), "colony " + i + " digs in through its own banner");
-            }
-        }
-    }
-
-    @Test
     void theArenaBoxIsTheShellAndHoldsEveryMarker() {
         var arena = MAP.arena();
         assertEquals(AntwarNest.TEMPLATE, MAP.template());
@@ -628,39 +463,12 @@ class AntwarNestTest {
         return state.substring("minecraft:".length(), bracket < 0 ? state.length() : bracket);
     }
 
-    /** Air and the plants a player walks and sees through. */
     private static boolean open(int x, int y, int z) {
-        String id = id(x, y, z);
-        return id.equals("air") || id.equals("hanging_roots");
+        return V.isAir(x, y, z);
     }
 
     private static boolean rock(int x, int y, int z) {
-        String id = id(x, y, z);
-        return RING_ROCK.stream().anyMatch(ring -> ring.contains(id));
-    }
-
-    private static String untinted(String id) {
-        String dye = dye(id);
-        return dye == null ? id : id.substring(dye.length() + 1);
-    }
-
-    /** The colour of a colony block, null for anything else. */
-    private static String dye(String id) {
-        for (String kind : List.of("_glazed_terracotta", "_concrete")) {
-            if (id.endsWith(kind)) {
-                return id.substring(0, id.length() - kind.length());
-            }
-        }
-        return null;
-    }
-
-    /** Colour of burrow {@code i}: its crest on the back wall, just over the anchor. */
-    private static String colony(int i) {
-        int[] spawn = cell(MAP.markers("spawn").get(i));
-        int[] core = cell(MAP.markers("core").get(i));
-        String crest = id(core[0] + (core[0] - spawn[0]) / 2, FLOOR + 1, core[2] + (core[2] - spawn[2]) / 2);
-        assertTrue(crest.endsWith("_glazed_terracotta"), "no crest behind core " + i + ": " + crest);
-        return dye(crest);
+        return ROCK.contains(id(x, y, z));
     }
 
     private static List<int[]> ores() {

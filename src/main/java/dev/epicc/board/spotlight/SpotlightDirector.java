@@ -1,11 +1,17 @@
 package dev.epicc.board.spotlight;
 
+import com.destroystokyo.paper.ClientOption;
 import dev.epicc.board.PathHopMover;
 import dev.epicc.bot.BotService;
+import io.papermc.paper.datacomponent.item.ResolvableProfile;
+import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
+import org.bukkit.util.Vector;
 
 import java.util.Collection;
 
@@ -22,6 +28,10 @@ public final class SpotlightDirector {
     private static final int HOP_SHOT_MAX_TICKS = 160;
     /** Share of the gap to the tracked player the look-at point closes each tick. */
     private static final double FOCUS_FOLLOW = 0.4;
+    /** Turns tried, nearest first, when the preferred camera angle of a beat is behind scenery. */
+    private static final double[] ANGLE_TRIES = {0.0, 45.0, -45.0, 90.0, -90.0, 135.0, -135.0, 180.0};
+    /** Height above a player's feet the line of sight to the camera starts from. */
+    private static final double SIGHT_HEIGHT = 1.1;
 
     private final JavaPlugin plugin;
     private final BotService bots;
@@ -35,6 +45,12 @@ public final class SpotlightDirector {
     private double focusX;
     private double focusY;
     private double focusZ;
+    /**
+     * A client draws its own body only through its own camera, so a player filmed on the rig sees this
+     * look-alike, shown to them alone, in their place.
+     */
+    private Mannequin standIn;
+    private Player standInFor;
 
     public SpotlightDirector(JavaPlugin plugin, BotService bots, PathHopMover hops, boolean cameraEnabled) {
         this.plugin = plugin;
@@ -49,17 +65,31 @@ public final class SpotlightDirector {
      */
     public void followHop(Collection<Player> audience, Player jumper, Location from, Location to) {
         camera.remove(jumper);
+        dismissStandIn();
         double side = yawBetween(from, to) + 90.0;
+        // The other side of the arc when scenery hides the take-off or the landing from this one
+        if (!sees(from, ShotPath.rise(from.getX(), from.getY(), from.getZ(), side, from.getX(), from.getY(),
+                from.getZ())) || !sees(to, ShotPath.fall(to.getX(), to.getY(), to.getZ(), side, to.getX(),
+                to.getY(), to.getZ(), 0.0))) {
+            side += 180.0;
+        }
+        double sideAngle = side;
         snapFocus(jumper.getLocation());
         start(new Shot(HOP_SHOT_MAX_TICKS, -1, null, null) {
             @Override
             ShotPath.Pose pose(int t) {
-                follow(jumper);
                 if (hops.isFalling(jumper.getUniqueId())) {
-                    return ShotPath.fall(to.getX(), to.getY(), to.getZ(), side, focusX, focusY, focusZ,
+                    // The apex teleport is a cut: the look-at point must not sweep across the board after it
+                    if (fallProgress == 0 && jumper.isOnline()) {
+                        snapFocus(jumper.getLocation());
+                    } else {
+                        follow(jumper);
+                    }
+                    return ShotPath.fall(to.getX(), to.getY(), to.getZ(), sideAngle, focusX, focusY, focusZ,
                             fallProgress++ / 30.0);
                 }
-                return ShotPath.rise(from.getX(), from.getY(), from.getZ(), side, focusX, focusY, focusZ);
+                follow(jumper);
+                return ShotPath.rise(from.getX(), from.getY(), from.getZ(), sideAngle, focusX, focusY, focusZ);
             }
 
             private int fallProgress;
@@ -73,7 +103,7 @@ public final class SpotlightDirector {
      */
     public void beat(Collection<Player> audience, Player actor, int ticks, Runnable cue, Runnable done) {
         Location at = actor.getLocation();
-        double angle = at.getYaw() + 25.0;
+        double angle = clearAngle(at, at.getYaw() + 25.0);
         if (shot == null || !shot.continues()) {
             snapFocus(at);
         }
@@ -86,11 +116,15 @@ public final class SpotlightDirector {
             }
         });
         watch(audience, null);
+        standIn(actor);
     }
 
     /** Gives {@code player} their own camera back, for a player who leaves mid-spotlight. */
     public void release(Player player) {
         camera.remove(player);
+        if (player.equals(standInFor)) {
+            dismissStandIn();
+        }
     }
 
     /** Ends the spotlight sequence: everyone gets their own camera back. Pending callbacks do not run. */
@@ -98,6 +132,7 @@ public final class SpotlightDirector {
         cancelTask();
         shot = null;
         camera.removeAll();
+        dismissStandIn();
     }
 
     private void start(Shot next) {
@@ -132,6 +167,12 @@ public final class SpotlightDirector {
         if (camera.hasViewers()) {
             camera.move(current.pose(tick));
         }
+        if (standIn != null && standInFor.isOnline()) {
+            Location at = standInFor.getLocation();
+            if (at.getWorld() == standIn.getWorld() && at.distanceSquared(standIn.getLocation()) > 1.0e-4) {
+                standIn.teleport(at);
+            }
+        }
         if (tick == current.cueTick && current.cue != null) {
             current.cue.run();
         }
@@ -158,6 +199,70 @@ public final class SpotlightDirector {
         focusX = at.getX();
         focusY = at.getY();
         focusZ = at.getZ();
+    }
+
+    /** Puts a look-alike of {@code actor} where they stand, for their own eyes only, while they watch the rig. */
+    private void standIn(Player actor) {
+        if (actor.equals(standInFor) && standIn != null && standIn.isValid()) {
+            return;
+        }
+        dismissStandIn();
+        if (!camera.isViewing(actor.getUniqueId())) {
+            return;
+        }
+        standIn = actor.getWorld().spawn(actor.getLocation(), Mannequin.class, mannequin -> {
+            mannequin.setVisibleByDefault(false);
+            mannequin.setPersistent(false);
+            mannequin.setProfile(ResolvableProfile.resolvableProfile(actor.getPlayerProfile()));
+            mannequin.setSkinParts(actor.getClientOption(ClientOption.SKIN_PARTS));
+            mannequin.setMainHand(actor.getMainHand());
+            mannequin.setDescription(null);
+            mannequin.setImmovable(true);
+            mannequin.setGravity(false);
+            mannequin.setInvulnerable(true);
+            mannequin.setCollidable(false);
+            mannequin.setSilent(true);
+            // A worn hat (the punishment cauldron) is part of how the player looks
+            mannequin.getEquipment().setHelmet(actor.getInventory().getHelmet());
+        });
+        standInFor = actor;
+        actor.showEntity(plugin, standIn);
+    }
+
+    private void dismissStandIn() {
+        if (standIn != null && standIn.isValid()) {
+            standIn.remove();
+        }
+        standIn = null;
+        standInFor = null;
+    }
+
+    /** {@code preferred} or the nearest turn of it from which the whole push-in sees the player at {@code at}. */
+    private static double clearAngle(Location at, double preferred) {
+        for (double turn : ANGLE_TRIES) {
+            double angle = preferred + turn;
+            if (sees(at, ShotPath.beat(at.getX(), at.getY(), at.getZ(), angle, 0.0))
+                    && sees(at, ShotPath.beat(at.getX(), at.getY(), at.getZ(), angle, 1.0))) {
+                return angle;
+            }
+        }
+        return preferred;
+    }
+
+    /** No solid block between the camera at {@code pose} and the player standing at {@code at}. */
+    private static boolean sees(Location at, ShotPath.Pose pose) {
+        World world = at.getWorld();
+        if (world == null) {
+            return true;
+        }
+        Vector eye = new Vector(at.getX(), at.getY() + SIGHT_HEIGHT, at.getZ());
+        Vector toCamera = new Vector(pose.x(), pose.y(), pose.z()).subtract(eye);
+        double distance = toCamera.length();
+        if (distance < 1.0e-3) {
+            return true;
+        }
+        return world.rayTraceBlocks(eye.toLocation(world), toCamera.multiply(1.0 / distance), distance,
+                FluidCollisionMode.NEVER, true) == null;
     }
 
     private void cancelTask() {

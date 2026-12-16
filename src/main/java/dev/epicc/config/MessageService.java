@@ -1,42 +1,71 @@
 package dev.epicc.config;
 
+import dev.epicc.hud.GlyphWidths;
+import dev.epicc.hud.HudMarkup;
 import dev.epicc.resourcepack.FontImageService;
+import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.ObjectComponent;
+import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.ShadowColor;
 import net.kyori.adventure.text.format.TextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
-import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Loads {@code messages.yml} and builds Adventure components via MiniMessage.
  * Placeholders: {@code <name>} in YAML, passed as {@code ph("name", value)}.
- * Insert the configured prefix with {@code {prefix}} in the template string.
+ * Insert the configured prefix with {@code {prefix}} in the template string, and a small-font label on a
+ * tinted pill with {@code %pill_<context|time|rank|wealth>:LABEL%}.
  */
 public final class MessageService {
 
     private static final MiniMessage MM = MiniMessage.miniMessage();
+    private static final Pattern PILL = Pattern.compile("%pill_(context|time|rank|wealth):([^%<>]+)%");
+    private static final Key IMAGES = Key.key("mcparty", "images");
+    private static final Key SMALL = Key.key("mcparty", "small");
+    private static final Key TITLE = Key.key("mcparty", "title");
+    private static final String BRAND = "#fcca32";
+    private static final int HEAD_ADVANCE = 8;
 
     private final JavaPlugin plugin;
     private final FontImageService fontImages;
+    private final GlyphWidths glyphWidths;
+    private final Map<Integer, Component> rules = new HashMap<>();
     private FileConfiguration yaml;
     private String prefixRaw = "";
 
     public MessageService(JavaPlugin plugin, FontImageService fontImages) {
         this.plugin = plugin;
         this.fontImages = fontImages;
+        try (InputStream in = plugin.getResource("glyph-widths.txt")) {
+            if (in == null) {
+                throw new IllegalStateException("glyph-widths.txt is missing from the plugin jar");
+            }
+            this.glyphWidths = GlyphWidths.load(in);
+        } catch (IOException exception) {
+            throw new IllegalStateException("Could not read glyph-widths.txt", exception);
+        }
         reload();
     }
 
@@ -60,6 +89,7 @@ public final class MessageService {
         if (prefixRaw == null) {
             prefixRaw = "";
         }
+        rules.clear();
     }
 
     public Component get(String path) {
@@ -80,6 +110,9 @@ public final class MessageService {
         }
         if (raw.contains("{prefix}")) {
             raw = raw.replace("{prefix}", prefixRaw);
+        }
+        if (raw.contains("%pill_")) {
+            raw = expandPills(raw);
         }
         raw = fontImages.expandAliases(raw);
         if (resolvers.length == 0) {
@@ -117,68 +150,81 @@ public final class MessageService {
         );
     }
 
-    /** Wraps BossBar text inside a seamless dark rounded bitmap pill centered with exact spacing. */
-    public Component bossBarPill(Component text) {
-        Component safeText = text == null ? Component.empty() : text;
-        if (!hasImage("bossbar_cap_l") || !hasImage("bossbar_cap_r") || !hasImage("bossbar_mid_8")) {
-            return safeText;
+    /**
+     * {@code content} on the dark rounded panel, padded alike on both sides. The panel advances exactly its
+     * width, so a centred line (boss bar, action bar) centres the panel.
+     */
+    public Component panel(Component content) {
+        if (!hasImage("bossbar_cap_l") || !hasImage("bossbar_cap_r") || !hasImage("bossbar_mid_1")) {
+            return content;
         }
-        String plain = PlainTextComponentSerializer.plainText().serialize(safeText);
-        int textWidth = estimatePixelWidth(plain);
-        int midWidth = Math.min(255, Math.max(8, textWidth + 12));
-        if ((midWidth & 1) != 0) {
-            midWidth++;
-        }
-
-        List<Component> parts = new ArrayList<>();
-        parts.add(image("bossbar_cap_l").color(NamedTextColor.WHITE));
-        parts.add(space(-1));
-        int rem = midWidth;
-        for (int bit = 6; bit >= 0; bit--) {
-            int seg = 1 << bit;
-            while (rem >= seg && hasImage("bossbar_mid_" + seg)) {
-                parts.add(image("bossbar_mid_" + seg).color(NamedTextColor.WHITE));
-                parts.add(space(-1));
-                rem -= seg;
-            }
-        }
-        parts.add(image("bossbar_cap_r").color(NamedTextColor.WHITE));
-
-        int visualWidth = 6 + midWidth;
-        int totalAdvance = visualWidth + 1;
-        int leftStart = Math.max(3, (visualWidth - textWidth) / 2);
-        int stepBack = totalAdvance - leftStart;
-        int rightPad = Math.max(0, totalAdvance - (leftStart + textWidth));
-
-        parts.add(space(-stepBack));
-        parts.add(safeText);
-        parts.add(space(rightPad));
-        return Component.textOfChildren(parts.toArray(Component[]::new));
+        return Component.textOfChildren(
+                Component.text(HudMarkup.panelBackground(width(content), fontImages::glyph)).font(IMAGES)
+                        .color(NamedTextColor.WHITE).shadowColor(ShadowColor.none()),
+                content,
+                space(HudMarkup.PANEL_PADDING - HudMarkup.PANEL_INSET)
+        );
     }
 
-    private static int estimatePixelWidth(String plain) {
-        if (plain == null || plain.isEmpty()) {
-            return 0;
-        }
+    /** Gold ornament line advancing {@code width} pixels (at least 10); cached per width until reload. */
+    public Component rule(int width) {
+        return rules.computeIfAbsent(Math.max(HudMarkup.RULE_MIN, width),
+                w -> MM.deserialize(HudMarkup.rule(w, BRAND, fontImages::glyph)));
+    }
+
+    /** Advance in GUI pixels of {@code component} as the client lays it out (fonts, sprites, bold, heads). */
+    public int width(Component component) {
+        return width(component, Key.key("minecraft", "default"), false);
+    }
+
+    private int width(Component component, Key inheritedFont, boolean inheritedBold) {
+        Key font = component.font() != null ? component.font() : inheritedFont;
+        TextDecoration.State bold = component.decoration(TextDecoration.BOLD);
+        boolean isBold = bold == TextDecoration.State.NOT_SET ? inheritedBold : bold == TextDecoration.State.TRUE;
         int width = 0;
-        for (int i = 0; i < plain.length(); i++) {
-            width += charWidth(plain.charAt(i));
-            if (i + 1 < plain.length()) {
-                width += 1;
-            }
+        if (component instanceof TextComponent text) {
+            width += width(text.content(), font, isBold);
+        } else if (component instanceof ObjectComponent) {
+            width += HEAD_ADVANCE;
+        }
+        for (Component child : component.children()) {
+            width += width(child, font, isBold);
         }
         return width;
     }
 
-    private static int charWidth(char c) {
-        return switch (c) {
-            case ' ' -> 3;
-            case '!', '.', ',', ':', ';', 'i', '|', '\'', '`' -> 1;
-            case 'l', 'í', 'ì', 'ỉ', 'ĩ', 'ị' -> 2;
-            case 'I', 't', '[', ']', '"' -> 3;
-            case 'f', 'k', '(', ')', '*', '<', '>', '{', '}' -> 4;
-            default -> 5;
-        };
+    private int width(String text, Key font, boolean bold) {
+        int width = 0;
+        int glyphs = 0;
+        for (int i = 0; i < text.length(); ) {
+            int codePoint = text.codePointAt(i);
+            i += Character.charCount(codePoint);
+            glyphs++;
+            if (IMAGES.equals(font)) {
+                width += fontImages.advance(codePoint);
+            } else {
+                GlyphWidths.Font glyphFont = SMALL.equals(font) ? GlyphWidths.Font.SMALL
+                        : TITLE.equals(font) ? GlyphWidths.Font.TITLE : GlyphWidths.Font.DEFAULT;
+                width += glyphWidths.advance(glyphFont, codePoint);
+            }
+        }
+        // A bold glyph is drawn twice, one pixel apart, and advances one more
+        return bold ? width + glyphs : width;
+    }
+
+    /** Advance of plain {@code text} in one of the text fonts. */
+    public int width(GlyphWidths.Font font, String text) {
+        return glyphWidths.width(font, text);
+    }
+
+    private String expandPills(String raw) {
+        Matcher matcher = PILL.matcher(raw);
+        return matcher.replaceAll(match -> {
+            String label = match.group(2);
+            HudMarkup.Tone tone = HudMarkup.Tone.valueOf(match.group(1).toUpperCase(Locale.ROOT));
+            return Matcher.quoteReplacement(HudMarkup.pill(label,
+                    glyphWidths.width(GlyphWidths.Font.SMALL, label), tone, fontImages::glyph));
+        });
     }
 
     public Component get(String path, String k1, String v1, String k2, String v2) {

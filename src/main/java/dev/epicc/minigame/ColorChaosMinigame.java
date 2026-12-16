@@ -528,7 +528,7 @@ public final class ColorChaosMinigame implements Minigame, MinigameSession, Matc
             UUID id = standing.get(i);
             boolean out = i >= alive;
             int rounds = out ? survived.getOrDefault(id, 0) : round - 1;
-            rows.add(new MatchHud.Row(id, Integer.toString(rounds), out ? i + 1 : 0, out));
+            rows.add(new MatchHud.Row(id, Component.text(rounds), out ? i + 1 : 0, out));
         }
         hud.rows(rows);
     }

@@ -29,14 +29,16 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * Owns per-player sidebars in waiting lobbies and on the party board using Cytooxien-style
- * pixel pill headers. Pauses updates for parties currently in a minigame so {@code MatchHud}
- * can temporarily take over and seamlessly restore the board sidebar afterward.
+ * Owns per-player sidebars in waiting lobbies and on the party board: small-font pills over values, under a
+ * gold rule as wide as the box. A viewer's sidebar is rebuilt only when the data it shows changed. Pauses
+ * updates for parties currently in a minigame so {@code MatchHud} can temporarily take over and seamlessly
+ * restore the board sidebar afterward.
  */
 public final class PartyHudService {
 
     private static final int TOP_SCORE = 15;
-    private static final Line SPACER = new Line(Component.empty(), Component.empty());
+    private static final int MIN_RULE = 20;
+    private static final Component SPACER = Component.empty();
 
     private final JavaPlugin plugin;
     private final MessageService messages;
@@ -48,6 +50,7 @@ public final class PartyHudService {
     private final Map<UUID, ViewerSidebar> viewers = new HashMap<>();
     private final Set<UUID> minigameActiveParties = new HashSet<>();
     private BukkitTask tickTask;
+    private int titleWidth;
 
     public PartyHudService(
             JavaPlugin plugin,
@@ -63,6 +66,7 @@ public final class PartyHudService {
         this.lobbyParkour = lobbyParkour;
         this.partyLookup = partyLookup;
         this.defaultMapLookup = defaultMapLookup == null ? () -> "Party Board" : defaultMapLookup;
+        this.titleWidth = messages.width(messages.get("hud.title"));
         this.tickTask = plugin.getServer().getScheduler().runTaskTimer(plugin, this::tickAll, 10L, 10L);
     }
 
@@ -106,11 +110,11 @@ public final class PartyHudService {
         if (sidebar == null) {
             return;
         }
-        if (player.isOnline() && player.getScoreboard() == sidebar.board()) {
+        if (player.isOnline() && player.getScoreboard() == sidebar.board) {
             player.setScoreboard(Bukkit.getScoreboardManager().getMainScoreboard());
         }
         try {
-            sidebar.objective().unregister();
+            sidebar.objective.unregister();
         } catch (IllegalStateException ignored) {
             // Objective already unregistered when scoreboard was discarded
         }
@@ -118,9 +122,11 @@ public final class PartyHudService {
 
     public void reload() {
         Component title = messages.get("hud.title");
+        titleWidth = messages.width(title);
         for (ViewerSidebar sidebar : viewers.values()) {
-            sidebar.objective().displayName(title);
-            sidebar.shown().clear();
+            sidebar.objective.displayName(title);
+            sidebar.shown.clear();
+            sidebar.lastView = null;
         }
         tickAll();
     }
@@ -138,7 +144,7 @@ public final class PartyHudService {
                 ViewerSidebar sidebar = viewers.remove(id);
                 if (sidebar != null) {
                     try {
-                        sidebar.objective().unregister();
+                        sidebar.objective.unregister();
                     } catch (IllegalStateException ignored) {
                     }
                 }
@@ -169,15 +175,23 @@ public final class PartyHudService {
 
     private void render(Player player, PartyInstance instance) {
         ViewerSidebar sidebar = viewers.computeIfAbsent(player.getUniqueId(), unused -> createSidebar());
-        if (player.getScoreboard() != sidebar.board()) {
-            player.setScoreboard(sidebar.board());
+        if (player.getScoreboard() != sidebar.board) {
+            player.setScoreboard(sidebar.board);
         }
-        List<Line> lines = switch (instance.state()) {
-            case WAITING, STARTING -> buildLobbyLines(player.getUniqueId(), instance);
-            case PLAYING, ENDING -> buildBoardLines(player.getUniqueId(), instance);
-            case CLEANUP -> List.of();
+        View view = switch (instance.state()) {
+            case WAITING, STARTING -> lobbyView(player.getUniqueId(), instance);
+            case PLAYING, ENDING -> boardView(player.getUniqueId(), instance);
+            case CLEANUP -> null;
         };
-        applyLines(sidebar, lines);
+        if (view == null || view.equals(sidebar.lastView)) {
+            return;
+        }
+        sidebar.lastView = view;
+        List<Component> lines = switch (view) {
+            case LobbyView lobby -> lobbyLines(lobby);
+            case BoardView board -> boardLines(board);
+        };
+        applyLines(sidebar, withRule(lines));
     }
 
     private ViewerSidebar createSidebar() {
@@ -185,113 +199,107 @@ public final class PartyHudService {
         Objective objective = board.registerNewObjective("mcparty_hud", Criteria.DUMMY, messages.get("hud.title"));
         objective.setDisplaySlot(DisplaySlot.SIDEBAR);
         objective.numberFormat(NumberFormat.blank());
-        return new ViewerSidebar(board, objective, new ArrayList<>());
+        return new ViewerSidebar(board, objective);
     }
 
-    private List<Line> buildLobbyLines(UUID viewerId, PartyInstance instance) {
-        List<Line> lines = new ArrayList<>();
-        lines.add(SPACER);
-        lines.add(plain(messages.get("hud.pill-map")));
-        lines.add(plain(messages.get("hud.lobby-map-value", "map", formatMapName(resolveMapId(instance)))));
-        lines.add(SPACER);
-
-        lines.add(plain(messages.get("hud.pill-players")));
-        lines.add(plain(messages.get(
-                "hud.lobby-players-value",
-                "count", Integer.toString(instance.playerCount()),
-                "max", Integer.toString(instance.settings().maxPlayers())
-        )));
-        lines.add(SPACER);
-
-        lines.add(plain(messages.get("hud.pill-room")));
-        lines.add(plain(messages.get("hud.lobby-room-value", "id", instance.shortId())));
-        lines.add(SPACER);
-
-        lines.add(plain(messages.get("hud.pill-parkour")));
-        Component parkourVal;
-        OptionalLong elapsed = lobbyParkour.elapsedMs(viewerId);
-        if (elapsed.isPresent()) {
-            parkourVal = messages.get(
-                    "hud.lobby-parkour-running",
-                    "time", LobbyParkourService.formatTime(elapsed.getAsLong())
-            );
-        } else {
-            OptionalLong best = lobbyParkour.cachedBestMs(viewerId);
-            if (best.isPresent()) {
-                parkourVal = messages.get(
-                        "hud.lobby-parkour-best",
-                        "time", LobbyParkourService.formatTime(best.getAsLong())
-                );
-            } else {
-                List<ParkourLeaderboardEntry> top = lobbyParkour.cachedTop();
-                parkourVal = top.isEmpty()
-                        ? messages.get("hud.lobby-parkour-none")
-                        : messages.get("hud.lobby-top1-value",
-                                "time", LobbyParkourService.formatTime(top.getFirst().bestTimeMs()));
-            }
+    /** Puts a rule as wide as the widest line (or the title) on top. */
+    private List<Component> withRule(List<Component> lines) {
+        int widest = titleWidth;
+        for (Component line : lines) {
+            widest = Math.max(widest, messages.width(line));
         }
-        lines.add(plain(parkourVal));
+        List<Component> withRule = new ArrayList<>(lines.size() + 1);
+        withRule.add(messages.rule(Math.max(MIN_RULE, widest - 1)));
+        withRule.addAll(lines);
+        return withRule;
+    }
+
+    private LobbyView lobbyView(UUID viewerId, PartyInstance instance) {
+        String parkourKey;
+        long parkourMs = 0L;
+        OptionalLong elapsed = lobbyParkour.elapsedMs(viewerId);
+        OptionalLong best = lobbyParkour.cachedBestMs(viewerId);
+        List<ParkourLeaderboardEntry> top = lobbyParkour.cachedTop();
+        if (elapsed.isPresent()) {
+            parkourKey = "hud.lobby-parkour-running";
+            parkourMs = elapsed.getAsLong();
+        } else if (best.isPresent()) {
+            parkourKey = "hud.lobby-parkour-best";
+            parkourMs = best.getAsLong();
+        } else if (!top.isEmpty()) {
+            parkourKey = "hud.lobby-top1-value";
+            parkourMs = top.getFirst().bestTimeMs();
+        } else {
+            parkourKey = "hud.lobby-parkour-none";
+        }
+        return new LobbyView(formatMapName(resolveMapId(instance)), instance.playerCount(),
+                instance.settings().maxPlayers(), instance.shortId(), parkourKey,
+                LobbyParkourService.formatTime(parkourMs));
+    }
+
+    private List<Component> lobbyLines(LobbyView view) {
+        List<Component> lines = new ArrayList<>();
+        lines.add(messages.get("hud.pill-map"));
+        lines.add(messages.get("hud.lobby-map-value", "map", view.map()));
+        lines.add(SPACER);
+        lines.add(Component.textOfChildren(messages.get("hud.pill-players"), Component.space(),
+                messages.get("hud.lobby-players-value",
+                        "count", Integer.toString(view.count()), "max", Integer.toString(view.max()))));
+        lines.add(SPACER);
+        lines.add(messages.get("hud.pill-parkour"));
+        lines.add(messages.get(view.parkourKey(), "time", view.parkourTime()));
+        lines.add(SPACER);
+        lines.add(messages.get("hud.lobby-room-line", "id", view.room()));
         return lines;
     }
 
-    private List<Line> buildBoardLines(UUID viewerId, PartyInstance instance) {
+    private BoardView boardView(UUID viewerId, PartyInstance instance) {
         List<PartyPlayer> ranked = new ArrayList<>(instance.players());
         ranked.sort(PartyPlayer.STANDING);
-
-        int viewerRank = 1;
+        int rank = 1;
         PartyPlayer self = null;
         for (int i = 0; i < ranked.size(); i++) {
-            PartyPlayer candidate = ranked.get(i);
-            if (candidate.uuid().equals(viewerId)) {
-                viewerRank = i + 1;
-                self = candidate;
+            if (ranked.get(i).uuid().equals(viewerId)) {
+                rank = i + 1;
+                self = ranked.get(i);
                 break;
             }
         }
-
         int maxRounds = instance.settings().maxRounds();
-        int activeRound = instance.round() + 1;
+        int round = instance.round() + 1;
         if (maxRounds > 0) {
-            activeRound = Math.min(activeRound, maxRounds);
+            round = Math.min(round, maxRounds);
         }
-        String roundText = maxRounds > 0 ? activeRound + "/" + maxRounds : Integer.toString(activeRound);
-        int lastSpaceIndex = instance.slot() != null && !instance.slot().path().isEmpty()
+        int lastSpace = instance.slot() != null && !instance.slot().path().isEmpty()
                 ? instance.slot().path().size() - 1
                 : 0;
+        return new BoardView(self == null ? 0 : self.boardIndex(), lastSpace, rank,
+                self == null ? 0 : self.stars(), self == null ? 0 : self.coins(),
+                round, maxRounds, instance.starSpace(), instance.starPrice());
+    }
 
-        List<Line> lines = new ArrayList<>();
+    private List<Component> boardLines(BoardView view) {
+        List<Component> lines = new ArrayList<>();
+        lines.add(messages.get("hud.pill-space"));
+        lines.add(messages.get("hud.board-space-value",
+                "space", Integer.toString(view.space()), "total", Integer.toString(view.total())));
         lines.add(SPACER);
-        lines.add(plain(messages.get("hud.pill-space")));
-        lines.add(plain(self == null
-                ? messages.get("hud.board-space-value", "space", "0", "total", Integer.toString(lastSpaceIndex))
-                : messages.get(
-                        "hud.board-space-value",
-                        "space", Integer.toString(self.boardIndex()),
-                        "total", Integer.toString(lastSpaceIndex)
-                )));
+        lines.add(Component.textOfChildren(messages.get("hud.pill-rank"), Component.space(),
+                messages.get("hud.board-rank-value", "place", Integer.toString(view.rank()))));
         lines.add(SPACER);
-
-        lines.add(plain(messages.get("hud.pill-rank")));
-        lines.add(plain(messages.get("hud.board-rank-value", "place", Integer.toString(viewerRank))));
+        lines.add(messages.get("hud.pill-coins"));
+        lines.add(messages.get("hud.board-wealth-value",
+                "stars", Integer.toString(view.stars()), "coins", Integer.toString(view.coins())));
+        if (view.starSpace() < 0 && view.maxRounds() <= 0) {
+            return lines;
+        }
         lines.add(SPACER);
-
-        lines.add(plain(messages.get("hud.pill-stars")));
-        lines.add(plain(messages.get(
-                "hud.board-stars-value",
-                "stars", Integer.toString(self != null ? self.stars() : 0)
-        )));
-        lines.add(SPACER);
-
-        lines.add(plain(messages.get("hud.pill-coins")));
-        lines.add(plain(messages.get(
-                "hud.board-coins-value",
-                "coins", Integer.toString(self != null ? self.coins() : 0)
-        )));
-
-        if (maxRounds > 0) {
-            lines.add(SPACER);
-            lines.add(plain(messages.get("hud.pill-round")));
-            lines.add(plain(messages.get("hud.board-round", "round", roundText)));
+        if (view.starSpace() >= 0) {
+            lines.add(messages.get("hud.board-star-line",
+                    "space", Integer.toString(view.starSpace()), "price", Integer.toString(view.starPrice())));
+        }
+        if (view.maxRounds() > 0) {
+            lines.add(messages.get("hud.board-round", "round", view.round() + "/" + view.maxRounds()));
         }
         return lines;
     }
@@ -329,41 +337,48 @@ public final class PartyHudService {
         return sb.isEmpty() ? raw : sb.toString();
     }
 
-    private static Line plain(Component text) {
-        return new Line(text, Component.empty());
-    }
-
-    private static void applyLines(ViewerSidebar sidebar, List<Line> lines) {
+    private static void applyLines(ViewerSidebar sidebar, List<Component> lines) {
         int limit = Math.min(lines.size(), TOP_SCORE);
-        List<Line> shown = sidebar.shown();
+        List<Component> shown = sidebar.shown;
         for (int i = 0; i < limit; i++) {
-            Line line = lines.get(i);
+            Component line = lines.get(i);
             if (i < shown.size() && line.equals(shown.get(i))) {
                 continue;
             }
-            Score score = sidebar.objective().getScore(entry(i));
+            Score score = sidebar.objective.getScore(entry(i));
             score.setScore(TOP_SCORE - i);
-            score.customName(line.text());
-            if (Component.empty().equals(line.number())) {
-                score.numberFormat(NumberFormat.blank());
-            } else {
-                score.numberFormat(NumberFormat.fixed(line.number()));
-            }
+            score.customName(line);
+            score.numberFormat(NumberFormat.blank());
         }
         for (int i = limit; i < shown.size(); i++) {
-            sidebar.board().resetScores(entry(i));
+            sidebar.board.resetScores(entry(i));
         }
         shown.clear();
-        for (int i = 0; i < limit; i++) {
-            shown.add(lines.get(i));
-        }
+        shown.addAll(lines.subList(0, limit));
     }
 
     private static String entry(int index) {
         return "mcparty_h_" + index;
     }
 
-    private record Line(Component text, Component number) {}
+    /** Everything a sidebar shows; equal views draw equal lines. */
+    private sealed interface View permits LobbyView, BoardView {}
 
-    private record ViewerSidebar(Scoreboard board, Objective objective, List<Line> shown) {}
+    private record LobbyView(String map, int count, int max, String room, String parkourKey, String parkourTime)
+            implements View {}
+
+    private record BoardView(int space, int total, int rank, int stars, int coins, int round, int maxRounds,
+                             int starSpace, int starPrice) implements View {}
+
+    private static final class ViewerSidebar {
+        private final Scoreboard board;
+        private final Objective objective;
+        private final List<Component> shown = new ArrayList<>();
+        private View lastView;
+
+        private ViewerSidebar(Scoreboard board, Objective objective) {
+            this.board = board;
+            this.objective = objective;
+        }
+    }
 }

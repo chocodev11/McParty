@@ -795,7 +795,10 @@ public final class PartyManager {
                 .toList();
         cleanup(instance);
         if (!requeueIds.isEmpty() && lobbyMatchmaker != null && plugin.isEnabled()) {
-            plugin.getServer().getScheduler().runTask(plugin, () -> lobbyMatchmaker.requeue(requeueIds));
+            // Cleanup's faded board exit teleports to the fallback after TELEPORT_DELAY_TICKS; a lobby
+            // that loads (or is already open) sooner would be overridden by it
+            plugin.getServer().getScheduler().runTaskLater(plugin, () -> lobbyMatchmaker.requeue(requeueIds),
+                    SeamlessWorldChangeService.TELEPORT_DELAY_TICKS + 2L);
         }
     }
 

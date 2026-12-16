@@ -68,6 +68,7 @@ public final class PluginConfig {
     private int boardSpaceCoinMin;
     private int boardSpaceCoinMax;
     private int boardSpaceTrapCoins;
+    private boolean boardSpacePaintPads;
     private StarSettings stars;
     private SpotlightSettings spotlight;
     private FinaleSettings finale;
@@ -193,6 +194,7 @@ public final class PluginConfig {
         boardSpaceCoinMin = Math.max(1, c.getInt("board.spaces.coin-min", 5));
         boardSpaceCoinMax = Math.max(boardSpaceCoinMin, c.getInt("board.spaces.coin-max", 10));
         boardSpaceTrapCoins = Math.max(1, c.getInt("board.spaces.trap-coins", 6));
+        boardSpacePaintPads = c.getBoolean("board.spaces.paint-pads", true);
         stars = new StarSettings(
                 c.getBoolean("board.stars.enabled", true),
                 Math.max(0, c.getInt("board.stars.price", 20)),
@@ -449,9 +451,9 @@ public final class PluginConfig {
                 Math.clamp(c.getDouble("minigame.king_of_the_hill.anti-trap-margin", 1.0), 0.0, 4.0),
                 Math.clamp(c.getDouble("minigame.king_of_the_hill.punch.push", 0.5), 0.0, 3.0),
                 Math.clamp(c.getDouble("minigame.king_of_the_hill.punch.lift", 0.36), 0.0, 2.0),
-                Math.max(0, c.getInt("minigame.king_of_the_hill.flip-flop.count", 3)),
-                Math.clamp(c.getDouble("minigame.king_of_the_hill.flip-flop.push", 1.4), 0.0, 3.0),
-                Math.clamp(c.getDouble("minigame.king_of_the_hill.flip-flop.lift", 0.5), 0.0, 2.0),
+                Math.max(0, c.getInt("minigame.king_of_the_hill.clog.count", 3)),
+                Math.clamp(c.getDouble("minigame.king_of_the_hill.clog.push", 1.4), 0.0, 3.0),
+                Math.clamp(c.getDouble("minigame.king_of_the_hill.clog.lift", 0.5), 0.0, 2.0),
                 Math.max(1, c.getInt("minigame.king_of_the_hill.hill-coins.per-seconds", 4)),
                 Math.max(0, c.getInt("minigame.king_of_the_hill.hill-coins.cap", 3))
         );
@@ -516,12 +518,12 @@ public final class PluginConfig {
                 Math.max(1, c.getInt("minigame.antwar.scout-pulse-seconds", 20)),
                 Math.max(1, c.getInt("minigame.antwar.scout-glow-seconds", 5)),
                 Math.max(1, c.getInt("minigame.antwar.core-health", 20)),
-                Math.max(0, c.getInt("minigame.antwar.core-hit-cooldown-ticks", 10)),
+                Math.max(0, c.getInt("minigame.antwar.core-damage-cooldown-ticks", 10)),
                 Math.max(1, c.getInt("minigame.antwar.tnt.fuse-ticks", 40)),
                 Math.clamp(c.getInt("minigame.antwar.tnt.radius", 2), 0, 5),
                 Math.max(0.0, c.getDouble("minigame.antwar.tnt.damage-radius", 3.0)),
                 Math.max(0.0, c.getDouble("minigame.antwar.tnt.player-damage", 6.0)),
-                Math.max(0, c.getInt("minigame.antwar.tnt.core-damage", 4)),
+                Math.max(0, c.getInt("minigame.antwar.tnt.core-damage", 2)),
                 Math.clamp(c.getInt("minigame.antwar.sudden-death.last-seconds", 20), 1,
                         antwarDuration - antwarDig - 1),
                 Math.max(1, c.getInt("minigame.antwar.sudden-death.core-loss-every-ticks", 40)),
@@ -717,7 +719,8 @@ public final class PluginConfig {
     public double hopFallMaxSeconds() { return hopFallMaxSeconds; }
     public boolean concurrentHops() { return concurrentHops; }
     public BoardSpaceSettings boardSpaceSettings() {
-        return new BoardSpaceSettings(boardSpacesEnabled, boardSpaceCoinMin, boardSpaceCoinMax, boardSpaceTrapCoins);
+        return new BoardSpaceSettings(boardSpacesEnabled, boardSpaceCoinMin, boardSpaceCoinMax, boardSpaceTrapCoins,
+                boardSpacePaintPads);
     }
     public EconomySettings economy() { return economy; }
     public StarSettings starSettings() { return stars; }

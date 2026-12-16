@@ -149,7 +149,7 @@ public final class BoardTurnController {
         this.concurrentHops = concurrentHops;
         this.bots = bots;
         this.economy = new BoardEconomy(economySettings);
-        this.spaceDecorator = new BoardSpaceDecorator(plugin, messages);
+        this.spaceDecorator = new BoardSpaceDecorator(plugin);
     }
 
     public void setHudRefresh(Runnable hudRefresh) {
@@ -187,7 +187,7 @@ public final class BoardTurnController {
         if (instance != null && instance.slot() != null) {
             long seed = instance.id().getLeastSignificantBits() ^ instance.slot().id().hashCode();
             this.spaceLayout = BoardSpaceLayout.generate(instance.slot().path().size(), seed, spaceSettings.enabled());
-            spaceDecorator.decorate(instance.slot(), this.spaceLayout);
+            spaceDecorator.decorate(instance.slot(), this.spaceLayout, spaceSettings.paintPads());
             if (starSettings.enabled()) {
                 moveStar();
             }
@@ -393,12 +393,11 @@ public final class BoardTurnController {
 
         Player player = plugin.getServer().getPlayer(playerId);
         if (player != null && player.isOnline()) {
-            player.sendActionBar(
-                    Component.empty()
-                            .append(diceText(specs, faces, true))
-                            .append(Component.space())
-                            .append(messages.get("board.rolled-actionbar", "roll", Integer.toString(total)))
-            );
+            player.sendActionBar(messages.panel(Component.textOfChildren(
+                    diceText(specs, faces, true),
+                    Component.space(),
+                    messages.get("board.rolled-actionbar", "roll", Integer.toString(total))
+            )));
         }
 
         // Wait until everyone who started a roll has finished (presenter already held 1s)
@@ -411,7 +410,7 @@ public final class BoardTurnController {
     }
 
     /**
-     * Faces as glyphs (action bar) or "3 + 5" coloured numbers (chat, where the 16px glyphs would
+     * Faces as glyphs (action bar) or "3 + 5" coloured numbers (chat, where the 14px glyphs would
      * overlap neighbouring lines). Faces without a glyph fall back to the coloured number.
      */
     private Component diceText(List<DieSpec> specs, List<Integer> faces, boolean glyphs) {
@@ -419,13 +418,7 @@ public final class BoardTurnController {
         for (int i = 0; i < faces.size(); i++) {
             DiceSkin skin = i < specs.size() ? specs.get(i).skin() : DiceSkin.STANDARD;
             int face = faces.get(i);
-            Optional<String> glyph = Optional.empty();
-            if (glyphs) {
-                glyph = skin.assetId(face)
-                        .map(id -> "hud_" + id)
-                        .filter(messages::hasImage)
-                        .or(() -> skin.assetId(face).filter(messages::hasImage));
-            }
+            Optional<String> glyph = glyphs ? skin.assetId(face).filter(messages::hasImage) : Optional.empty();
             parts.add(glyph.map(messages::image).orElseGet(() -> Component.text(face, skin.color())));
         }
         return Component.join(JoinConfiguration.separator(glyphs ? Component.space() : Component.text(" + ")), parts);
@@ -931,9 +924,11 @@ public final class BoardTurnController {
         star.relocate(lowest, highest, path.size() - 1,
                 i -> spaceLayout.typeAt(i) == BoardSpaceType.NORMAL, ThreadLocalRandom.current());
         if (!star.placed()) {
+            instance.setStar(-1, 0);
             spaceDecorator.showStar(null, Component.empty());
             return;
         }
+        instance.setStar(star.index(), starSettings.price());
         String price = Integer.toString(starSettings.price());
         spaceDecorator.showStar(path.get(star.index()), messages.get("board.space-label-star", "price", price));
         instance.broadcast(messages.get("board.star-moved",

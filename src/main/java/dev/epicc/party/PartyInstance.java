@@ -27,6 +27,8 @@ public final class PartyInstance {
     private final PartyLifecycle lifecycle = new PartyLifecycle();
     private BoardSlot slot;
     private int round;
+    private int starSpace = -1;
+    private int starPrice;
     private Consumer<PartyInstance> endRequestHandler;
     private BukkitTask countdownTask;
     private CompletableFuture<Optional<World>> worldLoadFuture;
@@ -46,6 +48,9 @@ public final class PartyInstance {
     public long operationToken() { return lifecycle.operationToken(); }
     public BoardSlot slot() { return slot; }
     public int round() { return round; }
+    /** Board space of the Star, -1 when none is placed. */
+    public int starSpace() { return starSpace; }
+    public int starPrice() { return starPrice; }
 
     public long beginStarting() { return lifecycle.beginStarting(); }
     public boolean isStarting(long token) { return lifecycle.isStarting(token); }
@@ -103,6 +108,11 @@ public final class PartyInstance {
 
     public void incrementRound() {
         round++;
+    }
+
+    public void setStar(int space, int price) {
+        this.starSpace = space;
+        this.starPrice = price;
     }
 
     public boolean addPlayer(PartyPlayer player) {

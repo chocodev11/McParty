@@ -218,7 +218,7 @@ Layout:
 - Show up to 5 rows plus a "+N players" row. The viewer's own row is always shown and highlighted.
 - Eliminated players are shown struck through / grey.
 
-**Boss bar:** the global timer or phase bar, with the colour per state (green → yellow → red as time runs out). Game-specific uses:
+**Boss bar:** the global timer or phase bar, with the colour per state (green → yellow → red as time runs out). Every game that runs a clock also shows the time as a dark `mm:ss` pill at the top centre, above that bar (red in the last seconds) [D]. Game-specific uses:
 
 - Hot Potato: the fuse.
 - Color Chaos: the colour call.
@@ -238,7 +238,7 @@ Layout:
 |------|---------|
 | 1 | Primary tool or weapon. In race games (`speed_race`, `elytra_race`): **Reset** item (green arrow), which teleports to the last checkpoint with a 3 s cooldown [V]. |
 | 2–8 | Game items, then collected power-ups (fill the first free slot; the same type stacks) |
-| 9 | Race games: **Player visibility** toggle, using `Player#hidePlayer/showPlayer` for all match players [V]. Other games: empty. |
+| 9 | Race games: **Player visibility** switch, using `Player#hidePlayer/showPlayer` for all match players [V]. It cycles shown → faded (translucent, through a PacketEvents rewrite of the invisible flag; skipped without PacketEvents) → hidden [D]. Other games: empty. |
 
 Custom looks use the `item_model` component: `ItemMeta#setItemModel(new NamespacedKey("mcparty", "<name>"))` resolves to `resourcepack/assets/mcparty/items/<name>.json`. Write model ids as `mcparty:<name>`; `mcparty:item/<name>` would look for `items/item/<name>.json` and show a missing model.
 
@@ -261,11 +261,12 @@ Minigame item models already in the pack:
 | `coin` | Speed Race coin pickups (`CoinPickups`) |
 | `glider`, `paint_bomb` | Color Chaos glider feather and paint bomb (also seen in flight) |
 | `scout_pulse` | Antwar scout ability |
-| `ui_players_shown`, `ui_players_hidden` | `RaceKit` visibility switch; the reset item uses `checkpoint_flag` |
+| `ui_players_shown`, `ui_players_faded`, `ui_players_hidden` | `RaceKit` visibility switch; the reset item uses `checkpoint_flag` |
+| `range_bow` (+ `range_bow_pulling_0..2`) | Shooting Range bow, vanilla pull frames |
 | `spectate_compass` | Spectator compass (`Spectators`) |
-| `milk_tea`, `flip_flop`, `smoke_grenade`, `firecracker`, `conical_hat` | Starting toys (§8, "Starting toys") |
+| `milk_tea`, `clog`, `smoke_grenade`, `firecracker`, `conical_hat` | Starting toys (§8, "Starting toys") |
 
-Echo shards use the vanilla `ECHO_SHARD` item. Real gear (swords, armour, bows, TNT, wind charges, elytra) stays vanilla.
+Echo shards use the vanilla `ECHO_SHARD` item. Real gear (swords, armour, bows, TNT, wind charges, elytra) stays vanilla, except the Shooting Range bow.
 
 Each game tags its own items with a PDC key in the plugin namespace (Hot Potato: `mcparty:hot_potato`). Exception: Mini Skywars kit and loot items are **not** tagged, because they are meant to drop and be looted. Drop, swap-hand (except where the off-hand is part of the kit), inventory click, item frame interaction and death drops are cancelled for tagged items. Drops are routed today; swap-hand and inventory click need new hooks (§4).
 
@@ -2442,7 +2443,7 @@ the thrown entity shows the model too; bots never use them.
 | Model | Name | Game | Effect | Default |
 |-------|------|------|--------|---------|
 | `milk_tea` | Trà Sữa | `hot_potato` | Speed above the running speed; vanilla restores the running speed afterwards | 1, Speed IV 3 s |
-| `flip_flop` | Dép Tổ Ong | `king_of_the_hill` | Thrown; a hit player is knocked back along the throw | 3, push 1.4, lift 0.5 |
+| `clog` | Dép Sục | `king_of_the_hill` | Thrown; a hit player is knocked back along the throw | 3, push 1.4, lift 0.5 |
 | `smoke_grenade` | Lựu Đạn Khói | `laser_tag` | Thrown; a grey cloud where it lands that no laser passes through, also from inside | 1, 6 s, radius 3 |
 | `firecracker` | Pháo Tép | `warden_escape` | Thrown; a burst within the radius of the Warden's body stops it for the stun time | 1, 30 ticks, radius 6 |
 | `conical_hat` | Nón Lá | `hopper` | Slow Falling and a small hop | 2, 50 ticks |

@@ -9,7 +9,7 @@ public record AntwarSettings(
         int scoutPulseSeconds,
         int scoutGlowSeconds,
         int coreHealth,
-        int coreHitCooldownTicks,
+        int coreDamageCooldownTicks,
         int tntFuseTicks,
         int tntRadius,
         double tntDamageRadius,

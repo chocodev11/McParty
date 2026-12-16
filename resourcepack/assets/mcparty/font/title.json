@@ -9,8 +9,8 @@
     {
       "type": "bitmap",
       "file": "mcparty:font/title.png",
-      "height": 14,
-      "ascent": 12,
+      "height": 16,
+      "ascent": 13,
       "chars": [
         "AaBbCcDdEeFfGgHh",
         "IiJjKkLlMmNnOoPp",

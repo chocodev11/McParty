@@ -63,8 +63,8 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
     private static final int WARNING_HOLD_TICKS = 30;
     /** Falling this far below the last checkpoint ends the fall, however high up the climb is. */
     private static final double MAX_DROP = 12.0;
-    private static final int FLIP_FLOP_SLOT = 1;
-    private static final NamespacedKey FLIP_FLOP_MODEL = new NamespacedKey("mcparty", "flip_flop");
+    private static final int CLOG_SLOT = 1;
+    private static final NamespacedKey CLOG_MODEL = new NamespacedKey("mcparty", "clog");
 
     private final HillSettings settings;
     private final ArenaMap map;
@@ -150,18 +150,18 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
             wools.put(player.getUniqueId(), floor.name().endsWith("_WOOL") ? floor : Material.WHITE_WOOL);
             player.teleport(at);
             refill(player);
-            if (settings.flipFlops() > 0) {
-                player.getInventory().setItem(FLIP_FLOP_SLOT, flipFlops());
+            if (settings.clogs() > 0) {
+                player.getInventory().setItem(CLOG_SLOT, clogs());
             }
             player.getInventory().setHeldItemSlot(0);
         }
     }
 
-    private ItemStack flipFlops() {
-        ItemStack item = new ItemStack(Material.SNOWBALL, settings.flipFlops());
+    private ItemStack clogs() {
+        ItemStack item = new ItemStack(Material.SNOWBALL, settings.clogs());
         item.editMeta(meta -> {
-            meta.itemName(messages.get("minigame.koth-item-flip-flop"));
-            meta.setItemModel(FLIP_FLOP_MODEL);
+            meta.itemName(messages.get("minigame.koth-item-clog"));
+            meta.setItemModel(CLOG_MODEL);
         });
         return item;
     }
@@ -355,15 +355,15 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
 
     @Override
     public void onProjectileHit(Player shooter, ProjectileHitEvent event) {
-        if (!(event.getEntity() instanceof Snowball flipFlop) || !(event.getHitEntity() instanceof Player victim)) {
+        if (!(event.getEntity() instanceof Snowball clog) || !(event.getHitEntity() instanceof Player victim)) {
             return;
         }
         UUID id = victim.getUniqueId();
-        Vector push = flipFlop.getVelocity().setY(0.0);
+        Vector push = clog.getVelocity().setY(0.0);
         if (!tracker.isActive(id) || scope.held(id) || push.lengthSquared() < 1.0E-4) {
             return;
         }
-        victim.setVelocity(push.normalize().multiply(settings.flipFlopPush()).setY(settings.flipFlopLift()));
+        victim.setVelocity(push.normalize().multiply(settings.clogPush()).setY(settings.clogLift()));
         world.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1.0f, 1.4f);
     }
 

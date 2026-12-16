@@ -19,6 +19,7 @@ import dev.epicc.containment.PacketBarrierService;
 import dev.epicc.minigame.ArenaMap;
 import dev.epicc.minigame.ArenaMapStore;
 import dev.epicc.minigame.ColorChaosMinigame;
+import dev.epicc.minigame.RacerSight;
 import dev.epicc.minigame.ColorChaosSettings;
 import dev.epicc.minigame.DummyMinigame;
 import dev.epicc.minigame.ElytraCourse;
@@ -212,7 +213,7 @@ public final class McPartyPlugin extends JavaPlugin {
         registerElytraMinigame(minigameRegistry);
         registerColorChaos(minigameRegistry);
         registerMapGames(minigameRegistry);
-        minigameEvents = new MinigameEventBus();
+        minigameEvents = new MinigameEventBus(new RacerSight(packetEventsReady));
         stats = new StatsService(this, messages, minigameRegistry, statsStore);
         minigames = new MinigameManager(
                 this,

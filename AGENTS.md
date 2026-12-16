@@ -28,7 +28,7 @@ Instructions for AI coding agents working in this repository. Read this before p
 | Server | **AdvancedSlimePaper (ASP)** — Paper fork with Slime Region Format API |
 | Minecraft / API | Paper API **26.1.2** (`api-version: '26.1.2'`) |
 | Java | **25** (toolchain + `options.release`) |
-| Soft plugin depend | **PacketEvents** (`softdepend: [packetevents]`) — seamless same-env world teleports (no dirt screen) |
+| Soft plugin depend | **PacketEvents** (`softdepend: [packetevents]`) — seamless same-env world teleports (no dirt screen) and the faded racer view (`RacerSight`) |
 | Optional path | If `slime.enabled: false` or ASP API init fails, parties use permanent board-slot worlds (no clone/unload) |
 
 **Not plain Paper.** ASP API (`com.infernalsuite.asp.api`) is provided by the server. Loaders are **not** on the server — they must be shaded into this plugin.
@@ -106,6 +106,7 @@ src/main/java/dev/epicc/
   command/                    # /party, /partyadmin, /partyadmin bot, /hologram
   config/PluginConfig.java    # Typed config from config.yml
   containment/                # Slot boundary clamp and packet-only board barriers
+  hud/                        # Bukkit-free glyph advances (GlyphWidths) and pill/rule/panel markup (HudMarkup)
   minigame/                   # Minigame SPI, shared match engines, the first four games, manager
     greybox/                  # Bukkit-free voxel blueprints of the demo maps + painter
     lasertag/ shootingrange/ speedrace/ blockjump/ kingofthehill/ skywars/ wardenescape/ antwar/
@@ -121,9 +122,18 @@ src/main/java/dev/epicc/
 src/main/resources/
   plugin.yml
   config.yml
+  glyph-widths.txt            # Client glyph advances of the default, small and title fonts (tools/glyph_widths.py)
 
 resourcepack/                 # Dice models bundled into the plugin JAR
-tools/title_font.py           # Regenerates the `mcparty:title` bitmap font (all-caps, Vietnamese marks)
+tools/                        # Art generators; run from the repository root, read the PNG they render before keeping it
+  palette.py                  # Design tokens shared by every art tool (brand gold, ink, pill tones, HUD ramps, icon tones)
+  title_font.py               # `mcparty:title` bitmap font (all-caps, Vietnamese marks, two-tone fill)
+  small_font.py               # `mcparty:small` 5 px caps for labels (pills, short tags)
+  glyph_widths.py             # Measures fonts like the client and writes glyph-widths.txt; rerun after any font change
+  hud_sprites.py              # Pill / rule / divider tiles and the coin, star, time and check HUD icons
+  ui_icons.py                 # 16x16 item icons from layered grids (space pins, hotbar icons), lint + contact sheet
+  hud_preview.py              # Mock sidebars and action bar from the real PNGs and client metrics
+  copy_check.py               # Flags art that matches a reference pack pixel for pixel
 datapack/                     # `mcparty:mcparty_sky*` biomes (NOT bundled; copied into the level world by hand)
 deploy/                       # Config templates for several game nodes behind Velocity
 ```
@@ -156,7 +166,7 @@ Persistent data at runtime:
 5. `SlimeWorldService` (ASP + FileLoader)
 6. `SeamlessWorldChangeService` (PacketEvents hook if present)
 7. `ResourcePackService` (local HTTP or external URL; optional)
-8. `MinigameEventBus` (one shared listener for every session) + `StatsService` + `MinigameManager` (registry/config/stats) + per-controller `MinigameRunner`
+8. `MinigameEventBus` (one shared listener for every session, holding the `RacerSight` packet hook) + `StatsService` + `MinigameManager` (registry/config/stats) + per-controller `MinigameRunner`
 9. `PartyManager`
 10. `MinigameEventBus`, `BoundaryListener`, `DiceClickListener`, `PrepListener`, resource-pack listener, commands
 
@@ -228,7 +238,7 @@ WAITING → STARTING → PLAYING → ENDING → CLEANUP
 
 **Board turns** (`BoardTurnController` + `board/dice/*`)
 
-1. **Prep phase** (`board/economy/PrepPhase`, `board.prep-seconds`): skipped when nobody can buy or use anything. Hotbar: Ready (slot 1), Shop chest menu (slot 2), held items (slots 4–9). One purchase and one item use per round; a bought item is usable from the next round and its price rises per purchase. Items: Double Coins, Chaos Die (−3…6), Warp Pipe (to a random opponent's space), bronze/silver/gold die, Thief (takes `board.shop.thief-coins` from an opponent picked in `TargetMenu`). Hotbar slot 3 places a **bounty** (`board.bounty.price`, once per round, `TargetMenu`) into a pot on the target (`BountyBoard`); the next minigame that places the target pays it to everyone above them, or back to the target. `BoardEconomy` holds all state; hotbar items are PDC-tagged views removed when the phase ends (`PrepListener` blocks moving them). The roll starts one tick after the phase ends so the last Ready click cannot settle a new die.
+1. **Prep phase** (`board/economy/PrepPhase`, `board.prep-seconds`): skipped when nobody can buy or use anything. Hotbar: Ready (slot 1), Shop chest menu (slot 2), held items (slots 4–9). One purchase and one item use per round; a bought item is usable from the next round and its price rises per purchase. Items: Double Coins, Chaos Die (−3…6), Xe Ôm (`WARP_PIPE`: a motorbike taxi to a random opponent's space), bronze/silver/gold die, Thief (takes `board.shop.thief-coins` from an opponent picked in `TargetMenu`). Hotbar slot 3 places a **bounty** (`board.bounty.price`, once per round, `TargetMenu`) into a pot on the target (`BountyBoard`); the next minigame that places the target pays it to everyone above them, or back to the target. `BoardEconomy` holds all state; hotbar items are PDC-tagged views removed when the phase ends (`PrepListener` blocks moving them). The roll starts one tick after the phase ends so the last Ready click cannot settle a new die.
 2. **Everyone rolls at once**: each player gets private visual dice (`DicePresenter` ItemDisplay passengers; `setVisibleByDefault(false)` + `showEntity` only for the roller) — the standard die plus a placement bonus die and a used die item, side by side. Results are rolled up front; the total is the sum.
 3. Spin until **that player clicks** (or `/party roll`) or **timeout** (`board.dice-interact-seconds`). One click settles every die. No settle from being hit by others.
 4. On settle: land upright, set **public** dice hats (`DiceHatService`, one per die), hold **1 second**, then callback. When **all** rollers have settled → hop phase.
@@ -239,7 +249,10 @@ WAITING → STARTING → PLAYING → ENDING → CLEANUP
    `Interaction` rig per party sent with `ClientboundSetCameraPacket` (`SpotlightCamera`); the jumper keeps their own
    camera during the hop because a client looking through another entity stops sending its position. Always send
    `SetCamera(self)` before removing the rig (the client does not reset its camera when the entity is removed):
-   `SpotlightDirector.wrap()` ends every sequence and runs in `stop()`.
+   `SpotlightDirector.wrap()` ends every sequence and runs in `stop()`. A client draws its hand unless it is in
+   spectator mode and its own body only through its own camera, so each viewer's client alone is switched to
+   spectator while on the rig (real mode + abilities sent back on release), and a filmed player sees a `Mannequin`
+   look-alike shown only to them. Beat angles and hop sides skip poses whose line of sight is blocked.
    **Finale** (`board.finale.*`, `FinaleSettings`): the last rounds of a match with `party.max-rounds` multiply
    special-space coins, give the last player a free item when it opens, put a board-funded bounty on the leader
    before each minigame and can switch the spotlight to `all`.
@@ -318,11 +331,12 @@ public interface MinigameSession {
 |------|------|
 | `MatchScope` | Player roster, `PlayerStateSnapshot` capture/restore, scheduled tasks, damage protection, spectator switch, `track(entity)` for match-spawned mobs/TNT (routed + removed on close), `freeze()`/`unfreeze()`, the END phase (`conclude`), **one-shot** completion |
 | `IntroSequence` | INTRO phase: rules box in chat, frozen title countdown (`minigame.intro-seconds`), then the game's `onGo` |
-| `MatchHud` | Per-player sidebar (logo, minigame, `clock`, own rank, top rows with the viewer highlighted), boss bar shared (`bar`) or per player (`bar(player, …)`), `clearBar`, optional no-collision team; restored on detach/close |
+| `MatchHud` | Per-player sidebar (rule, game and time pills, `clock` in words, own place, then up to six rows of metric column, head and name; past six the top five, or top four and the viewer, and a `↓ N` count), boss bar shared (`bar`) or per player (`bar(player, …)`), `clearBar`, optional no-collision team; restored on detach/close |
 | `ArenaSpawns` | Spawn layouts for arena games (`ring`: evenly spaced, facing the center; `spread`: indices spaced over a marker list) |
 | `ScoreTracker` | Points per player; ties go to more scoring hits, then fewer times hit, then the earlier score |
 | `RaceTracker` | Steps, remaining distance, resets and finish ticks of a race; finishers first, then progress |
-| `RaceKit` / `CheckpointGate` / `TrackProgress` | Reset item + visibility toggle + finish celebration / plane-crossing test / distance left along the checkpoints |
+| `RaceKit` / `CheckpointGate` / `TrackProgress` | Reset item + visibility switch (shown → faded → hidden; faded only with PacketEvents) + finish celebration / plane-crossing test / distance left along the checkpoints |
+| `RacerSight` | Per-viewer look of the other racers: hidden through `hidePlayer`, faded by rewriting the invisible flag of their metadata packets (PacketEvents), forgotten when the viewer spectates, leaves or the match closes |
 | `CoinPickups` | Touchable coins from markers, credited as result bonus |
 | `RankedResult` | Ranked list + coin table + capped bonus → `MinigameResult` |
 | `EliminationTracker` | Alive set, elimination order → placements + coins (last alive = 1st); tied survivors rank by the game's comparator, else randomly — never roster order |
@@ -501,7 +515,7 @@ per party.
 Important groups:
 
 - `party.*` — sizes, max instances, countdown, starting coins, `max-rounds` (0 = off)  
-- `board.*` — dice range and visuals, hops, `placement-bonus-dice`, `prep-seconds`, `shop.*` (prices, price increase, per-round limits)  
+- `board.*` — dice range and visuals, hops, `placement-bonus-dice`, `prep-seconds`, `shop.*` (prices, price increase, per-round limits), `spaces.*` (`paint-pads` recolours special pads in each party's clone)  
 - `minigame.dummy-*` — `dummy-coin-rewards` is the shared placement coin table for every minigame  
 - `minigame.intro-seconds` / `minigame.end-seconds` — frozen countdown before and placement screen after every real minigame (0 = skip)  
 - `seamless-world-change.enabled` — cancel RESPAWN on McParty same-env world teleports (needs PacketEvents)  
@@ -534,8 +548,19 @@ Tab-list text refreshes periodically but re-renders only when a viewer's inputs 
 
 - The accent color is `#fcca32`; use the MiniMessage `<#fcca32>` tag for McParty branding and accent text.
 - Titles and short title-sized cues use `<font:mcparty:title>` (all-caps pixel font with every Vietnamese letter,
-  generated by `tools/title_font.py`; other characters fall back to the default font). It is already bold, so
-  do not add `<bold>` inside it.
+  generated by `tools/title_font.py`; other characters fall back to the default font). It is already bold and
+  carries a baked black outline that every text colour keeps, so do not add `<bold>` inside it.
+- Labels of a few words use `<font:mcparty:small>` (5 px caps, `tools/small_font.py`), never sentences. A label on a
+  tinted pill is `%pill_<context|time|rank|wealth>:LABEL%` in `messages.yml`; `MessageService` expands it before the
+  `%img_…%` aliases. Tones and every other colour come from `tools/palette.py`.
+- Font images (`%img_…%`, `MessageService.image`) are white and cast no shadow, whatever colour surrounds them.
+  Register them at a scale that is a whole multiple (or divisor) of the PNG height, or the client smears them.
+- Lay out HUD text by measured advances, never by character counts: `MessageService.width(Component)` (fonts,
+  sprites, bold, heads) and `width(Font, text)` read `glyph-widths.txt` and the sprite PNGs. `panel` centres content
+  on the dark boss-bar tiles, `rule(width)` draws the gold sidebar line. Rerun `tools/glyph_widths.py` after
+  changing a font; `GlyphWidthsTest` fails until the table matches the PNGs.
+- Deployed servers keep their own `messages.yml` and `font-images.yml`: when a change removes or renames an alias or
+  key, tell the server owner to merge or delete both files.
 - The native language for player-facing messages is Vietnamese. Keep message keys and placeholder names stable when rewriting `messages.yml`.
 - Use white as the message base color, with red for errors, green for success, yellow for warnings/highlights, and aqua/blue for information. Keep `#fcca32` for branding and important values, but do not add a status label or color tag to every message. Use MiniMessage `<bold>` only when emphasis is genuinely needed.
 
@@ -679,12 +704,13 @@ Prefer incremental features that fit the current single-process, in-memory desig
 | `McPartyPlugin` | DI-by-hand bootstrap |
 | `PartyManager` | Orchestration center |
 | `WaitingQueueTracker` | Hostless waiting queue BossBars and player-scaled auto-start countdowns |
-| `PartyHudService` | Per-player lobby and board sidebars (paused during `MatchHud`) |
+| `PartyHudService` | Per-player lobby and board sidebars (pills under a gold rule; rebuilt only when the shown data changes; paused during `MatchHud`) |
+| `GlyphWidths` / `HudMarkup` | Client glyph advances from `glyph-widths.txt`; MiniMessage of pill, rule and panel tile runs |
 | `LobbyHotbarService` / `LobbyHotbarListener` | 3-phase hotbars (Lobby, Board, Endgame) and menu click routing |
 | `StandingsMenu` / `MinigamesInfoMenu` / `ParkourLeaderboardMenu` | Custom 36-slot `menu_bg` Chest GUIs (board standings, minigames info, parkour Top 5) |
 | `PartyInstance` / `PartyPlayer` / `PartyState` | Match state |
 | `BoardSlotRegistry` / `BoardSlot` / `BoardPath` | Board geometry |
-| `BoardSpaceLayout` / `BoardSpaceDecorator` | Deterministic board special spaces (`COIN`, `LUCKY`, `EVENT`, `TRAP`) and floating displays |
+| `BoardSpaceLayout` / `BoardSpaceDecorator` | Deterministic board special spaces (`COIN`, `LUCKY`, `EVENT`, `TRAP`); recoloured pads in the party's clone, static `space_*` pin displays, the turning Star with its price tag and white ring, chunk tickets on marked pads |
 | `BoardTurnController` / `Dice` | Turn loop |
 | `BoardStar` / `StarSettings` | Star space position, purchase test and relocation (Bukkit-free, unit-tested) |
 | `SpotlightDirector` / `SpotlightCamera` / `ShotPath` | Landing spotlight sequencing, packet-only camera rig, camera poses (pure, unit-tested) |
@@ -708,6 +734,7 @@ Prefer incremental features that fit the current single-process, in-memory desig
 | `ElytraDemoCourse` | Greybox Elytra perch painter + generated ring line saved as course `demo` |
 | `GreyboxMaps` / `GreyboxMap` / `VoxelPainter` | Registry of the demo maps, blueprint type (blocks, arena, markers), world painter |
 | `MinigameEventBus` / `MatchListener` | Single routed listener for all sessions |
+| `RacerSight` | Shown / faded / hidden racers per viewer (PacketEvents metadata rewrite) |
 | `PluginConfig` | Typed settings |
 | `MessageService` | `messages.yml` MiniMessage lookup + placeholders |
 | `ResourcePackService` | Dice pack host + prompt |

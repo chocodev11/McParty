@@ -2,17 +2,22 @@ package dev.epicc.resourcepack;
 
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.ShadowColor;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Locale;
@@ -21,7 +26,10 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Loads font-image aliases and generates their bitmap font resource. */
+/**
+ * Loads font-image aliases and generates their bitmap font resource. Images keep their own colours and cast
+ * no shadow; {@link #advance(int)} gives each glyph's advance as the client computes it.
+ */
 public final class FontImageService {
 
     private static final int PRIVATE_USE_START = 0xE000;
@@ -35,6 +43,7 @@ public final class FontImageService {
 
     private final JavaPlugin plugin;
     private final Map<String, FontImageDefinition> images = new LinkedHashMap<>();
+    private final Map<Integer, Integer> advances = new HashMap<>();
     private final Set<String> warnedAliases = new LinkedHashSet<>();
 
     public FontImageService(JavaPlugin plugin) {
@@ -167,6 +176,54 @@ public final class FontImageService {
 
         images.clear();
         images.putAll(loaded);
+        advances.clear();
+        for (FontImageDefinition image : loaded.values()) {
+            advances.put(image.codepoint(), measureAdvance(image));
+            if (image.hasXOffset()) {
+                advances.put(image.xOffsetCodepoint(), image.xOffset());
+            }
+        }
+    }
+
+    /** Advance in pixels of one {@code mcparty:images} glyph, space glyphs included; 0 when unknown. */
+    public int advance(int codePoint) {
+        if (codePoint >= NEG_SPACE_BASE && codePoint < NEG_SPACE_BASE + 8) {
+            return -(1 << (codePoint - NEG_SPACE_BASE));
+        }
+        if (codePoint >= POS_SPACE_BASE && codePoint < POS_SPACE_BASE + 8) {
+            return 1 << (codePoint - POS_SPACE_BASE);
+        }
+        return advances.getOrDefault(codePoint, 0);
+    }
+
+    // BitmapProvider: round(opaque width * height / cell height) + 1, from the texture bundled in the jar.
+    private int measureAdvance(FontImageDefinition image) {
+        String path = "resourcepack/assets/mcparty/textures/" + image.texture().replace('\\', '/');
+        try (InputStream in = plugin.getResource(path)) {
+            BufferedImage texture = in == null ? null : ImageIO.read(in);
+            if (texture == null) {
+                return image.scale() + 1;
+            }
+            return advance(opaqueWidth(texture), texture.getHeight(), image.scale());
+        } catch (IOException exception) {
+            warn("Could not measure font image '" + image.id() + "': " + exception.getMessage());
+            return image.scale() + 1;
+        }
+    }
+
+    static int advance(int opaqueWidth, int textureHeight, int height) {
+        return (int) (0.5F + opaqueWidth * ((float) height / textureHeight)) + 1;
+    }
+
+    private static int opaqueWidth(BufferedImage texture) {
+        for (int x = texture.getWidth() - 1; x >= 0; x--) {
+            for (int y = 0; y < texture.getHeight(); y++) {
+                if ((texture.getRGB(x, y) >>> 24) != 0) {
+                    return x + 1;
+                }
+            }
+        }
+        return 0;
     }
 
     public String expandAliases(String raw) {
@@ -180,6 +237,16 @@ public final class FontImageService {
         return id != null && images.containsKey(id.toLowerCase(Locale.ROOT));
     }
 
+    /** Raw glyph of an image for markup in {@code mcparty:images}; empty when the id is unknown. */
+    public String glyph(String id) {
+        FontImageDefinition image = images.get(id);
+        if (image == null) {
+            warnUnknownAlias(id);
+            return "";
+        }
+        return renderedGlyph(image);
+    }
+
     /** Render a configured image directly for dynamic values such as a dice face. */
     public Component image(String id) {
         String normalized = id == null ? "" : id.toLowerCase(Locale.ROOT);
@@ -188,7 +255,8 @@ public final class FontImageService {
             warnUnknownAlias(normalized);
             return Component.text("%img_" + id + "%");
         }
-        return Component.text(renderedGlyph(image)).font(FONT_KEY);
+        return Component.text(renderedGlyph(image)).font(FONT_KEY)
+                .color(NamedTextColor.WHITE).shadowColor(ShadowColor.none());
     }
 
     /** Shift cursor horizontally in {@code mcparty:images} pixel units using binary bitmap spaces. */
@@ -328,7 +396,8 @@ public final class FontImageService {
                 continue;
             }
             FontImageDefinition image = images.get(id);
-            String replacement = "<font:mcparty:images>" + renderedGlyph(image) + "</font>";
+            String replacement = "<font:mcparty:images><white><shadow:#00000000>" + renderedGlyph(image)
+                    + "</shadow></white></font>";
             matcher.appendReplacement(result, Matcher.quoteReplacement(replacement));
         }
         matcher.appendTail(result);
