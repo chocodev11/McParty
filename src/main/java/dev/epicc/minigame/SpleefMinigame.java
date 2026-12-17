@@ -159,7 +159,7 @@ public final class SpleefMinigame implements Minigame, MinigameSession, MatchLis
         powerupSpawnTicks = settings.powerupSpawnSeconds() * 20;
         creeperSpawnTicks = settings.creeperSpawnSeconds() * 20;
         scope.repeating(1L, 1L, this::tick);
-        scope.drive(() -> new SpleefBot(scope, elimination::isAlive, BotRoamer.within(boundary)));
+        scope.drive(() -> new SpleefBot(scope, elimination::isAlive, this::isFloor, BotRoamer.within(boundary)));
     }
 
     private ItemStack shovel() {

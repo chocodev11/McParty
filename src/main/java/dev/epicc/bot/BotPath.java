@@ -1,5 +1,7 @@
 package dev.epicc.bot;
 
+import org.bukkit.Location;
+import org.bukkit.WorldBorder;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 
@@ -24,6 +26,8 @@ public final class BotPath {
     private static final double CORRIDOR = 0.25;
     /** A straight this long leaves room for a sprint jump. */
     private static final double HOP_ROOM = 4.0;
+    /** Cells closer than this to the world border are out of reach: the bot's side would touch it. */
+    private static final double BORDER_MARGIN = 0.5;
 
     private final boolean level;
     private List<Vector> route = List.of();
@@ -71,6 +75,7 @@ public final class BotPath {
             body.stop();
             return true;
         }
+        trimAtBorder(me);
         while (next < route.size() && reached(me, route.get(next))) {
             next++;
         }
@@ -84,6 +89,23 @@ public final class BotPath {
             body.hop();
         }
         return true;
+    }
+
+    /**
+     * Ends the route where it leaves the world border. The pathfinder does not know the border, and a bot walking
+     * into it would hop on the spot forever; a closing border cuts more off every tick.
+     */
+    private void trimAtBorder(Player me) {
+        WorldBorder border = me.getWorld().getWorldBorder();
+        Location centre = border.getCenter();
+        double half = border.getSize() / 2 - BORDER_MARGIN;
+        for (int k = next; k < route.size(); k++) {
+            Vector cell = route.get(k);
+            if (Math.abs(cell.getX() - centre.getX()) > half || Math.abs(cell.getZ() - centre.getZ()) > half) {
+                route = route.subList(0, k);
+                return;
+            }
+        }
     }
 
     private boolean replanDue(Player me, double x, double y, double z) {

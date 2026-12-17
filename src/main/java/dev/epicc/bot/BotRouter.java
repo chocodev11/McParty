@@ -3,9 +3,9 @@ package dev.epicc.bot;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import org.bukkit.util.Vector;
@@ -25,6 +25,11 @@ import java.util.concurrent.ConcurrentHashMap;
 final class BotRouter {
 
     private static final int ROUTES_PER_TICK = 4;
+    /**
+     * Deepest drop a route may take. A mob without a target drops three, which keeps a bot on a ledge four above
+     * where it wants to be, as on the Skywars forge; a player takes that drop for half a heart.
+     */
+    private static final int MAX_DROP = 4;
 
     private final Map<ServerLevel, Mob> planners = new ConcurrentHashMap<>();
     private int planned;
@@ -43,8 +48,12 @@ final class BotRouter {
         }
         planned++;
         ServerLevel level = bot.level();
-        Mob planner = planners.computeIfAbsent(level,
-                world -> (Mob) EntityType.ZOMBIE.create(world, EntitySpawnReason.COMMAND));
+        Mob planner = planners.computeIfAbsent(level, world -> new Zombie(EntityType.ZOMBIE, world) {
+            @Override
+            public int getMaxFallDistance() {
+                return MAX_DROP;
+            }
+        });
         planner.setPos(bot.getX(), bot.getY(), bot.getZ());
         planner.setOnGround(true);
         Path path = planner.getNavigation().createPath(BlockPos.containing(x, y, z), 1);
