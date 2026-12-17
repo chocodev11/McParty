@@ -124,14 +124,20 @@ final class BotCommand {
             bots.spawn(bots.freeName(), home).ifPresent(players::add);
         }
         ArenaTransitions transitions = new ArenaTransitions(
-                arena -> players.forEach(player -> player.teleport(arena.playArea().spawn())),
-                () -> players.forEach(player -> {
-                    if (bots.isBot(player)) {
-                        bots.remove(player.getUniqueId());
-                    } else {
-                        player.teleport(home);
-                    }
-                }));
+                (arena, entered) -> {
+                    players.forEach(player -> player.teleport(arena.playArea().spawn()));
+                    entered.run();
+                },
+                left -> {
+                    players.forEach(player -> {
+                        if (bots.isBot(player)) {
+                            bots.remove(player.getUniqueId());
+                        } else {
+                            player.teleport(home);
+                        }
+                    });
+                    left.run();
+                });
         minigames.createRunner().run(game.get(), null, players, transitions,
                 result -> messages.send(sender, "admin.minigame-test-done", "player", game.get().displayName()));
     }

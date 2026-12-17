@@ -118,7 +118,7 @@ public final class PartyManager {
         this.resourcePacks = resourcePacks;
         this.holograms = holograms;
         this.bots = bots;
-        this.transitions = new PartyTransitionService(seamless);
+        this.transitions = new PartyTransitionService(plugin, seamless);
         this.waitingQueues = new WaitingQueueTracker(plugin, config, messages, bots);
     }
 
@@ -160,6 +160,10 @@ public final class PartyManager {
 
     public boolean consumeTransitionPermit(Player player, Location destination) {
         return transitions.consumeIfAllowed(player, destination);
+    }
+
+    public boolean awaitingTransition(Player player) {
+        return transitions.isQueued(player.getUniqueId());
     }
 
     public void leaveLobbyParkour(Player player) {
@@ -700,8 +704,8 @@ public final class PartyManager {
             }
             Optional.ofNullable(controllers.get(instance.id())).ifPresent(BoardTurnController::beginRound);
         }, new ArenaTransitions(
-                arena -> enterArena(instance, arena),
-                () -> exitArena(instance)
+                (arena, entered) -> enterArena(instance, arena, entered),
+                left -> exitArena(instance, left)
         ));
         controllers.put(instance.id(), controller);
         controller.setHudRefresh(() -> {
@@ -1038,8 +1042,11 @@ public final class PartyManager {
         tabListRefresh.run();
     }
 
-    private void enterArena(PartyInstance instance, MinigameArena arena) {
-        if (instance.state() != PartyState.PLAYING) return;
+    private void enterArena(PartyInstance instance, MinigameArena arena, Runnable entered) {
+        if (instance.state() != PartyState.PLAYING) {
+            entered.run();
+            return;
+        }
         if (partyHud != null) {
             partyHud.setMinigameActive(instance.id(), true);
         }
@@ -1049,14 +1056,18 @@ public final class PartyManager {
                 lobbyHotbar.clearHotbar(player);
             }
         }
-        instance.setActivePlayArea(arena.playArea());
+        PartyPlayArea area = arena.playArea();
+        instance.setActivePlayArea(area);
         // The client drops the whole board world here, so its fake barriers need no restoring
-        transitions.transition(online, arena.playArea());
+        transitions.transitionPaced(online, player -> area.spawn(), player -> stillIn(instance, area, player), null, entered);
     }
 
-    private void exitArena(PartyInstance instance) {
+    private void exitArena(PartyInstance instance, Runnable left) {
         PartyPlayArea board = instance.boardPlayArea();
-        if (board == null || instance.state() != PartyState.PLAYING) return;
+        if (board == null || instance.state() != PartyState.PLAYING) {
+            left.run();
+            return;
+        }
         if (partyHud != null) {
             partyHud.setMinigameActive(instance.id(), false);
             partyHud.refresh(instance);
@@ -1065,7 +1076,7 @@ public final class PartyManager {
             lobbyHotbar.refreshBoardHotbar(instance);
         }
         instance.setActivePlayArea(board);
-        for (Player player : onlinePlayers(instance)) {
+        transitions.transitionPaced(onlinePlayers(instance), player -> {
             Location destination = board.spawn();
             PartyPlayer partyPlayer = instance.player(player.getUniqueId()).orElse(null);
             BoardSlot slot = instance.slot();
@@ -1074,16 +1085,19 @@ public final class PartyManager {
             }
             // Path setup stores the administrator's pitch; board returns should stay level.
             destination.setPitch(0f);
-            transitions.teleport(player, destination, arrived -> {
-                if (instance.state() != PartyState.PLAYING || instance.activePlayArea() != board) {
-                    return;
-                }
-                BoardSlot currentSlot = instance.slot();
-                if (currentSlot != null && !bots.isBot(arrived)) {
-                    packetBarriers.show(arrived, currentSlot);
-                }
-            });
-        }
+            return destination;
+        }, player -> stillIn(instance, board, player), arrived -> {
+            BoardSlot currentSlot = instance.slot();
+            if (currentSlot != null && !bots.isBot(arrived)) {
+                packetBarriers.show(arrived, currentSlot);
+            }
+        }, left);
+    }
+
+    /** A paced turn still applies: the match runs in the same area and the player has not left. */
+    private static boolean stillIn(PartyInstance instance, PartyPlayArea area, Player player) {
+        return instance.state() == PartyState.PLAYING && instance.activePlayArea() == area
+                && instance.player(player.getUniqueId()).isPresent();
     }
 
     private boolean isBoardWorld(PartyInstance instance, Player player) {

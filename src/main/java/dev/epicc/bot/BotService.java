@@ -12,7 +12,6 @@ import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.level.storage.LevelResource;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.craftbukkit.CraftServer;
@@ -32,8 +31,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -117,6 +114,8 @@ public final class BotService implements Listener {
         ServerLevel level = ((CraftWorld) at.getWorld()).getHandle();
         GameProfile profile = new GameProfile(id, name);
         ServerPlayer bot = new ServerPlayer(server, level, profile, ClientInformation.createDefault());
+        // Never written to playerdata, stats or advancements: the quit and every autosave skip non-persistent players
+        bot.getBukkitEntity().setPersistent(false);
         CommonListenerCookie cookie = new CommonListenerCookie(profile, 0, bot.clientInformation(), false, "vanilla",
                 Set.of(), new KeepAlive());
         BotConnection link = new BotConnection();
@@ -142,7 +141,6 @@ public final class BotService implements Listener {
         if (player != null) {
             server.getPlayerList().remove(((CraftPlayer) player).getHandle());
         }
-        deleteSavedData(id);
     }
 
     public void removeAll() {
@@ -162,21 +160,6 @@ public final class BotService implements Listener {
     public Optional<UUID> idOf(String name) {
         return bots.entrySet().stream().filter(entry -> entry.getValue().equalsIgnoreCase(name))
                 .map(Map.Entry::getKey).findFirst();
-    }
-
-    /** Leaving saves player, stats and advancement files; a bot must not leave any behind. */
-    private void deleteSavedData(UUID id) {
-        for (LevelResource dir : List.of(LevelResource.PLAYER_DATA_DIR, LevelResource.PLAYER_STATS_DIR,
-                LevelResource.PLAYER_ADVANCEMENTS_DIR)) {
-            Path folder = server.getWorldPath(dir);
-            for (String file : List.of(id + ".dat", id + ".dat_old", id + ".json")) {
-                try {
-                    Files.deleteIfExists(folder.resolve(file));
-                } catch (IOException e) {
-                    plugin.getLogger().warning("Could not delete " + file + " of a bot: " + e.getMessage());
-                }
-            }
-        }
     }
 
     /** Gives a bot its orders; a bot without a brain stands still. */

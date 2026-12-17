@@ -612,8 +612,9 @@ slime:
   pvp: true
   # Chunk distances for every party clone (lobby, board, arenas); 0 = server default, else 2-32.
   # Each step up in view distance costs every player a full ring of chunks on every world change.
+  # An arena smaller than this view uses less: enough to see across its boundary plus one chunk.
   # Clones also run with random ticks, time, weather and natural spawning off.
-  view-distance: 6
+  view-distance: 5
   simulation-distance: 3
   # Persistent safe destination used before any party clone is unloaded.
   fallback:

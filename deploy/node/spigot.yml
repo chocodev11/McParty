@@ -4,5 +4,8 @@ settings:
   bungeecord: false
 advancements:
   disable-saving: true
+  # No advancement trees per player (about 0.6 MB each); the game shows none
+  disabled:
+  - '*'
 stats:
   disable-saving: true

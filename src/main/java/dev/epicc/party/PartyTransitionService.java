@@ -3,30 +3,34 @@ package dev.epicc.party;
 import dev.epicc.seamless.SeamlessWorldChangeService;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
+import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
-/** Issues short-lived permits for plugin-owned cross-world teleports. */
+/** Issues short-lived permits for plugin-owned cross-world teleports and paces them across the node. */
 public final class PartyTransitionService {
     private static final long PERMIT_MILLIS = 5_000L;
+    // A cross-world teleport rebuilds the player's chunk loader and nearby-player maps, a few milliseconds each
+    private static final int PACED_TELEPORTS_PER_TICK = 2;
 
+    private final JavaPlugin plugin;
     private final SeamlessWorldChangeService seamless;
     private final Map<UUID, Permit> permits = new ConcurrentHashMap<>();
+    private final Set<UUID> queued = new HashSet<>();
+    private int bookedTick;
+    private int booked;
 
-    public PartyTransitionService(SeamlessWorldChangeService seamless) {
+    public PartyTransitionService(JavaPlugin plugin, SeamlessWorldChangeService seamless) {
+        this.plugin = plugin;
         this.seamless = seamless;
-    }
-
-    public void transition(Collection<Player> players, PartyPlayArea destination) {
-        transition(players, destination, false);
-    }
-
-    public void transition(Collection<Player> players, PartyPlayArea destination, Consumer<Player> afterTeleport) {
-        transition(players, destination, false, afterTeleport);
     }
 
     public void transitionSeamlessly(Collection<Player> players, PartyPlayArea destination) {
@@ -55,6 +59,55 @@ public final class PartyTransitionService {
 
     public void teleportSeamlessly(Player player, Location destination, Consumer<Player> afterTeleport) {
         teleport(player, destination, true, afterTeleport);
+    }
+
+    /**
+     * Teleports players a few per tick, booked across every party of the node, so transitions that meet never
+     * stack in one tick. A player {@code still} rejects when their turn comes stays; {@code done} runs one tick
+     * after the last turn.
+     */
+    public void transitionPaced(
+            Collection<Player> players,
+            Function<Player, Location> destination,
+            Predicate<Player> still,
+            Consumer<Player> afterTeleport,
+            Runnable done
+    ) {
+        long last = 0L;
+        for (Player player : players) {
+            long delay = bookTurn();
+            last = delay;
+            UUID id = player.getUniqueId();
+            queued.add(id);
+            Runnable turn = () -> {
+                queued.remove(id);
+                if (player.isOnline() && still.test(player)) {
+                    teleport(player, destination.apply(player), false, afterTeleport);
+                }
+            };
+            if (delay == 0L) {
+                turn.run();
+            } else {
+                plugin.getServer().getScheduler().runTaskLater(plugin, turn, delay);
+            }
+        }
+        plugin.getServer().getScheduler().runTaskLater(plugin, done, last + 1L);
+    }
+
+    /** True while the player waits for a paced turn, so the active play area is not yet their world. */
+    public boolean isQueued(UUID playerId) { return queued.contains(playerId); }
+
+    private long bookTurn() {
+        int now = plugin.getServer().getCurrentTick();
+        if (bookedTick < now) {
+            bookedTick = now;
+            booked = 0;
+        } else if (booked == PACED_TELEPORTS_PER_TICK) {
+            bookedTick++;
+            booked = 0;
+        }
+        booked++;
+        return bookedTick - now;
     }
 
     public void flushPendingTeleports() {

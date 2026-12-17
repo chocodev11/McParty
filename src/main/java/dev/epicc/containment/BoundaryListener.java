@@ -9,6 +9,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
@@ -51,6 +52,10 @@ public final class BoundaryListener implements Listener {
         if (instance.state() == PartyState.CLEANUP) {
             return;
         }
+        // Waiting for a paced teleport between board and arena: the active area is already the other world
+        if (partyManager.awaitingTransition(player)) {
+            return;
+        }
 
         if (event instanceof PlayerTeleportEvent && partyManager.consumeTransitionPermit(player, to)) {
             return;
@@ -88,6 +93,14 @@ public final class BoundaryListener implements Listener {
                 event.setRespawnLocation(spawn);
             }
         });
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void onDamage(EntityDamageEvent event) {
+        // A closed match has restored them, but they still stand in its arena until their turn
+        if (event.getEntity() instanceof Player player && partyManager.awaitingTransition(player)) {
+            event.setCancelled(true);
+        }
     }
 
     @EventHandler

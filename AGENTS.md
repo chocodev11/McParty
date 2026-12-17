@@ -332,7 +332,10 @@ public interface MinigameSession {
   new server records. Records are keyed by game id only.
 - Arena-dependent games expose `MinigameArenaSpec` (template, spawn, mandatory AABB). The runner
   loads the arena clone, and during the reveal the chunks in view of its spawn, while `PartyManager` owns permit-protected board↔arena transitions; sessions
-  receive an optional runtime `MinigameArena` and never manage worlds themselves.
+  receive an optional runtime `MinigameArena` and never manage worlds themselves. A cross-world teleport costs a few ms of
+  chunk-loader and nearby-player bookkeeping, so those transitions go through `PartyTransitionService.transitionPaced`:
+  two per tick across every party of the node. The session starts one tick after its last player is in, and the payout
+  and arena unload follow the last player out. `BoundaryListener` neither clamps nor lets anything hurt a player waiting for a turn.
 - Each `BoardTurnController` owns a `MinigameRunner`, which creates one fresh `MinigameSession` for its party and cancels only that session.
 
 #### Shared match engines — use these, do not re-implement
@@ -437,6 +440,7 @@ and cooldowns apply. Stamp every hand-built click packet with `timestamp`, or Pa
   server). `place` does not turn the head and swings the arm itself, since the server only swings for its own.
 - Anything that shows players a screen, pack or prompt must skip bots. When the last human leaves a
   party it is cleaned up, and its bots are removed rather than sent to the fallback world.
+- Bots are non-persistent players, so their quit and every autosave write no playerdata, stats or advancements.
 - The brains are deliberately simple: Block Jump and Warden Escape bots often fail their course, and no bot
   opens chests, buys, throws items or places TNT.
 
@@ -544,7 +548,7 @@ Important groups:
 - `board.spotlight.*` — `mode` (off/events/all), `camera`, `beat-ticks`, `quick-ticks`; `board.recap.enabled`; `board.finale.*` — `rounds`, `space-multiplier`, `leader-bounty`, `spotlight-all`, `catch-up-item`; `board.bounty.price`  
 - `lobby.parkour.course-id` — stable leaderboard key for the configured parkour course  
 - `messages.yml` — all player chat/title/item strings (MiniMessage)
-- `slime.*` — ASP template and world naming; `view-distance` / `simulation-distance` for every party clone. `SlimeWorldService` also turns off random ticks, time, weather and natural spawning on each clone at load  
+- `slime.*` — ASP template and world naming; `view-distance` / `simulation-distance` for every party clone (an arena lowers its view to what crossing its boundary needs, `MinigameRunner.loadArena`). `SlimeWorldService` also turns off random ticks, time, weather and natural spawning on each clone at load  
 
 Add new config only through `PluginConfig` + default `config.yml` together. A key whose meaning changes gets a new
 name, so a server's old file falls back to the new default instead of keeping a value meant for the old rule.

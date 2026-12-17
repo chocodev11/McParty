@@ -53,21 +53,7 @@ final class WorldLoadQueue<P, R> {
             if (request.future.isDone()) continue;
             running.add(request);
             try {
-                executor.execute(() -> {
-                    P prepared = null;
-                    RuntimeException failure = null;
-                    try {
-                        if (!request.future.isDone()) prepared = request.prepare.get();
-                    } catch (RuntimeException exception) {
-                        failure = exception;
-                    }
-                    P result = prepared;
-                    RuntimeException error = failure;
-                    // Serialize publication with close so shutdown cannot retain a late clone.
-                    synchronized (completed) {
-                        if (!closed) completed.add(() -> complete(request, result, error));
-                    }
-                });
+                executor.execute(new Prepare(request));
             } catch (RuntimeException exception) {
                 complete(request, null, exception);
             }
@@ -116,6 +102,37 @@ final class WorldLoadQueue<P, R> {
         for (Request request : new ArrayList<>(running)) request.future.cancel(false);
         pending.clear();
         running.clear();
+    }
+
+    /**
+     * Lets go of its request once run. The Bukkit async scheduler keeps its last task referenced, and the request's
+     * future ends up holding the loaded world, which would otherwise outlive its unload until another async task runs.
+     */
+    private final class Prepare implements Runnable {
+        private Request request;
+
+        private Prepare(Request request) {
+            this.request = request;
+        }
+
+        @Override
+        public void run() {
+            Request own = request;
+            request = null;
+            P prepared = null;
+            RuntimeException failure = null;
+            try {
+                if (!own.future.isDone()) prepared = own.prepare.get();
+            } catch (RuntimeException exception) {
+                failure = exception;
+            }
+            P result = prepared;
+            RuntimeException error = failure;
+            // Serialize publication with close so shutdown cannot retain a late clone.
+            synchronized (completed) {
+                if (!closed) completed.add(() -> complete(own, result, error));
+            }
+        }
     }
 
     private final class Request {

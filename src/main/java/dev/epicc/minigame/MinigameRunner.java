@@ -120,6 +120,10 @@ public final class MinigameRunner {
             }
             arenaOwner = owner;
             arenaWorld = worldOpt.get();
+            // A player at one edge still sees the far edge and a chunk past it; a small arena needs less than the default
+            int span = Math.max(spec.maxX() - spec.minX(), spec.maxZ() - spec.minZ());
+            int fit = Math.max(arenaWorld.getSimulationDistance(), Math.ceilDiv(span, 16) + 1);
+            if (fit < arenaWorld.getViewDistance()) arenaWorld.setViewDistance(fit);
             arenaReady.set(true);
             slime.keepInViewLoaded(arenaWorld, List.of(new Location(arenaWorld, spec.spawnX(), spec.spawnY(), spec.spawnZ())));
             if (revealFinished.get()) startIfCurrent(definition, instance, runGeneration, online, transitions, done);
@@ -130,13 +134,24 @@ public final class MinigameRunner {
     private void startIfCurrent(Minigame definition, PartyInstance instance, long runGeneration, List<Player> online,
                                 ArenaTransitions transitions, Consumer<MinigameResult> done) {
         if (!isCurrent(runGeneration) || (instance != null && instance.state() != PartyState.PLAYING)) return;
+        MinigameArena arena = createArena(definition.arenaSpec().orElse(null));
+        if (arena == null) {
+            startSession(definition, instance, runGeneration, online, null, transitions, done);
+            return;
+        }
+        // The teleports may spread over a few ticks; the session starts in a tick of its own once everyone is in
+        transitions.enter().accept(arena,
+                () -> startSession(definition, instance, runGeneration, online, arena, transitions, done));
+    }
+
+    private void startSession(Minigame definition, PartyInstance instance, long runGeneration, List<Player> online,
+                              MinigameArena arena, ArenaTransitions transitions, Consumer<MinigameResult> done) {
+        if (!isCurrent(runGeneration) || (instance != null && instance.state() != PartyState.PLAYING)) return;
         List<Player> stillOnline = online.stream()
                 .filter(Player::isOnline)
                 .filter(player -> instance == null || instance.player(player.getUniqueId()).isPresent())
                 .toList();
         if (stillOnline.isEmpty()) { finish(runGeneration, transitions, done, new MinigameResult()); return; }
-        MinigameArena arena = createArena(definition.arenaSpec().orElse(null));
-        if (arena != null) transitions.enter().accept(arena);
         MinigameSession session = definition.createSession();
         active = session;
         MinigameContext context = new MinigameContext(
@@ -163,9 +178,20 @@ public final class MinigameRunner {
 
     private void finish(long runGeneration, ArenaTransitions transitions, Consumer<MinigameResult> done, MinigameResult result) {
         if (!isCurrent(runGeneration)) return;
-        transitions.exit().run();
-        unloadArena();
-        done.accept(result);
+        World world = arenaWorld;
+        UUID owner = arenaOwner;
+        arenaWorld = null;
+        arenaOwner = null;
+        // The completed future holds the world too
+        arenaLoad = null;
+        transitions.exit().accept(() -> {
+            // The payout runs next tick; the world unload waits for the one after
+            if (world != null && owner != null) {
+                manager.plugin().getServer().getScheduler().runTaskLater(manager.plugin(),
+                        () -> manager.slime().unloadWorldForInstance(owner, world), 2L);
+            }
+            done.accept(result);
+        });
     }
 
     private void unloadArena() {
