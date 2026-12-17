@@ -5,7 +5,8 @@ Provides custom item models:
 - `mcparty:dice_1` … `mcparty:dice_6`
 - Dice skins for placement and shop dice (`DiceSkin`): `dice_bronze_1..3`, `dice_silver_2..5`,
   `dice_gold_4..6`, and the Chaos Die `dice_chaos_m3`, `m2`, `m1`, `0`, `1..6` (m = minus).
-  They reuse the `dice_N` model with a recoloured frame; each face also has a glyph (E015–E028)
+  Every face has its own cube and a glyph (E015–E028); in the GUI `items/<id>.json` (`select` on
+  `display_context`) shows its skin's isometric icon instead, `dice_icon` or `dice_<skin>_icon`, which has no number
 - `mcparty:tnt_multishot` for the TNT Spleef Multishot power-up
 - `mcparty:sugar_rush` 16×16 chubby swirl lollipop for the Snow Spleef Sugar Rush candy (`SUGAR` item)
 - `mcparty:snow_shovel`, `mcparty:throwing_tnt` — Snow Spleef shovel and throwable TNT (handheld)
@@ -101,7 +102,7 @@ chat, action bars, and the configurable tab list.
 Images are drawn white (their own colours) without a text shadow. Use a scale that is a whole
 multiple or divisor of the PNG height; anything else smears the pixels.
 The bundled `dice_1` … `dice_6` images and the dice skin faces are also used
-automatically for the post-roll action-bar result (14 px, 1:1); a face without a glyph falls
+automatically for the post-roll action-bar result (16 px, 1:1); a face without a glyph falls
 back to a coloured number.
 Local mode generates `assets/mcparty/font/images.json` before each ZIP is
 created. External mode requires the hosted ZIP to contain a matching generated
@@ -160,11 +161,8 @@ Do not also set the same pack in `server.properties` unless you know you want tw
 
 ## Art
 
-Replace `assets/mcparty/textures/item/dice_1.png` … `dice_6.png` with your own.
-Textures are **14×14**. Models use `"texture_size": [14, 14]` and UV `[0,0,14,14]`
-so each face uses the full PNG.
-
-Models are a **14×14×14** cube (`from [1,1,1]` → `to [15,15,15]`) with the result
-face on **up** and opposites summing to 7. Side faces use the other numbers.
+`tools/dice_art.py` draws every dice face (16×16, frame in the skin's tone) and the skin icons and writes their
+models and item definitions; edit it rather than the files. The cube is `from [1,0,1]` → `to [15,14,15]` with the
+same face on all six sides.
 
 `pack_format` in `pack.mcmeta` may need bumping when the client version changes.
