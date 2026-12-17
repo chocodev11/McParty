@@ -54,6 +54,7 @@ import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.inventory.EntityEquipment;
+import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayList;
@@ -630,7 +631,10 @@ public final class ShootingRangeMinigame implements Minigame, MinigameSession, M
             meta.itemName(messages.get("minigame.shooting-range-item-bow"));
             meta.setItemModel(BOW_MODEL);
             meta.setUnbreakable(true);
+            // Infinity keeps the one arrow; the enchantment stays out of sight
             meta.addEnchant(Enchantment.INFINITY, 1, true);
+            meta.setEnchantmentGlintOverride(false);
+            meta.addItemFlags(ItemFlag.HIDE_ENCHANTS);
         });
         return item;
     }
