@@ -1,0 +1,3 @@
+[toolchain]
+# azalea needs nightly; this one predates azalea 0.16 by a week
+channel = "nightly-2026-03-21"
