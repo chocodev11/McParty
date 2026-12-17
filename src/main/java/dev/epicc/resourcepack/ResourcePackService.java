@@ -308,7 +308,8 @@ public final class ResourcePackService {
                     }
                     String relative = name.substring("resourcepack/".length());
                     if (relative.isEmpty() || relative.equals("README.md")
-                            || relative.equals("assets/mcparty/font/images.json")) {
+                            || relative.equals("assets/mcparty/font/images.json")
+                            || relative.equals("assets/mcparty/font/bossbar.json")) {
                         continue;
                     }
                     zos.putNextEntry(new ZipEntry(relative));
@@ -321,6 +322,9 @@ public final class ResourcePackService {
 
                 zos.putNextEntry(new ZipEntry("assets/mcparty/font/images.json"));
                 zos.write(fontImages.resourcePackFontJson(entries).getBytes(StandardCharsets.UTF_8));
+                zos.closeEntry();
+                zos.putNextEntry(new ZipEntry("assets/mcparty/font/bossbar.json"));
+                zos.write(fontImages.resourcePackBossbarFontJson(entries).getBytes(StandardCharsets.UTF_8));
                 zos.closeEntry();
             }
         }

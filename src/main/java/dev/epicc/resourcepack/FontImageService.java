@@ -38,6 +38,13 @@ public final class FontImageService {
     private static final int POS_SPACE_BASE = 0xF011; // U+F011..U+F018 -> +1..+128
     private static final int MAX_SCALE = 256;
     private static final Key FONT_KEY = Key.key("mcparty", "images");
+    /**
+     * The images font, and through mcparty:bossbar_text the vanilla text bitmaps, drawn BOSSBAR_DROP px lower:
+     * vanilla draws a boss bar name 3 px under the screen top, so a panel round it would touch the top edge.
+     * bossbar_text.json lowers the vanilla bitmaps by the same amount.
+     */
+    public static final Key BOSSBAR_KEY = Key.key("mcparty", "bossbar");
+    public static final int BOSSBAR_DROP = 4;
     private static final Pattern PLACEHOLDER_ALIAS = Pattern.compile("%img_([a-z0-9_-]+)%");
     private static final Pattern VALID_ID = Pattern.compile("[a-z0-9_-]{1,64}");
 
@@ -294,10 +301,25 @@ public final class FontImageService {
         return buildFontJson(images.values(), packEntries, this::warn);
     }
 
+    /** The {@link #BOSSBAR_KEY} font: every image lowered, then the lowered vanilla text. */
+    public String resourcePackBossbarFontJson(Set<String> packEntries) {
+        return buildFontJson(images.values(), packEntries, null, BOSSBAR_DROP, "mcparty:bossbar_text");
+    }
+
     static String buildFontJson(
             Iterable<FontImageDefinition> defs,
             Set<String> packEntries,
             java.util.function.Consumer<String> warnings
+    ) {
+        return buildFontJson(defs, packEntries, warnings, 0, null);
+    }
+
+    static String buildFontJson(
+            Iterable<FontImageDefinition> defs,
+            Set<String> packEntries,
+            java.util.function.Consumer<String> warnings,
+            int drop,
+            String reference
     ) {
         StringBuilder json = new StringBuilder("{\n  \"providers\": [\n");
         json.append("    {\n      \"type\": \"space\",\n      \"advances\": {\n");
@@ -334,7 +356,7 @@ public final class FontImageService {
                     .append(jsonEscape(image.texture()))
                     .append("\",\n")
                     .append("      \"ascent\": ")
-                    .append(image.yPosition())
+                    .append(image.yPosition() - drop)
                     .append(",\n")
                     .append("      \"height\": ")
                     .append(image.scale())
@@ -343,6 +365,10 @@ public final class FontImageService {
                     .append(unicodeEscape(image.codepoint()))
                     .append("\"]\n")
                     .append("    }");
+        }
+        if (reference != null) {
+            json.append(",\n    {\n      \"type\": \"reference\",\n      \"id\": \"").append(reference)
+                    .append("\"\n    }");
         }
         json.append("\n  ]\n}\n");
         return json.toString();

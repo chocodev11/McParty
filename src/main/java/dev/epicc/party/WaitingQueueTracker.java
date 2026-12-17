@@ -49,7 +49,7 @@ final class WaitingQueueTracker {
 
         if (instance.hostId().isPresent()) {
             cancelCountdown(instance.id(), false, instance);
-            showWaitingBar(instance, messages.panel(messages.get(
+            showWaitingBar(instance, messages.bossPanel(messages.get(
                     "party.queue-bar-host",
                     "id", instance.shortId(),
                     "count", Integer.toString(instance.playerCount()),
@@ -63,7 +63,7 @@ final class WaitingQueueTracker {
         int max = instance.settings().maxPlayers();
         if (!config.autoStartEnabled() || count < min) {
             cancelCountdown(instance.id(), true, instance);
-            showWaitingBar(instance, messages.panel(messages.get(
+            showWaitingBar(instance, messages.bossPanel(messages.get(
                     "party.queue-bar-waiting",
                     "count", Integer.toString(count),
                     "min", Integer.toString(min),
@@ -146,7 +146,7 @@ final class WaitingQueueTracker {
     }
 
     private void updateCountdownBar(PartyInstance instance, QueueCountdown countdown) {
-        showWaitingBar(instance, messages.panel(messages.get(
+        showWaitingBar(instance, messages.bossPanel(messages.get(
                 "party.queue-bar-countdown",
                 "seconds", Integer.toString(countdown.secondsLeft),
                 "count", Integer.toString(instance.playerCount()),

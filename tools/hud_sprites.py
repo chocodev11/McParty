@@ -92,6 +92,8 @@ def title():
 # capitals to the descender row keeps a pixel free above and below; a taller one touches the next line. A body of
 # at most 7x7 leaves room for the outline. '#' is the shaded body, other letters flat DETAIL colours.
 HUD_SIZE = 9
+SWAP_ARROW = ["........#...", "........##..", "###########.", "############", "###########.", "........##..",
+              "........#..."]
 OCTAGON = ["..###..", ".#####.", "#######", "#######", "#######", ".#####.", "..###.."]
 ICONS = {
     "coin": [("gold", place(OCTAGON, ["g", "g", "g"], (2, 2)), 3)],
@@ -165,6 +167,10 @@ ICONS = {
         ".###.",
         "..#..",
     ], 3)],
+    # Board swap event, between the two players' heads in a title: two arrows passing each other on 14 rows, since
+    # 9 rows only hold a cross (titles have no neighbour line to touch)
+    "swap": [("gold", place(blank(12, 12), SWAP_ARROW, (0, 0)), 2),
+             ("magenta", place(blank(12, 12), [row[::-1] for row in SWAP_ARROW], (0, 5)), 2)],
 }
 
 # Queen health bar: BAR_CELLS cells of 3x5 between ink lines; full cells green, then gold, then red as they run
@@ -206,12 +212,14 @@ def build():
     for width in MIDS["rule"]:
         sprites[f"rule_m{width}"] = tile([rule_column()] * width)
     for name, layers in ICONS.items():
-        image = toned(layers, HUD_SIZE)
+        # An icon taller than the HUD row (titles only) keeps its own square
+        size = max(HUD_SIZE, max(len(rows) for _, rows, _ in layers) + 2)
+        image = toned(layers, size)
         for problem in lint(name, image, flat_colours(layers)):
             print(problem)
         # Keep the full height so every icon shares one baseline; trim the width so it advances only its ink
         left, _, right, _ = image.getbbox()
-        sprites[name] = image.crop((left, 0, right, HUD_SIZE))
+        sprites[name] = image.crop((left, 0, right, size))
     for filled in range(BAR_CELLS + 1):
         sprites[f"queen_bar_{filled}"] = queen_bar(filled)
     OUT.mkdir(parents=True, exist_ok=True)
@@ -221,7 +229,7 @@ def build():
 
 
 def preview(sprites, out, zoom=12):
-    names = ["coin", "star", "time", "check", "queen", "sword", "heart", "tnt", "armor", "diamond", "scout",
+    names = ["coin", "star", "time", "check", "queen", "sword", "heart", "tnt", "armor", "diamond", "scout", "swap",
              "queen_bar_10", "queen_bar_5", "queen_bar_2", "pill_l", "pill_m4", "pill_r", "rule_l", "rule_m8", "rule_r", "div"]
     width = sum(sprites[n].width * zoom + 16 for n in names) + 16
     height = max(sprites[n].height for n in names) * zoom * 2 + 48

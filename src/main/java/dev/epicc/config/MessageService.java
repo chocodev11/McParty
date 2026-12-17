@@ -44,7 +44,6 @@ public final class MessageService {
     private static final Pattern PILL = Pattern.compile("%pill_(context|time|rank|wealth|gain|loss):([^%<>]+)%");
     private static final Key IMAGES = Key.key("mcparty", "images");
     private static final Key SMALL = Key.key("mcparty", "small");
-    private static final Key TITLE = Key.key("mcparty", "title");
     private static final int HEAD_ADVANCE = 8;
 
     private final JavaPlugin plugin;
@@ -154,11 +153,24 @@ public final class MessageService {
      * width, so a centred line (boss bar, action bar) centres the panel.
      */
     public Component panel(Component content) {
+        return panel(content, IMAGES);
+    }
+
+    /**
+     * {@link #panel} for a boss bar name: panel and text drawn {@link FontImageService#BOSSBAR_DROP} px lower, so
+     * the panel keeps clear of the screen top. Text in a font of its own keeps its height.
+     */
+    public Component bossPanel(Component content) {
+        Key font = FontImageService.BOSSBAR_KEY;
+        return panel(Component.textOfChildren(content).font(font), font);
+    }
+
+    private Component panel(Component content, Key font) {
         if (!hasImage("bossbar_cap_l") || !hasImage("bossbar_cap_r") || !hasImage("bossbar_mid_1")) {
             return content;
         }
         return Component.textOfChildren(
-                Component.text(HudMarkup.panelBackground(width(content), fontImages::glyph)).font(IMAGES)
+                Component.text(HudMarkup.panelBackground(width(content), fontImages::glyph)).font(font)
                         .color(NamedTextColor.WHITE).shadowColor(ShadowColor.none()),
                 content,
                 space(HudMarkup.PANEL_PADDING - HudMarkup.PANEL_INSET)
@@ -199,16 +211,23 @@ public final class MessageService {
             int codePoint = text.codePointAt(i);
             i += Character.charCount(codePoint);
             glyphs++;
-            if (IMAGES.equals(font)) {
-                width += fontImages.advance(codePoint);
+            int image = IMAGES.equals(font) || FontImageService.BOSSBAR_KEY.equals(font)
+                    ? fontImages.advance(codePoint) : 0;
+            if (IMAGES.equals(font) || image != 0) {
+                width += image;
             } else {
                 GlyphWidths.Font glyphFont = SMALL.equals(font) ? GlyphWidths.Font.SMALL
-                        : TITLE.equals(font) ? GlyphWidths.Font.TITLE : GlyphWidths.Font.DEFAULT;
+                        : isTitle(font) ? GlyphWidths.Font.TITLE : GlyphWidths.Font.DEFAULT;
                 width += glyphWidths.advance(glyphFont, codePoint);
             }
         }
         // A bold glyph is drawn twice, one pixel apart, and advances one more
         return bold ? width + glyphs : width;
+    }
+
+    /** mcparty:title and its other hues, mcparty:title_&lt;tone&gt;, which share one shape. */
+    private static boolean isTitle(Key font) {
+        return font != null && font.namespace().equals("mcparty") && font.value().startsWith("title");
     }
 
     /** Advance of plain {@code text} in one of the text fonts. */

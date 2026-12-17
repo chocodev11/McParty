@@ -50,6 +50,24 @@ final class FontImageServiceTest {
     }
 
     @Test
+    void bossbarFontLowersEveryImageAndReferencesTheLoweredText() {
+        FontImageDefinition def = new FontImageDefinition("cap", "hud/bossbar_cap_l.png", 0xE040, 14, 10, 0, 0);
+        String json = FontImageService.buildFontJson(List.of(def),
+                Set.of("assets/mcparty/textures/hud/bossbar_cap_l.png"), null, FontImageService.BOSSBAR_DROP,
+                "mcparty:bossbar_text");
+        assertTrue(json.contains("\"ascent\": " + (10 - FontImageService.BOSSBAR_DROP) + ","));
+        assertTrue(json.contains("\"id\": \"mcparty:bossbar_text\""));
+    }
+
+    @Test
+    void bossbarTextFontLowersTheVanillaBitmapsAsFarAsTheImages() throws Exception {
+        String json = Files.readString(Path.of("resourcepack/assets/mcparty/font/bossbar_text.json"));
+        // Vanilla ascents: ascii and nonlatin_european 7, accented 10
+        assertTrue(json.contains("\"ascent\": " + (7 - FontImageService.BOSSBAR_DROP) + ","));
+        assertTrue(json.contains("\"ascent\": " + (10 - FontImageService.BOSSBAR_DROP) + ","));
+    }
+
+    @Test
     void fontImagesYmlHasUniqueNonReservedCodepointsAndExistingTextures() throws Exception {
         Path yamlPath = Path.of("src/main/resources/font-images.yml");
         assertTrue(Files.isRegularFile(yamlPath));

@@ -129,16 +129,19 @@ src/main/resources/
 resourcepack/                 # Dice models bundled into the plugin JAR
 tools/                        # Art generators; run from the repository root, read the PNG they render before keeping it
   palette.py                  # Design tokens shared by every art tool (brand gold, ink, pill tones, HUD ramps, icon tones)
-  title_font.py               # `mcparty:title` bitmap font (all-caps, Vietnamese marks, two-tone fill)
+  title_font.py               # `mcparty:title*` bitmap fonts (all-caps, Vietnamese marks, baked hue per font)
   small_font.py               # `mcparty:small` 5 px caps for labels (pills, short tags)
   glyph_widths.py             # Measures fonts like the client and writes glyph-widths.txt; rerun after any font change
-  hud_sprites.py              # Pill / rule / divider tiles and the coin, star, time and check HUD icons
+  hud_sprites.py              # Pill / rule / divider tiles, the 9 px HUD icons and the 14 px title swap icon
   ui_icons.py                 # 16x16 item icons from layered grids (space pins, hotbar icons), lint + contact sheet
+  dice_art.py                 # Dice faces (16 px, frame in the skin's tone), isometric skin icons, models and item definitions
   hud_preview.py              # Mock sidebars and action bar from the real PNGs and client metrics
   copy_check.py               # Flags art that matches a reference pack pixel for pixel
   bot_motion.py               # Downloads VPT action logs (cached in build/vpt) and writes bot-motion.txt
 datapack/                     # `mcparty:mcparty_sky*` biomes (NOT bundled; copied into the level world by hand)
 deploy/                       # Config templates for several game nodes behind Velocity
+loadtest/                     # Rust (azalea 0.16, protocol 775, pinned nightly): real-protocol client swarm that the server
+                              # matchmakes like players; measures what NMS bots cannot (movement packets, tracking, encoding)
 ```
 
 Persistent data at runtime:
@@ -269,7 +272,7 @@ WAITING → STARTING → PLAYING → ENDING → CLEANUP
    **Stars** (`board.stars.*`, `BoardStar`): one Star space on the path. A forward move (roll or Lucky boost, decided when the hop starts) that passes or lands on it buys a Star for `price` coins if the player has them; the Star then moves to a random normal space in `[last player + 2, leader + 8]` (`BoardSpaceDecorator.showStar` moves the marker). Reaching the last space adds `finish-bonus` stars once.
 6. After hops (and the recap) → controller-local `MinigameRunner` reveals a game this match has not played yet (`MinigameRegistry.pickFresh`; once all are played a new cycle starts, never with the game that closed the last one), loads any isolated arena clone, then starts a fresh session → `BoardEconomy` pays coins (×2 for Double Coins) and gives 1st/2nd/3rd a gold/silver/bronze die for the next roll → next round.
 7. The game ends when a player lands on the last space, or after `party.max-rounds` minigames (0 = off) → podium (`PartyPlayer.STANDING`: stars, then space, then coins; also used by the sidebar and standings menu) → podium titles (`MatchTitle`, from `PartyPlayer` match tallies) → career, titles and punishment saved through `StatsService` (humans only) → cleanup. The last human of a match of 3+ is punished: at the start of their next match `PunishmentHat` puts a PDC-tagged cauldron on their head (stripped at leave, cleanup, quit and join; `PrepListener` blocks moving it).
-8. Custom look: resource pack `resourcepack/` models `mcparty:dice_1`…`dice_6` plus skins `dice_<bronze|silver|gold|chaos>_<face>` (`DiceSkin`, `DiceItems`; chaos negatives as `m3`…`m1`), prompted by `ResourcePackService`.
+8. Custom look: resource pack `resourcepack/` models `mcparty:dice_1`…`dice_6` plus skins `dice_<bronze|silver|gold|chaos>_<face>` (`DiceSkin`, `DiceItems`; chaos negatives as `m3`…`m1`), prompted by `ResourcePackService`. Each face is a cube with the face on all six sides; in the GUI `items/<id>.json` (`select` on `display_context`) shows the skin's isometric icon with pips instead (`dice_icon`, `dice_<skin>_icon`). `tools/dice_art.py` writes all of them.
 
 **Resource pack** (`resourcepack/ResourcePackService`)
 
@@ -277,6 +280,9 @@ WAITING → STARTING → PLAYING → ENDING → CLEANUP
 - Bundled pack ships in the jar under `resourcepack/`; local mode writes its ZIP to `plugins/McParty/output/` without a deployed source directory.
 - Local: zip written to `plugins/McParty/output/<zip-name>`; SHA-1 of zip; serve `GET /mcparty.zip`; set `local.public-url` to a client-reachable URL (open firewall port).
 - `/partyadmin reload` reloads `config.yml` + `messages.yml`, re-applies party/board/minigame settings, and restarts the resource pack (re-zip + HTTP). Slime loader and seamless PE hook stay as at enable (server restart to change those).
+- Item model textures outside `textures/item/` (the `minigame/` icons) need a source in `assets/minecraft/atlases/items.json`, or the client draws the missing texture.
+- Ship no core shader overrides: their uniform blocks change between client versions (a 26.1 `gui.vsh` fails to link
+  on 26.2), and one failed shader makes the client drop the whole pack. Clients of several versions join through Via.
 - Prompt via `Player#setResourcePack(UUID, url, sha1, prompt, required)`; prompt/kick text from `messages.yml`. Status via `PlayerResourcePackStatusEvent`.
 - `send-on: party` (create/join) or `join` (login). Fail-open if disabled or setup fails.
 
@@ -429,9 +435,10 @@ and cooldowns apply. Stamp every hand-built click packet with `timestamp`, or Pa
 - A game gives its bots a brain in `go()` with `scope.drive(() -> new XBot(...))`; all twelve games do. Brains
   never tick while the scope is frozen or the bot is a spectator, and end with the scope.
 - Shared movement: `BotPath` (planned route), `BotCourse` (checkpoint races), `BotRoamer` (wander and flee),
-  `BotBridge` (backwards crouch bridging over gaps, L-shaped legs), `BotMelee` (aim, circle-strafe, swing on
-  cooldown). Routes come from a zombie that is never added to the world (`BotRouter`), at most four per tick
-  across all bots; `BotPath` replans only when the goal moved, the bot strayed or the route ran out.
+  `BotBridge` (backwards crouch bridging over gaps, L-shaped legs, pillars up beside walls), `BotMelee` (aim,
+  circle-strafe, swing on cooldown). Routes come from a zombie that is never added to the world (`BotRouter`; it
+  drops four blocks, a mob only three), at most four per tick across all bots; `BotPath` replans only when the goal
+  moved, the bot strayed or the route ran out, and cuts a route at the world border, which the pathfinder ignores.
 - Brains state intent only: `face`/`look`/`aim` set a look goal and `walkTo` a direction. `BotBody.tick()` (after
   the brain) turns the head with `BotAim` and then picks keys relative to where the head points, so glances and
   turns walk on with a strafe key. Act once `body.aimed(degrees)` holds, not right after `face`. `BotAim` and the
@@ -570,8 +577,12 @@ Tab-list text refreshes periodically but re-renders only when a viewer's inputs 
 
 - The accent color is `#fcca32`; use the MiniMessage `<#fcca32>` tag for McParty branding and accent text.
 - Titles and short title-sized cues use `<font:mcparty:title>` (all-caps pixel font with every Vietnamese letter,
-  generated by `tools/title_font.py`; other characters fall back to the default font). It is already bold and
-  carries a baked black outline that every text colour keeps, so do not add `<bold>` inside it.
+  generated by `tools/title_font.py`; other characters fall back to the default font). Its colours are baked like the
+  coin icon (outline, inline, two bands): `title` gold, `title_red`, `title_green`, `title_blue`, `title_magenta`, all
+  sharing one glyph table. The text colour multiplies the baked colours, so put no colour tag and no `<bold>` inside
+  them; `title_white` is the greyscale cut that takes the colour of a tag (Color Chaos calls).
+- A value built at run time that holds MiniMessage (item names from `messages.raw`, heads) goes through
+  `MessageService.ph(key, Component)`; `ph(key, String)` is unparsed and would print the tags.
 - Labels of a few words use `<font:mcparty:small>` (5 px caps, `tools/small_font.py`), never sentences. A label on a
   tinted pill is `%pill_<context|time|rank|wealth|gain|loss>:LABEL%` in `messages.yml`; `MessageService` expands it before the
   `%img_…%` aliases (`MessageService.pill(tone, label)` for labels built at run time). Tones and every other colour come from `tools/palette.py`.
@@ -582,7 +593,9 @@ Tab-list text refreshes periodically but re-renders only when a viewer's inputs 
   sidebar row is 9 px, and anything taller than the text touches the line above or below.
 - Lay out HUD text by measured advances, never by character counts: `MessageService.width(Component)` (fonts,
   sprites, bold, heads) and `width(Font, text)` read `glyph-widths.txt` and the sprite PNGs. `panel` centres content
-  on the dark boss-bar tiles, `rule(width)` draws the gold sidebar line. Rerun `tools/glyph_widths.py` after
+  on the dark boss-bar tiles (action bar), `bossPanel` does the same in the `mcparty:bossbar` font, which draws the
+  tiles and the vanilla text bitmaps (`font/bossbar_text.json`) `BOSSBAR_DROP` px lower so a boss bar panel keeps
+  clear of the screen top; `rule(width)` draws the gold sidebar line. Rerun `tools/glyph_widths.py` after
   changing a font; `GlyphWidthsTest` fails until the table matches the PNGs.
 - Deployed servers keep their own `messages.yml` and `font-images.yml`: when a change removes or renames an alias or
   key, tell the server owner to merge or delete both files.
@@ -735,7 +748,7 @@ Prefer incremental features that fit the current single-process, in-memory desig
 | `StandingsMenu` / `MinigamesInfoMenu` / `ParkourLeaderboardMenu` | Custom 36-slot `menu_bg` Chest GUIs (board standings, minigames info, parkour Top 5) |
 | `PartyInstance` / `PartyPlayer` / `PartyState` | Match state |
 | `BoardSlotRegistry` / `BoardSlot` / `BoardPath` | Board geometry |
-| `BoardSpaceLayout` / `BoardSpaceDecorator` | Deterministic board special spaces (`COIN`, `LUCKY`, `EVENT`, `TRAP`); recoloured pads in the party's clone, static `space_*` pin displays, the turning Star with its price tag and white ring, chunk tickets on marked pads |
+| `BoardSpaceLayout` / `BoardSpaceDecorator` | Deterministic board special spaces (`COIN`, `LUCKY`, `EVENT`, `TRAP`); recoloured pads in the party's clone, `space_*` pins and the Star standing upright and turning together (spawned without the path point's pitch), the Star's price tag and white ring, chunk tickets on marked pads |
 | `BoardTurnController` / `Dice` | Turn loop |
 | `BoardStar` / `StarSettings` | Star space position, purchase test and relocation (Bukkit-free, unit-tested) |
 | `SpotlightDirector` / `SpotlightCamera` / `ShotPath` | Landing spotlight sequencing, packet-only camera rig, camera poses (pure, unit-tested) |

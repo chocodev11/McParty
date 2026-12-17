@@ -1,0 +1,36 @@
+{
+  "providers": [
+    {
+      "type": "space",
+      "advances": {
+        " ": 4
+      }
+    },
+    {
+      "type": "bitmap",
+      "file": "mcparty:font/title_red.png",
+      "height": 16,
+      "ascent": 13,
+      "chars": [
+        "AaBbCcDdEeFfGgHh",
+        "IiJjKkLlMmNnOoPp",
+        "QqRrSsTtUuVvWwXx",
+        "YyZzĐđ0123456789",
+        "!?.,:;'\"-+=/()#%",
+        "_ÀàÁáẢảÃãẠạĂăẰằẮ",
+        "ắẲẳẴẵẶặÂâẦầẤấẨẩẪ",
+        "ẫẬậÈèÉéẺẻẼẽẸẹÊêỀ",
+        "ềẾếỂểỄễỆệÌìÍíỈỉĨ",
+        "ĩỊịÒòÓóỎỏÕõỌọÔôỒ",
+        "ồỐốỔổỖỗỘộƠơỜờỚớỞ",
+        "ởỠỡỢợÙùÚúỦủŨũỤụƯ",
+        "ưỪừỨứỬửỮữỰựỲỳÝýỶ",
+        "ỷỸỹỴỵ\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000"
+      ]
+    },
+    {
+      "type": "reference",
+      "id": "minecraft:default"
+    }
+  ]
+}
