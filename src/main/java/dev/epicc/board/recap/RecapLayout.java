@@ -15,8 +15,8 @@ public final class RecapLayout {
     public static final int CANVAS_WIDTH = 192;
     public static final int CANVAS_HEIGHT = 108;
     /** Art pixels between two spaces of a row, and between two rows (twice the turn's radius). */
-    public static final int PITCH = 16;
-    public static final int ROW_PITCH = 18;
+    public static final int PITCH = 18;
+    public static final int ROW_PITCH = 20;
     /** Rows of the canvas above the road, kept for the round pill. */
     public static final int HEADER = 16;
     /** Room left and right of the road for the turns. */

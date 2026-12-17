@@ -10,11 +10,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 final class RecapLayoutTest {
 
     @Test
-    void fiftyFiveSpacesFillTheCanvasInFiveRowsOfEleven() {
+    void fiftyFiveSpacesLieInFiveRowsOfElevenAsWideAsTheCanvas() {
         RecapLayout layout = RecapLayout.of(55);
         assertEquals(11, layout.columns());
         assertEquals(5, layout.rows());
-        assertEquals(1.0, layout.scale(), 1e-9);
+        assertEquals((11.0 * RecapLayout.PITCH + 2 * RecapLayout.SIDE) / RecapLayout.CANVAS_WIDTH, layout.scale(), 1e-9);
     }
 
     @Test

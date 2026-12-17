@@ -619,8 +619,9 @@ def coin_texture():
 
 
 # Round recap: every space is a 12 px tile on a 4 px road, one art pixel per texel. Tiles and tokens are centred on
-# the texture centre, which is the space's place on the road; a straight road runs between two space centres 16 px
-# apart, a turn joins the ends of two rows 18 px apart. Lit roads and the token are white, tinted by the plugin.
+# the texture centre, which is the space's place on the road; a straight road runs between two space centres
+# RECAP_PITCH apart, a turn joins the ends of two rows RECAP_ROW_PITCH apart (RecapLayout.PITCH and ROW_PITCH).
+# Lit roads and the token are white, tinted by the plugin.
 RECAP_TILE = ["#" * 10] * 10
 RECAP_TILES = {
     "normal": [("slate", RECAP_TILE, 2)],
@@ -631,7 +632,9 @@ RECAP_TILES = {
     "trap": [("red", place(RECAP_TILE, SYMBOLS["trap"][1], (4, 2)), 2)],
     "finish": [("steel", place(RECAP_TILE, SYMBOLS["finish"][1], (1, 1)), 2)],
 }
-TURN_RADIUS = 9
+RECAP_PITCH = 18
+RECAP_ROW_PITCH = 20
+TURN_RADIUS = RECAP_ROW_PITCH // 2
 
 
 def recap_tile(layers):
@@ -655,12 +658,16 @@ def paint(size, cells, colour, rim=None):
 
 
 def straight(step, width):
-    """Road cells of `width` rows from the left space centre (x 0) to the right one (x 16), `step` px lower there."""
-    return {(x, 8 + (step if x >= 8 else 0) + dy) for x in range(16) for dy in range(-(width // 2), width - width // 2)}
+    """Road cells of `width` rows from the left space centre (x 0) to the right one (x RECAP_PITCH), `step` px lower
+    there, on a square texture of RECAP_PITCH."""
+    mid = RECAP_PITCH // 2
+    return {(x, mid + (step if x >= mid else 0) + dy) for x in range(RECAP_PITCH)
+            for dy in range(-(width // 2), width - width // 2)}
 
 
 def turn(width):
-    """Road cells of a right-hand turn from a space centre at (8, 7) round to the one at (8, 25) below it."""
+    """Road cells of a right-hand turn from a space centre at (8, 16 - TURN_RADIUS) round to the one at
+    (8, 16 + TURN_RADIUS) below it."""
     cells = set()
     for t in range(49):
         angle = math.pi * t / 48
@@ -685,9 +692,9 @@ def recap_token():
 MODEL_TEXTURES = {
     "coin": coin_texture,
     **{f"recap_tile_{name}": (lambda layers=layers: recap_tile(layers)) for name, layers in RECAP_TILES.items()},
-    **{f"recap_road{suffix}": (lambda step=step: paint(16, straight(step, 4), RECAP_ROAD, RECAP_ROAD_EDGE))
+    **{f"recap_road{suffix}": (lambda step=step: paint(RECAP_PITCH, straight(step, 4), RECAP_ROAD, RECAP_ROAD_EDGE))
        for suffix, step in (("", 0), ("_up", -1), ("_down", 1))},
-    **{f"recap_road_lit{suffix}": (lambda step=step: paint(16, straight(step, 2), WHITE))
+    **{f"recap_road_lit{suffix}": (lambda step=step: paint(RECAP_PITCH, straight(step, 2), WHITE))
        for suffix, step in (("", 0), ("_up", -1), ("_down", 1))},
     "recap_turn": lambda: paint(32, turn(4), RECAP_ROAD, RECAP_ROAD_EDGE),
     "recap_turn_lit": lambda: paint(32, turn(2), WHITE),

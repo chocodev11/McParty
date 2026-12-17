@@ -410,8 +410,8 @@ public final class RecapScene {
         RecapLayout.Point left = a.x() < b.x() ? a : b;
         int step = layout.step(index);
         String suffix = step < 0 ? "_up" : step > 0 ? "_down" : "";
-        return sprite((lit ? "recap_road_lit" : "recap_road") + suffix, left.x() + 8, left.y(), layer, 16, 0.0f,
-                colour, null, null);
+        return sprite((lit ? "recap_road_lit" : "recap_road") + suffix, left.x() + RecapLayout.PITCH / 2.0, left.y(),
+                layer, RecapLayout.PITCH, 0.0f, colour, null, null);
     }
 
     private void step() {

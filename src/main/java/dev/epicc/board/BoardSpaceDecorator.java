@@ -29,33 +29,40 @@ import java.util.Set;
 
 /**
  * Marks the special board spaces. In the party's own board clone their pads are recoloured; over each floats a
- * static pin icon ({@code mcparty:space_<type>}). The Star gets a turning star, a price tag and a white ring on
- * its pad, all moved with it. Every marked pad's chunk keeps a plugin ticket, because the displays are not
- * persistent and would vanish with an unloaded chunk.
+ * pin icon ({@code mcparty:space_<type>}). The Star gets a star, a price tag and a white ring on its pad, all moved
+ * with it. Pins and the star stand upright and turn about the vertical axis together. Every marked pad's chunk keeps
+ * a plugin ticket, because the displays are not persistent and would vanish with an unloaded chunk.
  */
 public final class BoardSpaceDecorator {
 
-    /** Lowest height that clears a standing player and their first-person camera. */
-    private static final double PIN_Y = 2.40;
-    private static final double STAR_Y = 3.00;
-    private static final double PRICE_Y = 1.95;
-    private static final float STAR_SCALE = 1.25f;
+    // Heights above the pad: the dice hats of a player standing on it reach 2.9, and the 16 px icons leave a
+    // pixel row free at top and bottom, so a pin of scale s shows 7/16 * s either side of its centre
+    private static final float PIN_SCALE = 1.5f;
+    private static final double PIN_Y = 3.80;
+    private static final float STAR_SCALE = 1.875f;
+    private static final double STAR_Y = 4.30;
+    /** The price tag sits between the hats and the Star, 0.4 tall at its scale. */
+    private static final double PRICE_Y = 3.00;
     private static final float PRICE_SCALE = 1.6f;
-    private static final long STAR_TURN_TICKS = 10L;
+    private static final long TURN_TICKS = 10L;
+    private static final float QUARTER_TURN = (float) (Math.PI / 2);
     private static final Display.Brightness FULL_BRIGHT = new Display.Brightness(15, 15);
     private static final Color PRICE_BACKGROUND = Color.fromARGB(0xC0, 0x12, 0x14, 0x1C);
 
     private final JavaPlugin plugin;
     private final List<Entity> spawned = new ArrayList<>();
     private final List<Entity> starMarker = new ArrayList<>();
+    private final List<ItemDisplay> turning = new ArrayList<>();
     /** Original blocks of the Star's white ring, put back when it moves. */
     private final Map<Block, BlockData> starRing = new LinkedHashMap<>();
     private final Set<Long> tickets = new HashSet<>();
     private World world;
     private boolean paint;
-    private ItemDisplay star;
     private BukkitTask turnTask;
-    private float starAngle;
+    private float angle;
+    /** Bumped by {@link #clear()} and {@link #removeStar()}: a chunk that loads after it belongs to an old marker. */
+    private long padGeneration;
+    private long starGeneration;
 
     public BoardSpaceDecorator(JavaPlugin plugin) {
         this.plugin = plugin;
@@ -70,6 +77,7 @@ public final class BoardSpaceDecorator {
         // Only a party's own clone: it is thrown away with the party, so its pads never need restoring
         paint = paintPads && !world.getName().equals(slot.setupWorldName());
 
+        long generation = padGeneration;
         List<Location> points = slot.path().points();
         for (int i = 0; i < points.size(); i++) {
             BoardSpaceType type = layout.typeAt(i);
@@ -78,12 +86,21 @@ public final class BoardSpaceDecorator {
                 continue;
             }
             Location pad = points.get(i);
-            if (paint) {
-                paintPad(padBlock(pad), type);
-            }
-            spawned.add(spawnItem(pad, model, PIN_Y, 1.0f, Display.Billboard.VERTICAL));
-            keepLoaded(pad);
+            // A fresh clone has no chunk loaded: touching one here would load it synchronously, all in one tick
+            world.getChunkAtAsync(pad.getBlockX() >> 4, pad.getBlockZ() >> 4, chunk -> {
+                if (generation != padGeneration) {
+                    return;
+                }
+                if (paint) {
+                    paintPad(padBlock(pad), type);
+                }
+                ItemDisplay pin = spawnItem(pad, model, PIN_Y, PIN_SCALE);
+                spawned.add(pin);
+                turning.add(pin);
+                keepLoaded(pad);
+            });
         }
+        turn();
     }
 
     /** Moves the Star marker onto {@code pad}; {@code null} only removes it. */
@@ -92,36 +109,60 @@ public final class BoardSpaceDecorator {
         if (pad == null || world == null) {
             return;
         }
-        star = spawnItem(pad, "space_star", STAR_Y, STAR_SCALE, Display.Billboard.FIXED);
-        starMarker.add(star);
-        starMarker.add(spawnPrice(pad, price));
-        if (paint) {
-            Block centre = padBlock(pad);
-            for (int dx = -1; dx <= 1; dx++) {
-                for (int dz = -1; dz <= 1; dz++) {
-                    Block block = centre.getRelative(dx, 0, dz);
-                    if ((dx != 0 || dz != 0) && block.getType().isOccluding()) {
-                        starRing.put(block, block.getBlockData());
-                        block.setType(Material.WHITE_CONCRETE, false);
-                    }
+        long generation = starGeneration;
+        world.getChunkAtAsync(pad.getBlockX() >> 4, pad.getBlockZ() >> 4, chunk -> {
+            if (generation != starGeneration) {
+                return;
+            }
+            ItemDisplay star = spawnItem(pad, "space_star", STAR_Y, STAR_SCALE);
+            starMarker.add(star);
+            turning.add(star);
+            starMarker.add(spawnPrice(pad, price));
+            if (paint) {
+                paintStarRing(padBlock(pad));
+            }
+            keepLoaded(pad);
+        });
+        turn();
+    }
+
+    private void paintStarRing(Block centre) {
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                Block block = centre.getRelative(dx, 0, dz);
+                if ((dx != 0 || dz != 0) && block.getType().isOccluding()) {
+                    starRing.put(block, block.getBlockData());
+                    block.setType(Material.WHITE_CONCRETE, false);
                 }
             }
         }
-        keepLoaded(pad);
-        // A quarter turn per step, interpolated by the client: two packets a second
+    }
+
+    /** A quarter turn per step for every icon, interpolated by the client: two packets a second each. */
+    private void turn() {
+        if (turnTask != null) {
+            return;
+        }
         turnTask = plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
-            if (star == null || !star.isValid()) {
-                return;
+            angle = (angle + QUARTER_TURN) % (4 * QUARTER_TURN);
+            for (ItemDisplay icon : turning) {
+                if (icon.isValid()) {
+                    icon.setInterpolationDelay(0);
+                    icon.setInterpolationDuration((int) TURN_TICKS);
+                    icon.setTransformation(transformation(icon.getTransformation().getScale().x(), angle));
+                }
             }
-            starAngle += (float) (Math.PI / 2);
-            star.setInterpolationDelay(0);
-            star.setInterpolationDuration((int) STAR_TURN_TICKS);
-            star.setTransformation(transformation(STAR_SCALE, starAngle));
-        }, STAR_TURN_TICKS, STAR_TURN_TICKS);
+        }, TURN_TICKS, TURN_TICKS);
     }
 
     public void clear() {
+        padGeneration++;
         removeStar();
+        if (turnTask != null) {
+            turnTask.cancel();
+            turnTask = null;
+        }
+        turning.clear();
         removeAll(spawned);
         if (world != null) {
             for (long key : tickets) {
@@ -134,11 +175,8 @@ public final class BoardSpaceDecorator {
     }
 
     private void removeStar() {
-        if (turnTask != null) {
-            turnTask.cancel();
-            turnTask = null;
-        }
-        star = null;
+        starGeneration++;
+        turning.removeAll(starMarker);
         removeAll(starMarker);
         starRing.forEach((block, data) -> block.setBlockData(data, false));
         starRing.clear();
@@ -188,15 +226,16 @@ public final class BoardSpaceDecorator {
         };
     }
 
-    private ItemDisplay spawnItem(Location pad, String model, double height, float scale,
-                                  Display.Billboard billboard) {
+    /** An upright icon at the current turn: a path point keeps the setup player's look, which would tilt it. */
+    private ItemDisplay spawnItem(Location pad, String model, double height, float scale) {
         ItemStack icon = new ItemStack(Material.PAPER);
         icon.editMeta(meta -> meta.setItemModel(new NamespacedKey("mcparty", model)));
-        return world.spawn(pad.clone().add(0.0, height, 0.0), ItemDisplay.class, d -> {
+        Location at = new Location(world, pad.getX(), pad.getY() + height, pad.getZ());
+        return world.spawn(at, ItemDisplay.class, d -> {
             d.setItemStack(icon);
-            d.setBillboard(billboard);
+            d.setBillboard(Display.Billboard.FIXED);
             d.setItemDisplayTransform(ItemDisplay.ItemDisplayTransform.FIXED);
-            d.setTransformation(transformation(scale, 0f));
+            d.setTransformation(transformation(scale, angle));
             d.setBrightness(FULL_BRIGHT);
             d.setPersistent(false);
             d.setShadowRadius(0f);
