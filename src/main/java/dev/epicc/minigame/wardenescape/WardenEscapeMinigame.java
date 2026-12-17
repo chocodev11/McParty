@@ -19,6 +19,7 @@ import dev.epicc.minigame.RaceTracker;
 import dev.epicc.minigame.RankedResult;
 import dev.epicc.minigame.RecordKind;
 import dev.epicc.minigame.greybox.Marker;
+import dev.epicc.party.PartyPlayArea;
 import net.kyori.adventure.bossbar.BossBar;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -129,7 +130,8 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
             scope.finish(new MinigameResult());
             return;
         }
-        world = context.arena().get().playArea().world();
+        PartyPlayArea area = context.arena().get().playArea();
+        world = area.world();
 
         scope.protectFromDamage();
         scope.lockInventory();
@@ -138,7 +140,7 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
         placePlayers();
         scope.fadePlayers();
         CoinPickups.spawn(scope, context.plugin(), world, layout.coins(), new ItemStack(Material.ECHO_SHARD), this::collectShard);
-        chase = new WardenChase(scope, world, layout.line());
+        chase = new WardenChase(scope, world, layout.line(), area.boundary().minY());
         hud = MatchHud.attach(scope, displayName(), false);
         updateStandings();
         IntroSequence.run(scope, displayName(), this::go, "minigame.warden-run-rules");

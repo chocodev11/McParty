@@ -12,7 +12,7 @@ import java.util.function.IntConsumer;
 /**
  * Warden Escape stand-in: an endless run. One straight road of about 720 blocks crosses what is left of a deep-dark
  * city that broke up into floating rock over the void, and nobody is meant to reach its end: the giant Warden climbs
- * out of its {@code den} behind the start, speeds up, and tears the road out under whoever it reaches. The racing
+ * out of its {@code den} behind the start, speeds up, and tears the whole city down behind it. The racing
  * line ({@code route}) keeps to x 0.5 the whole way, with a point at every change of height and at both lips of every
  * gap. Each district sets its own lamps into the curbs, so the road reads at night:
  * <ol>
@@ -26,8 +26,8 @@ import java.util.function.IntConsumer;
  * </ol>
  * Five times the road forks round a slot in the rock: the middle keeps the line, the narrow way beside it holds
  * the echo shards ({@code coin}). Past the plaza, everything a runner can stand on lies within {@link #TEAR} of the
- * line and at most 3 below it, so a full chase leaves nothing behind; the ruined walls and the scenery stand further
- * out and too high to climb. A runner below {@link #FALL_Y} has fallen.
+ * line and at most 3 below it; the ruined walls and the scenery stand further out and too high to climb. A runner
+ * below {@link #FALL_Y} has fallen.
  */
 public final class WardenRun {
 
@@ -42,7 +42,7 @@ public final class WardenRun {
     static final int START_ROW = -4;
     /** First row past the plaza: from here on everything a runner can stand on lies within the tear. */
     static final int GATE_ROW = 7;
-    /** The chase tears out the columns from x -TEAR to TEAR around the line at x 0.5. */
+    /** Past the plaza, everything a runner can stand on lies from x -TEAR to TEAR around the line at x 0.5. */
     static final int TEAR = 8;
 
     private static final int SPAWNS = 16;

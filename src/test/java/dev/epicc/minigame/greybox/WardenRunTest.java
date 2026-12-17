@@ -118,8 +118,8 @@ class WardenRunTest {
     }
 
     /**
-     * The chase tears out 8 blocks to each side of the line, from the block under its feet (down to 3 under them) to
-     * 9 above: everything a runner reaches past the plaza lies in there, with room to jump above it.
+     * Everything a runner reaches past the plaza lies within 8 blocks of the line, standing from 2 under its floor to
+     * 9 above, with room to jump above it.
      */
     @Test
     void everythingReachablePastThePlazaLiesInTheTear() {

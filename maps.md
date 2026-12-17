@@ -87,7 +87,7 @@ All 12 minigames of `minigamesv2.md` have a generated demo map. Needs `slime.ena
 | `king_of_the_hill_arena` | `/partyadmin greybox generate king_of_the_hill` | The World Tree: 16 launches, nine stages one and a half turns up a colossal trunk, a 23-wide glade in the crown |
 | `block_jump_arena` | `/partyadmin greybox generate hopper` | A giant's workbench as the 96×96 fall plane |
 | `mini_skywars_arena` | `/partyadmin greybox generate mini_skywars` | Crystal isles: 8 player islands, 4 satellites, two-level centre |
-| `warden_escape_arena` | `/partyadmin greybox generate warden_escape` | Endless run: one straight road of ≈720 blocks over the void through six ruined deep-dark districts; the Warden climbs out of the `den` behind 16 spawns and tears the road out behind the runners |
+| `warden_escape_arena` | `/partyadmin greybox generate warden_escape` | Endless run: one straight road of ≈720 blocks over the void through six ruined deep-dark districts; the Warden climbs out of the `den` behind 16 spawns and tears the whole map down behind the runners |
 | `antwar_arena` | `/partyadmin greybox generate antwar` | 12 colony chambers around a diamond hall inside a 64×64×20 mine |
 
 - **Checked:** unit tests on every blueprint, previews rendered with the game's textures, and a review round that scored the maps 7.7–8.3 of 10. **Not checked:** anything on a running server (lighting, ring models, Warden AI, real flight feel).
@@ -97,7 +97,7 @@ All 12 minigames of `minigamesv2.md` have a generated demo map. Needs `slime.ena
 
 - Spleef: the two lower layers are lit by invisible `light` blocks halfway between the floors. Their snow reads warm yellow under block light.
 - The generators set no world time. Laser Tag and Warden Escape switch to night themselves; Hot Potato keeps the default time, although its plaza has a night theme.
-- Warden Escape: there is no finish; the Warden follows the `route` line from the `den`, speeds up over the match and tears out everything within 8 blocks of the line, so nobody reaches the last platform and the last runner wins. The road is 5 wide between its curbs, 3 on the forks and in the last district.
+- Warden Escape: there is no finish; the Warden follows the `route` line from the `den`, speeds up over the match and tears out every block within 64 of the line, from the bottom of the arena up, so nobody reaches the last platform and the last runner wins. The road is 5 wide between its curbs, 3 on the forks and in the last district.
 - Template names `speed_race_arena` and `laser_tag_arena` differ from `speed_race_ashstone` and `laser_tag_port` in `minigamesv2.md`.
 
 ### Markers for a hand-built map
