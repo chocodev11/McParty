@@ -138,7 +138,7 @@ public final class BlockJumpWorkshop {
         // on the hub of the rose, looking at the lamp
         MinigameArenaSpec arena = new MinigameArenaSpec(TEMPLATE, 0.0, GROUND, 0.0, -135.0f, 0.0f,
                 LOW, GROUND - 2, LOW, HIGH, GROUND + HEIGHT + 3, HIGH);
-        return new GreyboxMap(ID, "Block Jump", arena, v, markers);
+        return new GreyboxMap(ID, "Xưởng Mộc", arena, v, markers);
     }
 
     private static void tableTop(Voxels v) {

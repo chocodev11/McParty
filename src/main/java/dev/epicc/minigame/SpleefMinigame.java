@@ -48,6 +48,7 @@ import java.util.function.Consumer;
  */
 public final class SpleefMinigame implements Minigame, MinigameSession, MatchListener {
 
+    public static final String ID = "spleef";
     private static final float POWERUP_SCALE = 0.8f;
     private static final int FLOOR_SEARCH_ATTEMPTS = 32;
     private static final int TNT_AMOUNT = 3;
@@ -110,7 +111,7 @@ public final class SpleefMinigame implements Minigame, MinigameSession, MatchLis
 
     @Override
     public String id() {
-        return "spleef";
+        return ID;
     }
 
     @Override

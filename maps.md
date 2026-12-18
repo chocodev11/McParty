@@ -82,13 +82,17 @@ All 12 minigames of `minigamesv2.md` have a generated demo map. Needs `slime.ena
 | `spleef_arena` | `/partyadmin spleef generate` | The snow layers inside an icy mountain bowl |
 | `color_chaos_arena` | `/partyadmin colorchaos generate` | The floor inside a colonnaded stone hall |
 | `speed_race_arena` | `/partyadmin greybox generate speed_race` | U-shaped track in a copper-mine canyon over slag |
+| `red_light_arena` | `/partyadmin greybox generate red_light` | 16 x 90 dark boulevard between building rows, three gantries and a signal tower at the end |
 | `shooting_range_arena` | `/partyadmin greybox generate shooting_range` | Farm: a 12-player deck and moving target lanes |
 | `laser_tag_arena` | `/partyadmin greybox generate laser_tag` | Neon city district at night, 80×80 on two levels: four themed quarters round a plaza, 16 spawns, 8 jump pads, 12 bridges |
 | `king_of_the_hill_arena` | `/partyadmin greybox generate king_of_the_hill` | The World Tree: 16 launches, nine stages one and a half turns up a colossal trunk, a 23-wide glade in the crown |
 | `block_jump_arena` | `/partyadmin greybox generate hopper` | A giant's workbench as the 96×96 fall plane |
 | `mini_skywars_arena` | `/partyadmin greybox generate mini_skywars` | Crystal isles: 8 player islands, 4 satellites, two-level centre |
+| `brawl_arena` | `/partyadmin greybox generate brawl` | Forge yard "Lò Rèn", 41×41 behind a battlement wall: a sunken pit with a forge stack in the middle, four copper lanes, cover walls, 8 spawn bays |
 | `warden_escape_arena` | `/partyadmin greybox generate warden_escape` | Endless run: one straight road of ≈720 blocks over the void through six ruined deep-dark districts; the Warden climbs out of the `den` behind 16 spawns and tears the whole map down behind the runners |
 | `antwar_arena` | `/partyadmin greybox generate antwar` | 12 colony chambers around a diamond hall inside a 64×64×20 mine |
+| `sumo_arena` | `/partyadmin greybox generate sumo` | A round stone dais of radius 11, two layers thick, on a pedestal in a crater lake: pale core, dark ring, 12 spawns, 8 brick pillars in the water |
+| `musical_chairs_arena` | `/partyadmin greybox generate musical_chairs` | Chair hall: a walled banquet courtyard (29×29 of play space) with a fountain, four banquet tables to run round, 16 seats in three rings, 16 spawns |
 
 - **Checked:** unit tests on every blueprint, previews rendered with the game's textures, and a review round that scored the maps 7.7–8.3 of 10. **Not checked:** anything on a running server (lighting, ring models, Warden AI, real flight feel).
 - **Elytra scale:** the demo follows the spec (600–900 long, 100–160 drop), which is about 1 in 7. A glider holds 25–30 blocks/s on that slope; the reference scale (≈1,400 long, ≈290 drop) needs 1 in 5 and dives at 40+ blocks/s, so it is a different course, not a bigger copy. The decision in §4 M2 stays open.
@@ -102,18 +106,24 @@ All 12 minigames of `minigamesv2.md` have a generated demo map. Needs `slime.ena
 
 ### Markers for a hand-built map
 
-The eight marker-driven games read these kinds from `minigame-maps.yml`. Place them with `/partyadmin map <id> marker <kind>`; the order you place them in matters where the table says so. A marker keeps your yaw, so look where a respawned player should look. The game stays disabled while a required kind is missing.
+The eight marker-driven games read these kinds from `minigame-maps.yml`. Place them with `/partyadmin map <id> marker <kind>`; the order you place them in matters where the table says so. A marker keeps your yaw, so look where a respawned player should look. A map stays off while a required kind is missing. A further map of a game is `<id>@<variant>` (for example `laser_tag@shipyard`) with the same kinds; name it with `/partyadmin map <id> name <text>`.
 
 | Game | Required | Optional |
 |------|----------|----------|
 | `laser_tag` | `spawn` ×2 or more | `jump_pad` (2×2, launches along its yaw) |
 | `shooting_range` | `spawn`, `target` (pen spots) | `rail_start` + `rail_end` paired by order, `golden`, `pickup` |
 | `speed_race` | `spawn`; `checkpoint` in track order; one `finish`; two `plane` corners and one `kill` height for each checkpoint, then for the finish | `gate` (start barrier blocks), `coin`, `trampoline`, `boost`, `fan` + `fan_top` paired by order |
+| `red_light` | As `speed_race` (the same layout parser: `spawn`, `checkpoint`, one `finish`, `plane`, `kill`) | `light` (one block per lamp; repainted lime, yellow or red concrete as the light changes) |
 | `hopper` | one `center`; `spawn` ×2 or more, in order around it | — |
 | `king_of_the_hill` | `spawn` ×2 or more; `corridor_min` + `corridor_max` build boxes, the first ones matching the spawns; `checkpoint`; one `hill`; one `fall` height | `route` (waypoints from the launch to the hill, in order; bots follow them) |
 | `mini_skywars` | `spawn` ×2 or more; at least as many `chest`; one `fall` height | `chest_satellite`, `chest_t2`, `chest_t3` |
+| `brawl` | `spawn` ×4 or more, yaw toward the middle (a respawn picks the one out of sight of the others) | one `pit` (middle of the hole, `minigame.brawl.pit-radius` around it pays the bonus), one `fall` height |
 | `warden_escape` | `spawn` ×2 or more; one `den` behind them; `route` points in running order, from behind the spawns to the last platform; one `fall` height | `coin`, `shrieker` (use `block`) |
 | `antwar` | one `center`; `spawn` ×2 or more and one `core` each, paired by order and evenly spaced around it | `diamond` |
+| `sumo` | one `center` on the floor surface (its y is the floor's top block + 1); one `edge` on the rim (its distance to `center` is the start radius); one `fall` height one block under the floor and above the water, and above the arena's lowest block | `spawn` (in ring order, spread by player count; a ring round `center` is used when too few stand on the floor) |
+| `musical_chairs` | `seat` ×2 or more (yaw = the way the sitter faces; at least 12 on a map for 8 players, never fewer than the players) | `spawn`, one `fall` height |
+| `hot_potato@<variant>` | — | `spawn` (spread as far apart as the player count allows; else a ring round the arena spawn) |
+| `spleef@<variant>` | one `fall` height; one `floor` per floor at its block height, evenly spaced | — |
 
 ---
 

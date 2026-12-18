@@ -49,6 +49,9 @@ import java.util.function.Consumer;
 /**
  * Speed Race: a downhill obstacle track with trampolines, updrafts, boost pads and coins that speed racers up.
  * Checkpoints count in order only; falling or touching lava costs a stop at the last one.
+ * <p>
+ * With a {@link LightRule} the same race is Red Light: racers see each other, a traffic light decides when they may
+ * run, and moving under a red light costs the same stop. It keeps no records.
  */
 public final class SpeedRaceMinigame implements Minigame, MinigameSession, MatchListener {
 
@@ -63,6 +66,8 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
     private final SpeedRaceLayout layout;
     private final List<Integer> coinRewards;
     private final TrackProgress progress;
+    /** Null for a plain Speed Race. */
+    private final LightRule light;
 
     private final Map<UUID, Marker> grid = new HashMap<>();
     private final Map<UUID, Integer> bonus = new HashMap<>();
@@ -73,26 +78,33 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
     private MatchHud hud;
     private RaceKit kit;
     private RaceTracker race;
+    private LightRun run;
     private World world;
     private long tick;
     private int ticksLeft;
 
     public SpeedRaceMinigame(SpeedRaceSettings settings, ArenaMap map, SpeedRaceLayout layout, List<Integer> coinRewards) {
+        this(settings, map, layout, coinRewards, null);
+    }
+
+    public SpeedRaceMinigame(SpeedRaceSettings settings, ArenaMap map, SpeedRaceLayout layout, List<Integer> coinRewards,
+                             LightRule light) {
         this.settings = settings;
         this.map = map;
         this.layout = layout;
         this.coinRewards = coinRewards;
         this.progress = new TrackProgress(layout.poses());
+        this.light = light;
     }
 
     @Override
     public String id() {
-        return ID;
+        return light == null ? ID : LightRule.ID;
     }
 
     @Override
     public String displayName() {
-        return "Speed Race";
+        return light == null ? "Speed Race" : LightRule.NAME;
     }
 
     @Override
@@ -102,7 +114,7 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
 
     @Override
     public MinigameSession createSession() {
-        return new SpeedRaceMinigame(settings, map, layout, coinRewards);
+        return new SpeedRaceMinigame(settings, map, layout, coinRewards, light);
     }
 
     @Override
@@ -120,7 +132,7 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
         scope.lockInventory();
         kit = new RaceKit(scope, context, settings.resetCooldownTicks());
         // Faded first: the visibility switch handed out with the kit starts from the faded look
-        if (settings.invisibleRacers()) {
+        if (settings.invisibleRacers() && light == null) {
             scope.fadePlayers();
         }
         placePlayers();
@@ -128,8 +140,12 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
         coin.editMeta(meta -> meta.setItemModel(COIN_MODEL));
         CoinPickups.spawn(scope, context.plugin(), world, layout.coins(), coin, this::collectCoin);
         hud = MatchHud.attach(scope, displayName(), false);
+        if (light != null) {
+            run = new LightRun(light, scope, hud, messages, race, world, this::respawn);
+        }
         updateStandings();
-        IntroSequence.run(scope, displayName(), this::go, "minigame.speed-race-started");
+        IntroSequence.run(scope, displayName(), this::go,
+                light == null ? "minigame.speed-race-started" : "minigame.red-light-started");
     }
 
     private void placePlayers() {
@@ -144,7 +160,9 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
             player.addPotionEffect(effect(PotionEffectType.SPEED, PotionEffect.INFINITE_DURATION,
                     settings.baseSpeedAmplifier()));
             kit.giveReset(player, 0);
-            kit.giveToggle(player);
+            if (light == null) {
+                kit.giveToggle(player);
+            }
             player.getInventory().setHeldItemSlot(0);
         }
     }
@@ -153,17 +171,26 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
         for (Marker block : layout.barrier()) {
             location(block).getBlock().setType(Material.AIR, false);
         }
-        ticksLeft = settings.timeoutSeconds() * 20;
+        ticksLeft = (light == null ? settings.timeoutSeconds() : light.settings().durationSeconds()) * 20;
+        if (run != null) {
+            run.start();
+        }
         scope.repeating(1L, 1L, this::tick);
-        scope.drive(() -> new BotCourse(
-                layout.poses().stream().map(pose -> new Vector(pose.x(), pose.y(), pose.z())).toList(),
-                race::step, true));
+        scope.drive(() -> {
+            BotCourse course = new BotCourse(
+                    layout.poses().stream().map(pose -> new Vector(pose.x(), pose.y(), pose.z())).toList(),
+                    race::step, true);
+            return run == null ? course : new LightBot(course, run);
+        });
     }
 
     private void tick() {
         tick++;
         ticksLeft--;
         hud.clock(ticksLeft);
+        if (run != null) {
+            run.tick();
+        }
         if (tick % 2 == 0) {
             for (Player player : scope.onlinePlayers()) {
                 ride(player);
@@ -315,6 +342,9 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
         scope.hold(player, settings.resetPenaltyTicks());
         player.setFireTicks(0);
         player.playSound(player, Sound.ENTITY_ENDERMAN_TELEPORT, 0.6f, 0.8f);
+        if (run != null) {
+            run.rebase(id);
+        }
     }
 
     @Override
@@ -342,8 +372,13 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
 
     private void finish() {
         updateStandings();
-        scope.conclude(RankedResult.of(race.ranked(), coinRewards, bonus, settings.bonusCoinCap())
-                .withRecords(RecordKind.TIME, race.finishTimes()));
+        MinigameResult result = RankedResult.of(race.ranked(), coinRewards, bonus, settings.bonusCoinCap());
+        if (run == null) {
+            result.withRecords(RecordKind.TIME, race.finishTimes());
+        } else {
+            hud.clearBar();
+        }
+        scope.conclude(result);
     }
 
     @Override

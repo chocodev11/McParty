@@ -15,7 +15,7 @@ public final class BoardSlot {
     private String slimeTemplate;
     private final SlotBoundary boundary;
     private final BoardPath path;
-    private Location spawn;
+    private final Location spawn;
     private final BoardSlotLease lease = new BoardSlotLease();
 
     public BoardSlot(
@@ -44,10 +44,6 @@ public final class BoardSlot {
     public BoardPath path() { return path; }
     public Location spawn() { return spawn != null ? spawn.clone() : null; }
     public UUID claimedBy() { return lease.holder(); }
-
-    public void setSpawn(Location spawn) {
-        this.spawn = spawn != null ? spawn.clone() : null;
-    }
 
     public void setSlimeTemplate(String slimeTemplate) {
         this.slimeTemplate = slimeTemplate != null ? slimeTemplate.trim() : "";

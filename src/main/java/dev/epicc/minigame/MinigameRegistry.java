@@ -1,7 +1,6 @@
 package dev.epicc.minigame;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,38 +26,35 @@ public final class MinigameRegistry {
         if (id != null) byId.remove(id.toLowerCase());
     }
 
-    public Optional<Minigame> get(String id) {
-        if (id == null) {
+    /** The game with this id (all of its maps), or one map by its {@code <id>@<variant>} key. */
+    public Optional<Minigame> get(String key) {
+        if (key == null) {
             return Optional.empty();
         }
-        return Optional.ofNullable(byId.get(id.toLowerCase()));
+        return key.indexOf(ArenaMap.VARIANT) < 0 ? Optional.ofNullable(byId.get(key.toLowerCase())) : map(key);
     }
 
-    public Collection<Minigame> all() {
-        return List.copyOf(byId.values());
-    }
-
-    public List<String> ids() {
-        return new ArrayList<>(byId.keySet());
-    }
-
-    public List<String> displayNames() {
-        List<String> names = new ArrayList<>(byId.size());
-        for (Minigame m : byId.values()) {
-            names.add(m.displayName());
+    /** The map with this key; a plain id names the first map of its game. */
+    public Optional<Minigame> map(String key) {
+        Minigame game = key == null ? null : byId.get(ArenaMap.gameId(key).toLowerCase());
+        if (game == null) {
+            return Optional.empty();
         }
-        return names;
+        return game.maps().stream().filter(map -> map.mapKey().equalsIgnoreCase(key)).findFirst();
     }
 
-    /** Names shown on the reveal roulette: excludes dummy placeholders once real games exist. */
-    public List<String> rouletteNames() {
-        List<String> real = new ArrayList<>(byId.size());
-        for (Minigame m : byId.values()) {
-            if (!(m instanceof DummyMinigame)) {
-                real.add(m.displayName());
+    /** Every game id, then the key of each further map of that game; the dummy only while no real game exists. */
+    public List<String> ids() {
+        List<String> ids = new ArrayList<>(byId.size());
+        for (Minigame game : realGames()) {
+            ids.add(game.id());
+            for (Minigame map : game.maps()) {
+                if (!map.mapKey().equalsIgnoreCase(game.id())) {
+                    ids.add(map.mapKey());
+                }
             }
         }
-        return real.isEmpty() ? displayNames() : real;
+        return ids;
     }
 
     /** Active minigame definitions (falls back to all registered definitions if only dummies exist). */
@@ -72,14 +68,9 @@ public final class MinigameRegistry {
         return real.isEmpty() ? List.copyOf(byId.values()) : real;
     }
 
-    /** Real games only; dummies stay roulette names and are picked just when nothing else exists. */
-    public Minigame pickRandom() {
-        return pickFresh(Set.of(), null);
-    }
-
     /**
-     * Like {@link #pickRandom()}, but never a game in {@code played}. Once every game has been played,
-     * any game except {@code last}, so a new cycle does not open with the game that closed the old one.
+     * A real game not in {@code played}; dummies are picked only when nothing else exists. Once every game has been
+     * played, any game except {@code last}, so a new cycle does not open with the game that closed the old one.
      */
     public Minigame pickFresh(Set<String> played, String last) {
         List<Minigame> pool = realGames();

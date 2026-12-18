@@ -113,7 +113,7 @@ public final class AntwarNest {
         markers.add(Marker.at("center", 0.5, FLOOR, 0.5));
         MinigameArenaSpec arena = new MinigameArenaSpec(TEMPLATE, 0.5, FLOOR, 0.5, 0.0f, 0.0f,
                 LOW - 1, BOTTOM - 1, LOW - 1, HIGH + 1, TOP + 1, HIGH + 1);
-        return new GreyboxMap(ID, "Antwar", arena, v, markers);
+        return new GreyboxMap(ID, "Mỏ Đá", arena, v, markers);
     }
 
     /** 0 centre, 1 middle, 2 outer ring; -1 in the corners, which hold no ore. */

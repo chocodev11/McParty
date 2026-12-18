@@ -46,6 +46,8 @@ import java.util.function.Consumer;
  */
 public final class ColorChaosMinigame implements Minigame, MinigameSession, MatchListener {
 
+    public static final String ID = "color_chaos";
+
     private enum Phase {
         PAINT, CALL, DROP
     }
@@ -139,7 +141,7 @@ public final class ColorChaosMinigame implements Minigame, MinigameSession, Matc
 
     @Override
     public String id() {
-        return "color_chaos";
+        return ID;
     }
 
     @Override

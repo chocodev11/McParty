@@ -30,22 +30,4 @@ public record HologramDefinition(
         permission = permission == null ? "" : permission;
         scope = scope == null || scope.isBlank() ? "global" : scope.toLowerCase(java.util.Locale.ROOT);
     }
-
-    public List<String> activeLines(long tick) {
-        if (frames.isEmpty()) {
-            return lines;
-        }
-        long total = 0L;
-        for (HologramFrame frame : frames) {
-            total += frame.durationTicks();
-        }
-        long position = total == 0 ? 0 : Math.floorMod(tick, total);
-        for (HologramFrame frame : frames) {
-            if (position < frame.durationTicks()) {
-                return frame.lines();
-            }
-            position -= frame.durationTicks();
-        }
-        return frames.getLast().lines();
-    }
 }

@@ -223,12 +223,6 @@ public final class YamlHologramRepository {
         return value;
     }
 
-    private static String requiredString(ConfigurationSection section, String path) {
-        String value = section.getString(path);
-        if (value == null || value.isBlank()) throw new IllegalArgumentException("missing " + path);
-        return value;
-    }
-
     private static String string(ConfigurationSection section, String path, String fallback) {
         return section == null ? fallback : section.getString(path, fallback);
     }

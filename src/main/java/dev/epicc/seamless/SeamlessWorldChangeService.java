@@ -57,10 +57,6 @@ public final class SeamlessWorldChangeService {
         }
     }
 
-    public boolean isActive() {
-        return active;
-    }
-
     /**
      * Show the transition overlay, then teleport with a seamless same-env world
      * change when possible.

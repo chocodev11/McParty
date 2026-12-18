@@ -83,7 +83,7 @@ public final class ShootingRangeFarm {
         texture(v);
         MinigameArenaSpec arena = new MinigameArenaSpec(TEMPLATE, 0.0, DECK, 1.5, 180.0f, 0.0f,
                 -23, GROUND - 4, -52, 22, GROUND + 20, BACK);
-        return new GreyboxMap(ID, "Shooting Range", arena, v, markers());
+        return new GreyboxMap(ID, "Nông Trại", arena, v, markers());
     }
 
     /** Block row covering the depths {@code depth} to {@code depth + 1} in front of the deck. */

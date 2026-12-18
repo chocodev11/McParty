@@ -97,7 +97,7 @@ public final class SkywarsCrystalIsles {
         markers.add(Marker.at("fall", 0.5, GROUND - 20, 0.5));
         MinigameArenaSpec arena = new MinigameArenaSpec(TEMPLATE, 0.5, GROUND, 7.5, 180.0f, 0.0f,
                 -BORDER, 40, -BORDER, BORDER, 160, BORDER);
-        return new GreyboxMap(ID, "Mini Skywars", arena, v, markers);
+        return new GreyboxMap(ID, "Đảo Pha Lê", arena, v, markers);
     }
 
     private static void playerIsland(Voxels v, Pose pose, List<Marker> markers) {

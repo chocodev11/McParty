@@ -85,16 +85,17 @@ public final class BotBridge {
             face = hold.against().getFace(hold.fill());
             support = hold.against();
         }
-        if (!front.isPassable() && !placed.contains(front)) {
+        Block feet = front.getRelative(BlockFace.UP);
+        // Along its own bridge it backs on, unless something on it blocks the way, which only a walk forward climbs
+        if (!front.isPassable() && (!placed.contains(front) || !feet.isPassable())) {
             bridging = false;
-            Block feet = front.getRelative(BlockFace.UP);
             if (!feet.isPassable() && !feet.getRelative(BlockFace.UP).isPassable()) {
                 // A wall: walking into it would only hop in place
                 pillarBase = support;
                 pillar(body);
                 return;
             }
-            // Land ahead: walk on to it facing forward again
+            // Land or a step ahead: walk on to it facing forward again
             body.walkTo(front.getX() + 0.5, front.getZ() + 0.5, false, true);
             return;
         }

@@ -181,22 +181,6 @@ public final class SlimeWorldService {
     }
 
     /**
-     * Read template (async-safe), clone, then load on the main thread.
-     * Returns the live Bukkit world, or empty on failure.
-     */
-    public Optional<World> loadForInstance(UUID instanceId, String templateName) {
-        Optional<World> existing = getLoadedWorld(instanceId, templateName);
-        if (existing.isPresent()) {
-            return existing;
-        }
-        Optional<SlimeWorld> clone = prepareClone(instanceId, templateName);
-        if (clone.isEmpty()) {
-            return Optional.empty();
-        }
-        return loadClone(instanceId, templateName, clone.get());
-    }
-
-    /**
      * Read template asynchronously, then load on the main thread, returning a Future.
      */
     public CompletableFuture<Optional<World>> loadCloneAsync(UUID instanceId, String templateName) {

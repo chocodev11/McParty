@@ -2,6 +2,7 @@ package dev.epicc.party;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
@@ -41,11 +42,10 @@ final class MatchTitleTest {
     }
 
     @Test
-    void idsRoundTrip() {
-        for (MatchTitle title : MatchTitle.values()) {
-            assertEquals(title, MatchTitle.byId(title.id()).orElseThrow());
-        }
-        assertTrue(MatchTitle.byId("nope").isEmpty());
+    void idsAreUnique() {
+        // Stored in stats.db, so two titles must never share one
+        assertEquals(MatchTitle.values().length,
+                Arrays.stream(MatchTitle.values()).map(MatchTitle::id).distinct().count());
     }
 
     private static PartyPlayer player(String name) {

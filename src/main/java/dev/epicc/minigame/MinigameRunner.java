@@ -15,6 +15,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
@@ -44,9 +45,12 @@ public final class MinigameRunner {
         run(next, instance, players, transitions, done);
     }
 
-    public void run(Minigame definition, PartyInstance instance, List<Player> players, ArenaTransitions transitions,
+    /** Plays one of the maps of {@code game}; a single map key plays that map. */
+    public void run(Minigame game, PartyInstance instance, List<Player> players, ArenaTransitions transitions,
                     Consumer<MinigameResult> done) {
         cancel();
+        List<Minigame> maps = game.maps();
+        Minigame definition = maps.get(ThreadLocalRandom.current().nextInt(maps.size()));
         long runGeneration = ++generation;
         AtomicBoolean completed = new AtomicBoolean(false);
         Consumer<MinigameResult> complete = result -> {
@@ -74,7 +78,7 @@ public final class MinigameRunner {
             if (!isCurrent(runGeneration)) return;
             reveal = null;
             revealFinished.set(true);
-            manager.stats().showRecord(definition.id(), online.stream().filter(Player::isOnline).toList());
+            manager.stats().showRecord(definition.mapKey(), online.stream().filter(Player::isOnline).toList());
             if (arenaFailed.get()) {
                 complete.accept(new MinigameResult());
                 return;
@@ -163,7 +167,7 @@ public final class MinigameRunner {
             active = null;
             // Admin test runs (no party) never set records
             if (instance != null) {
-                manager.stats().submitRecords(definition.id(), result, stillOnline, manager.bots()::isBot);
+                manager.stats().submitRecords(definition.mapKey(), result, stillOnline, manager.bots()::isBot);
             }
             finish(runGeneration, transitions, done, result);
         });

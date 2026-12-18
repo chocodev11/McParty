@@ -47,14 +47,6 @@ public final class EliminationTracker {
         return Set.copyOf(alive);
     }
 
-    public UUID randomAlive() {
-        if (alive.isEmpty()) {
-            return null;
-        }
-        List<UUID> pool = new ArrayList<>(alive);
-        return pool.get(ThreadLocalRandom.current().nextInt(pool.size()));
-    }
-
     /** Alive players in roster order, then reverse elimination order. */
     public List<UUID> standing() {
         List<UUID> standing = new ArrayList<>(alive);

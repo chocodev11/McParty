@@ -17,8 +17,9 @@ import java.util.Optional;
 import java.util.logging.Level;
 
 /**
- * Arenas of the marker-driven minigames, one per minigame id, in {@code minigame-maps.yml}. Written by
- * {@code /partyadmin greybox} and the {@code /partyadmin map} setup commands.
+ * Arenas of the marker-driven minigames and further maps of Hot Potato and Spleef in {@code minigame-maps.yml},
+ * keyed by minigame id or {@code <minigame>@<variant>}. Written by {@code /partyadmin greybox} and the
+ * {@code /partyadmin map} setup commands.
  */
 public final class ArenaMapStore {
 
@@ -55,6 +56,9 @@ public final class ArenaMapStore {
             String base = "maps." + map.id();
             MinigameArenaSpec arena = map.arena();
             config.set(base + ".setup-world", map.setupWorld());
+            if (!map.name().isEmpty()) {
+                config.set(base + ".name", map.name());
+            }
             config.set(base + ".template", arena.template());
             config.set(base + ".spawn.x", arena.spawnX());
             config.set(base + ".spawn.y", arena.spawnY());
@@ -92,7 +96,15 @@ public final class ArenaMapStore {
         return List.copyOf(maps.values());
     }
 
-    /** Adds the map, or replaces the one of the same minigame. */
+    /** Every map of one minigame, its first map before its variants. */
+    public List<ArenaMap> variants(String gameId) {
+        return maps.values().stream()
+                .filter(map -> map.gameId().equals(gameId))
+                .sorted((a, b) -> Boolean.compare(!a.variant().isEmpty(), !b.variant().isEmpty()))
+                .toList();
+    }
+
+    /** Adds the map, or replaces the one with the same key. */
     public void put(ArenaMap map) {
         maps.put(map.id().toLowerCase(Locale.ROOT), map);
         save();
@@ -134,7 +146,7 @@ public final class ArenaMapStore {
                 markers.add(new Marker(kind, x, y, z, yaw));
             }
         }
-        return new ArenaMap(id, section.getString("setup-world", ""), arena, markers);
+        return new ArenaMap(id, section.getString("setup-world", ""), arena, markers, section.getString("name", ""));
     }
 
     private static double number(Object value) {

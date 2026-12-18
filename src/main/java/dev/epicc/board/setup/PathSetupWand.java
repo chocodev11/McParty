@@ -1,7 +1,6 @@
 package dev.epicc.board.setup;
 
 import dev.epicc.config.MessageService;
-import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;

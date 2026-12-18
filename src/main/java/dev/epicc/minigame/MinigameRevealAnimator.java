@@ -270,7 +270,11 @@ final class MinigameRevealAnimator {
                 player.showTitle(title);
                 player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.9f, 1.3f);
                 player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.9f, 1.5f);
-                messages.send(player, "minigame.selected", "name", picked.displayName());
+                if (picked.mapName().isEmpty()) {
+                    messages.send(player, "minigame.selected", "name", picked.displayName());
+                } else {
+                    messages.send(player, "minigame.selected-map", "name", picked.displayName(), "map", picked.mapName());
+                }
             }
         }
     }

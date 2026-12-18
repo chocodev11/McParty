@@ -4,7 +4,6 @@ import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
-import org.bukkit.util.Vector;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
@@ -224,49 +223,6 @@ public final class HologramService implements Listener {
     public Optional<HologramDefinition> definition(String id) {
         RuntimeHologram runtime = holograms.get(normalize(id));
         return runtime == null ? Optional.empty() : Optional.of(runtime.definition);
-    }
-
-    /**
-     * Finds a visible packet hologram under the player's crosshair. Bukkit cannot ray trace
-     * these displays because they exist only in packets, so this uses the display position.
-     */
-    public Optional<HologramInteractionTarget> raycast(Player player, double maxDistance) {
-        if (!enabled || player == null || maxDistance <= 0.0) {
-            return Optional.empty();
-        }
-        Location eye = player.getEyeLocation();
-        Vector origin = eye.toVector();
-        Vector direction = eye.getDirection();
-        if (direction.lengthSquared() == 0.0) {
-            return Optional.empty();
-        }
-        direction.normalize();
-
-        HologramInteractionTarget closest = null;
-        for (RuntimeHologram hologram : runtimeSnapshot()) {
-            if (!hologram.viewers.containsKey(player.getUniqueId())) {
-                continue;
-            }
-            Location location = hologram.definition.location().resolve();
-            if (location == null || !location.getWorld().equals(player.getWorld())) {
-                continue;
-            }
-            Vector offset = location.toVector().subtract(origin);
-            double distance = offset.dot(direction);
-            if (distance < 0.0 || distance > maxDistance) {
-                continue;
-            }
-            double radius = Math.max(0.35, hologram.definition.style().scale() * 0.5);
-            Vector nearest = direction.clone().multiply(distance);
-            if (offset.clone().subtract(nearest).lengthSquared() > radius * radius) {
-                continue;
-            }
-            if (closest == null || distance < closest.distance()) {
-                closest = new HologramInteractionTarget(hologram.definition.id(), hologram.scopeId,
-                        location, distance);
-            }
-        }
-        return Optional.ofNullable(closest);
     }
 
     public boolean create(String id, Location location) {

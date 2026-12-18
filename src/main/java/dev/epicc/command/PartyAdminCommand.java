@@ -17,11 +17,14 @@ import dev.epicc.minigame.ElytraDemoCourse;
 import dev.epicc.minigame.ElytraRing;
 import dev.epicc.minigame.ArenaMap;
 import dev.epicc.minigame.ArenaMapStore;
+import dev.epicc.minigame.HotPotatoMinigame;
 import dev.epicc.minigame.HotPotatoPlaza;
 import dev.epicc.minigame.Minigame;
 import dev.epicc.minigame.MinigameArenaSpec;
 import dev.epicc.minigame.MinigameManager;
+import dev.epicc.minigame.ColorChaosMinigame;
 import dev.epicc.minigame.ColorChaosSettings;
+import dev.epicc.minigame.SpleefMinigame;
 import dev.epicc.minigame.SpleefPlatform;
 import dev.epicc.minigame.SpleefSettings;
 import dev.epicc.minigame.greybox.ColorChaosHall;
@@ -202,9 +205,8 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
 
         Minigame mg = minigameOpt.get();
         messages.send(sender, "admin.minigame-testing", "name", mg.displayName(), "player", target.getName());
-        minigames.runSpecific(mg, List.of(target), result -> {
-            messages.send(sender, "admin.minigame-test-done", "player", target.getName());
-        });
+        minigames.runSpecific(mg, List.of(target), target.getLocation(),
+                result -> messages.send(sender, "admin.minigame-test-done", "player", target.getName()));
     }
 
     /** Creates the Color Chaos arena template (ground under the floor and the hall around it) and enables the game. */
@@ -235,7 +237,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
             VoxelPainter.paint(world, ColorChaosHall.build(colorChaos));
         }).whenComplete((ignored, error) -> {
             if (error == null) {
-                plugin.registerColorChaos();
+                plugin.registerGame(ColorChaosMinigame.ID);
                 messages.send(sender, "admin.colorchaos-generated", "template", template);
             } else {
                 messages.send(sender, "admin.spleef-generate-failed", "template", template);
@@ -272,7 +274,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
             VoxelPainter.paint(world, SpleefBowl.build(spleef));
         }).whenComplete((ignored, error) -> {
             if (error == null) {
-                plugin.registerSpleef();
+                plugin.registerGame(SpleefMinigame.ID);
                 messages.send(sender, "admin.spleef-generated",
                         "template", template, "layers", Integer.toString(platform.layers()));
             } else {
@@ -295,7 +297,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
         HotPotatoPlaza plaza = new HotPotatoPlaza();
         generate(sender, arena.template(), args.length >= 3 && args[2].equalsIgnoreCase("overwrite"),
                 world -> plaza.paint(world, arena), () -> {
-                    plugin.registerHotPotato();
+                    plugin.registerGame(HotPotatoMinigame.ID);
                     messages.send(sender, "admin.hotpotato-generated", "template", arena.template());
                 });
     }
@@ -341,8 +343,8 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
 
     private void storeGreyboxMarkers(CommandSender sender, GreyboxMap map) {
         arenaMaps.put(ArenaMap.of(map));
-        plugin.registerMapGame(map.id());
-        boolean playable = minigames.registry().get(map.id()).isPresent();
+        plugin.registerGame(ArenaMap.gameId(map.id()));
+        boolean playable = minigames.registry().map(map.id()).isPresent();
         messages.send(sender, playable ? "admin.greybox-markers-saved" : "admin.greybox-markers-saved-off",
                 "id", map.id(), "count", Integer.toString(map.markers().size()));
     }

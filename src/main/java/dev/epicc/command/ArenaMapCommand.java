@@ -11,12 +11,15 @@ import org.bukkit.Location;
 import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -25,8 +28,10 @@ import java.util.stream.Stream;
  */
 final class ArenaMapCommand {
 
-    private static final List<String> ACTIONS = List.of("create", "spawn", "pos1", "pos2", "marker", "undo", "show",
-            "apply", "delete");
+    private static final List<String> ACTIONS = List.of("create", "spawn", "pos1", "pos2", "marker", "undo", "name",
+            "show", "apply", "delete");
+    /** A game id, or {@code <game>@<variant>} for each further map; {@code .} would split the YAML path. */
+    private static final Pattern KEY = Pattern.compile("[a-z0-9_]+(@[a-z0-9_]+)?");
     private static final int REACH = 8;
 
     private final McPartyPlugin plugin;
@@ -56,8 +61,8 @@ final class ArenaMapCommand {
             return;
         }
         String id = args[1].toLowerCase(Locale.ROOT);
-        if (!plugin.mapGameIds().contains(id)) {
-            messages.send(player, "admin.map-unknown-game", "id", id, "ids", String.join(", ", plugin.mapGameIds()));
+        if (!KEY.matcher(id).matches() || !plugin.acceptsMap(id)) {
+            messages.send(player, "admin.map-unknown-game", "id", id, "ids", String.join(", ", plugin.storedMapGames()));
             return;
         }
         String action = args[2].toLowerCase(Locale.ROOT);
@@ -73,10 +78,19 @@ final class ArenaMapCommand {
         switch (action) {
             case "show" -> show(player, map);
             case "apply" -> apply(player, id);
+            case "name" -> {
+                if (args.length < 4) {
+                    messages.send(player, "admin.map-usage");
+                    return;
+                }
+                String name = String.join(" ", Arrays.copyOfRange(args, 3, args.length));
+                maps.put(map.withName(name));
+                messages.send(player, "admin.map-named", "id", id, "name", name);
+            }
             case "delete" -> {
                 maps.delete(id);
                 corners.values().forEach(chosen -> chosen.keySet().removeAll(List.of(id + "pos1", id + "pos2")));
-                minigames.registry().unregister(id);
+                plugin.registerGame(map.gameId());
                 messages.send(player, "admin.map-deleted", "id", id);
             }
             case "spawn", "pos1", "pos2", "marker", "undo" -> {
@@ -162,8 +176,8 @@ final class ArenaMapCommand {
     }
 
     private void apply(Player player, String id) {
-        plugin.registerMapGame(id);
-        boolean playable = minigames.registry().get(id).isPresent();
+        plugin.registerGame(ArenaMap.gameId(id));
+        boolean playable = minigames.registry().map(id).isPresent();
         messages.send(player, playable ? "admin.map-applied" : "admin.map-not-playable", "id", id);
     }
 
@@ -174,11 +188,12 @@ final class ArenaMapCommand {
         counts.forEach((kind, count) -> kinds.append(kinds.isEmpty() ? "" : ", ").append(kind).append(" ×").append(count));
         messages.send(player, "admin.map-entry",
                 MessageService.ph("id", map.id()),
+                MessageService.ph("name", map.name().isEmpty() ? "-" : map.name()),
                 MessageService.ph("template", map.arena().template()),
                 MessageService.ph("world", map.setupWorld()),
                 MessageService.ph("arena", Boolean.toString(map.arena().isValid())),
                 MessageService.ph("markers", kinds.isEmpty() ? "-" : kinds.toString()),
-                MessageService.ph("playable", Boolean.toString(minigames.registry().get(map.id()).isPresent())));
+                MessageService.ph("playable", Boolean.toString(minigames.registry().map(map.id()).isPresent())));
     }
 
     private void list(Player player) {
@@ -192,7 +207,8 @@ final class ArenaMapCommand {
     /** Suggestions for the last argument, unfiltered; {@code args[0]} is {@code map}. */
     List<String> complete(String[] args) {
         if (args.length == 2) {
-            return Stream.concat(Stream.of("list"), plugin.mapGameIds().stream()).toList();
+            return Stream.of(Stream.of("list"), plugin.storedMapGames().stream(), maps.all().stream().map(ArenaMap::id))
+                    .flatMap(Function.identity()).distinct().toList();
         }
         if (args.length == 3) {
             return ACTIONS;

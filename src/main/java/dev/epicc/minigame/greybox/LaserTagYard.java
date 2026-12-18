@@ -133,7 +133,7 @@ public final class LaserTagYard {
         landmark(v);
         MinigameArenaSpec arena = new MinigameArenaSpec(TEMPLATE, 0.0, GROUND, 8.0, 180.0f, -10.0f,
                 LOW - 1, GROUND - 2, LOW - 1, HIGH + 1, GROUND + 18, HIGH + 1);
-        return new GreyboxMap(ID, "Laser Tag", arena, v, markers(quarters));
+        return new GreyboxMap(ID, "Phố Neon", arena, v, markers(quarters));
     }
 
     /** Spots from the middle outwards and opposite quarters first, so a small party starts apart but not at the far ends. */

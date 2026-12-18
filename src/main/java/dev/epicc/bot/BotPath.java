@@ -5,6 +5,7 @@ import org.bukkit.WorldBorder;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -28,6 +29,12 @@ public final class BotPath {
     private static final double HOP_ROOM = 4.0;
     /** Cells closer than this to the world border are out of reach: the bot's side would touch it. */
     private static final double BORDER_MARGIN = 0.5;
+    /** A goal farther than this from where the route ends lies past more than the gap there. */
+    private static final double FAR_GOAL = 5.0;
+    /** Cells back from the end of a route that give the heading to leap on. */
+    private static final int HEADING_CELLS = 3;
+    /** A level route ends before a step down this deep. */
+    private static final double DROP = 1.5;
 
     private final boolean level;
     private List<Vector> route = List.of();
@@ -49,14 +56,28 @@ public final class BotPath {
     }
 
     /**
-     * Where the walkable route ends, the bot leaps straight at the goal, which crosses a gap the pathfinder will not.
+     * Where the walkable route ends, the bot leaps across the gap the pathfinder will not: straight at a near goal,
+     * on along the route toward a far one. A leap at a far goal cuts the gap at a slant, into the rails of a narrow
+     * walkway.
      *
      * @return the straight distance left to the goal
      */
     public double follow(BotBody body, double x, double y, double z, boolean sprint, boolean sneak) {
+        Player me = body.player();
+        double left = Math.hypot(x - me.getX(), z - me.getZ());
         if (advance(body, x, y, z, sprint, sneak)) {
-            Player me = body.player();
-            return Math.hypot(x - me.getX(), z - me.getZ());
+            return left;
+        }
+        if (left > FAR_GOAL && route.size() > 1) {
+            Vector end = route.getLast();
+            Vector from = route.get(Math.max(0, route.size() - 1 - HEADING_CELLS));
+            double dx = end.getX() - from.getX();
+            double dz = end.getZ() - from.getZ();
+            double length = Math.hypot(dx, dz);
+            if (length > 0.5) {
+                body.walkTo(me.getX() + dx / length * FAR_GOAL, me.getZ() + dz / length * FAR_GOAL, sprint, sneak, true);
+                return left;
+            }
         }
         return body.walkTo(x, z, sprint, sneak, true);
     }
@@ -123,7 +144,7 @@ public final class BotPath {
             return false;
         }
         Player me = body.player();
-        route = level ? cells.stream().takeWhile(cell -> cell.getY() > me.getY() - 1.5).toList() : cells;
+        route = level ? withoutDrops(cells, me.getY()) : cells;
         next = 0;
         // A little spread, so bots that planned together do not keep planning together
         age = -ThreadLocalRandom.current().nextInt(5);
@@ -132,6 +153,19 @@ public final class BotPath {
         goalY = y;
         goalZ = z;
         return true;
+    }
+
+    /** The route up to the first cell more than a block below the one before it; stairs down stay in. */
+    static List<Vector> withoutDrops(List<Vector> cells, double y) {
+        List<Vector> kept = new ArrayList<>(cells.size());
+        for (Vector cell : cells) {
+            if (cell.getY() <= y - DROP) {
+                break;
+            }
+            kept.add(cell);
+            y = cell.getY();
+        }
+        return kept;
     }
 
     /** The farthest of the next few cells on one level whose way there passes over every cell before it. */

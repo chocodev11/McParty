@@ -30,6 +30,12 @@ final class BotRouter {
      * where it wants to be, as on the Skywars forge; a player takes that drop for half a heart.
      */
     private static final int MAX_DROP = 4;
+    /**
+     * Longest walk a route may take. A zombie plans no farther than its follow range of 35, so a road that doubles
+     * back round a hairpin, as on the Speed Race pass, never reached the next checkpoint and the route ended at the
+     * bank between the two legs.
+     */
+    private static final float MAX_WALK = 96;
 
     private final Map<ServerLevel, Mob> planners = new ConcurrentHashMap<>();
     private int planned;
@@ -48,11 +54,15 @@ final class BotRouter {
         }
         planned++;
         ServerLevel level = bot.level();
-        Mob planner = planners.computeIfAbsent(level, world -> new Zombie(EntityType.ZOMBIE, world) {
-            @Override
-            public int getMaxFallDistance() {
-                return MAX_DROP;
-            }
+        Mob planner = planners.computeIfAbsent(level, world -> {
+            Zombie zombie = new Zombie(EntityType.ZOMBIE, world) {
+                @Override
+                public int getMaxFallDistance() {
+                    return MAX_DROP;
+                }
+            };
+            zombie.getNavigation().setRequiredPathLength(MAX_WALK);
+            return zombie;
         });
         planner.setPos(bot.getX(), bot.getY(), bot.getZ());
         planner.setOnGround(true);

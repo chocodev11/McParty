@@ -202,13 +202,6 @@ public final class Voxels {
         }
     }
 
-    /** Square rock underside: layer 0 is {@code 2 * half + 1} wide, each layer below is 2 narrower. */
-    public void pyramid(int cx, int topY, int cz, int half, int layers, String block) {
-        for (int i = 0; i < layers && half - i >= 0; i++) {
-            fill(cx - half + i, topY - i, cz - half + i, cx + half - i, topY - i, cz + half - i, block);
-        }
-    }
-
     /** Straight run of single blocks, end points included. */
     public void line(int x0, int y0, int z0, int x1, int y1, int z1, String block) {
         int steps = Math.max(Math.abs(x1 - x0), Math.max(Math.abs(y1 - y0), Math.abs(z1 - z0)));

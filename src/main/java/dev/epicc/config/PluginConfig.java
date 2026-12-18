@@ -15,18 +15,26 @@ import dev.epicc.minigame.SpleefPlatform;
 import dev.epicc.minigame.SpleefSettings;
 import dev.epicc.minigame.antwar.AntwarSettings;
 import dev.epicc.minigame.blockjump.BlockJumpSettings;
+import dev.epicc.minigame.brawl.BrawlMode;
+import dev.epicc.minigame.brawl.BrawlSettings;
+import dev.epicc.minigame.chairs.ChairsSettings;
 import dev.epicc.minigame.kingofthehill.HillSettings;
 import dev.epicc.minigame.lasertag.LaserTagSettings;
 import dev.epicc.minigame.shootingrange.ShootingRangeSettings;
 import dev.epicc.minigame.shootingrange.TargetKind;
 import dev.epicc.minigame.skywars.LootTable;
 import dev.epicc.minigame.skywars.SkywarsSettings;
+import dev.epicc.minigame.speedrace.RedLightSettings;
 import dev.epicc.minigame.speedrace.SpeedRaceSettings;
+import dev.epicc.minigame.sumo.SumoSettings;
 import dev.epicc.minigame.wardenescape.WardenSettings;
 import dev.epicc.lobby.parkour.LobbyParkourDefinition;
 import dev.epicc.lobby.parkour.LobbyParkourPoint;
+import net.kyori.adventure.key.Key;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.Registry;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -86,11 +94,15 @@ public final class PluginConfig {
     private LaserTagSettings laserTag;
     private ShootingRangeSettings shootingRange;
     private SpeedRaceSettings speedRace;
+    private RedLightSettings redLight;
     private BlockJumpSettings blockJump;
     private HillSettings kingOfTheHill;
     private SkywarsSettings miniSkywars;
+    private BrawlSettings brawl;
     private WardenSettings wardenEscape;
     private AntwarSettings antwar;
+    private SumoSettings sumo;
+    private ChairsSettings musicalChairs;
 
     private String elytraCourseId;
     private ElytraSettings elytra;
@@ -430,6 +442,20 @@ public final class PluginConfig {
                 Math.max(0, c.getInt("minigame.speed_race.bonus-coin-cap", 10))
         );
 
+        int[] green = ticksRange(c, "minigame.red_light.green-ticks", 40, 120);
+        int[] red = ticksRange(c, "minigame.red_light.red-ticks", 40, 80);
+        redLight = new RedLightSettings(
+                Math.max(10, c.getInt("minigame.red_light.duration-seconds", 90)),
+                green[0],
+                green[1],
+                Math.clamp(c.getDouble("minigame.red_light.fake-green-chance", 0.2), 0.0, 1.0),
+                Math.max(1, c.getInt("minigame.red_light.amber-ticks", 12)),
+                red[0],
+                red[1],
+                Math.max(0, c.getInt("minigame.red_light.grace-ticks", 10)),
+                Math.clamp(c.getDouble("minigame.red_light.tolerance", 0.25), 0.0, 2.0)
+        );
+
         blockJump = new BlockJumpSettings(
                 Math.max(10, c.getInt("minigame.hopper.timeout-seconds", 75)),
                 Math.max(1, c.getInt("minigame.hopper.finish-grace-seconds", 15)),
@@ -491,6 +517,21 @@ public final class PluginConfig {
                 lootTable(c, "minigame.mini_skywars.loot.t3")
         );
 
+        brawl = new BrawlSettings(
+                BrawlMode.parse(c.getString("minigame.brawl.mode"), BrawlMode.RANDOM),
+                Math.max(10, c.getInt("minigame.brawl.duration-seconds", 150)),
+                Math.max(0, c.getInt("minigame.brawl.respawn-hold-ticks", 30)),
+                Math.max(0, c.getInt("minigame.brawl.spawn-protection-ticks", 40)),
+                Math.max(0.0, c.getDouble("minigame.brawl.spawn-los-check-blocks", 15.0)),
+                Math.max(0, c.getInt("minigame.brawl.kill-credit-seconds", 8)),
+                Math.clamp(c.getDouble("minigame.brawl.pit-radius", 4.5), 1.0, 30.0),
+                Math.max(0, c.getInt("minigame.brawl.pit-bonus", 1)),
+                Math.max(1, c.getInt("minigame.brawl.streak-bounty", 3)),
+                Math.clamp(c.getDouble("minigame.brawl.kill-heal", 8.0), 0.0, 40.0),
+                Math.max(0, c.getInt("minigame.brawl.kill-arrows", 1)),
+                Math.clamp(c.getInt("minigame.brawl.sword-arrows", 6), 1, 64)
+        );
+
         wardenEscape = new WardenSettings(
                 Math.max(20, c.getInt("minigame.warden_escape.time-limit-seconds", 150)),
                 Math.max(60, c.getInt("minigame.warden_escape.head-start-ticks", 90)),
@@ -534,6 +575,47 @@ public final class PluginConfig {
                 Math.max(0, c.getInt("minigame.antwar.gold-ore-coins", 2)),
                 Math.max(0, c.getInt("minigame.antwar.kill-bonus-coins", 1)),
                 Math.max(0, c.getInt("minigame.antwar.bonus-coin-cap", 6))
+        );
+
+        sumo = new SumoSettings(
+                Math.max(20, c.getInt("minigame.sumo.duration-seconds", 90)),
+                Math.clamp(c.getDouble("minigame.sumo.push", 0.55), 0.0, 3.0),
+                Math.clamp(c.getDouble("minigame.sumo.lift", 0.36), 0.0, 2.0),
+                Math.clamp(c.getDouble("minigame.sumo.sprint-multiplier", 1.4), 1.0, 3.0),
+                Math.max(0, c.getInt("minigame.sumo.hit-immunity-ticks", 8)),
+                Math.max(1, c.getInt("minigame.sumo.shrink-after-seconds", 20)),
+                Math.max(1, c.getInt("minigame.sumo.shrink-every-seconds", 5)),
+                Math.max(1.0, c.getDouble("minigame.sumo.min-radius", 3.0)),
+                Math.clamp(c.getInt("minigame.sumo.floor-depth", 2), 1, 8),
+                Math.max(0, c.getInt("minigame.sumo.kill-credit-seconds", 6))
+        );
+
+        List<Integer> chairsMusic = c.getIntegerList("minigame.musical_chairs.music-seconds");
+        int chairsMusicMin = chairsMusic.size() == 2 ? Math.max(1, chairsMusic.get(0)) : 6;
+        int chairsMusicMax = chairsMusic.size() == 2 ? Math.max(chairsMusicMin, chairsMusic.get(1)) : 12;
+        List<Key> chairsSongs = new ArrayList<>();
+        List<String> chairsSongNames = c.contains("minigame.musical_chairs.songs")
+                ? c.getStringList("minigame.musical_chairs.songs")
+                : List.of("music_disc.pigstep", "music_disc.otherside", "music_disc.chirp", "music_disc.blocks");
+        for (String name : chairsSongNames) {
+            NamespacedKey song = NamespacedKey.fromString(name);
+            if (song == null || Registry.SOUNDS.get(song) == null) {
+                plugin.getLogger().warning("Unknown Musical Chairs song: " + name);
+                continue;
+            }
+            chairsSongs.add(song);
+        }
+        musicalChairs = new ChairsSettings(
+                chairsMusicMin,
+                chairsMusicMax,
+                Math.max(0, c.getInt("minigame.musical_chairs.arm-ticks", 15)),
+                Math.max(1, c.getInt("minigame.musical_chairs.claim-seconds", 4)) * 20,
+                Math.max(1, c.getInt("minigame.musical_chairs.result-ticks", 40)),
+                Math.clamp(c.getDouble("minigame.musical_chairs.out-per-round", 0.34), 0.0, 1.0),
+                Math.clamp(c.getDouble("minigame.musical_chairs.push", 0.45), 0.0, 3.0),
+                Math.clamp(c.getDouble("minigame.musical_chairs.lift", 0.3), 0.0, 2.0),
+                Math.max(30, c.getInt("minigame.musical_chairs.max-seconds", 150)),
+                List.copyOf(chairsSongs)
         );
 
         elytraCourseId = nullToEmpty(c.getString("minigame.elytra_race.course", "default"));
@@ -659,6 +741,16 @@ public final class PluginConfig {
         return values.isEmpty() ? fallback : Map.copyOf(values);
     }
 
+    /** A {@code [min, max]} list of ticks, at least 1 and in order; anything else is {@code low, high}. */
+    private static int[] ticksRange(FileConfiguration config, String path, int low, int high) {
+        List<Integer> values = config.getIntegerList(path);
+        if (values.size() != 2) {
+            return new int[]{low, high};
+        }
+        int min = Math.max(1, Math.min(values.get(0), values.get(1)));
+        return new int[]{min, Math.max(min, Math.max(values.get(0), values.get(1)))};
+    }
+
     private LootTable lootTable(FileConfiguration c, String path) {
         List<LootTable.Entry> entries = new ArrayList<>();
         for (String line : c.getStringList(path + ".items")) {
@@ -740,11 +832,15 @@ public final class PluginConfig {
     public LaserTagSettings laserTag() { return laserTag; }
     public ShootingRangeSettings shootingRange() { return shootingRange; }
     public SpeedRaceSettings speedRace() { return speedRace; }
+    public RedLightSettings redLight() { return redLight; }
     public BlockJumpSettings blockJump() { return blockJump; }
     public HillSettings kingOfTheHill() { return kingOfTheHill; }
     public SkywarsSettings miniSkywars() { return miniSkywars; }
+    public BrawlSettings brawl() { return brawl; }
     public WardenSettings wardenEscape() { return wardenEscape; }
     public AntwarSettings antwar() { return antwar; }
+    public SumoSettings sumo() { return sumo; }
+    public ChairsSettings musicalChairs() { return musicalChairs; }
 
     public String elytraCourseId() { return elytraCourseId; }
     public ElytraSettings elytra() { return elytra; }

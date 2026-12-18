@@ -12,6 +12,7 @@ import dev.epicc.minigame.MinigameContext;
 import dev.epicc.minigame.MinigameResult;
 import dev.epicc.minigame.MinigameSession;
 import dev.epicc.minigame.RankedResult;
+import dev.epicc.minigame.Shove;
 import dev.epicc.minigame.greybox.Marker;
 import dev.epicc.minigame.kingofthehill.HillLayout.Checkpoint;
 import dev.epicc.minigame.kingofthehill.HillTracker.State;
@@ -345,11 +346,7 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
         }
         punchableAt.put(id, tick + PUNCH_IMMUNITY_TICKS);
         // Damage protection cancels the hit, and with it vanilla knockback
-        Vector push = victim.getLocation().toVector().subtract(attacker.getLocation().toVector()).setY(0.0);
-        if (push.lengthSquared() < 1.0E-4) {
-            push = new Vector(1.0, 0.0, 0.0);
-        }
-        victim.setVelocity(push.normalize().multiply(settings.punchPush()).setY(settings.punchLift()));
+        Shove.push(victim, attacker.getLocation(), settings.punchPush(), settings.punchLift());
         world.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 0.8f, 1.0f);
     }
 

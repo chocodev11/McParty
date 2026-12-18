@@ -197,8 +197,4 @@ public final class ShopMenu implements InventoryHolder {
     public static boolean isBalanceSlot(int slot) {
         return slot >= BALANCE_SLOT_START && slot <= BALANCE_SLOT_END;
     }
-
-    public static ShopItem[] catalog() {
-        return CATALOG.clone();
-    }
 }

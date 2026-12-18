@@ -3,7 +3,6 @@ package dev.epicc.party;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.function.ToIntFunction;
 
@@ -32,15 +31,6 @@ public enum MatchTitle {
 
     public String id() {
         return id;
-    }
-
-    public static Optional<MatchTitle> byId(String id) {
-        for (MatchTitle title : values()) {
-            if (title.id.equals(id)) {
-                return Optional.of(title);
-            }
-        }
-        return Optional.empty();
     }
 
     /** Every title earned in a match, in declaration order, ties in {@code players} order. */

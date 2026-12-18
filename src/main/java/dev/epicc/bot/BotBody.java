@@ -265,10 +265,13 @@ public final class BotBody {
         handle.connection.handleAnimate(new ServerboundSwingPacket(InteractionHand.MAIN_HAND));
     }
 
-    /** Left click on an entity; out of reach, the server drops it as it would for a client. */
+    /**
+     * Left click on an entity; out of reach, the server drops it as it would for a client. The swing comes after the
+     * attack, as a client sends them, since the server resets the attack strength on a swing.
+     */
     public void attack(Entity target) {
-        swing();
         handle.connection.handleAttack(new ServerboundAttackPacket(target.getEntityId()));
+        swing();
     }
 
     /** Runs after the brain: turns the head one tick's worth, then presses the keys for the way it was told to go. */

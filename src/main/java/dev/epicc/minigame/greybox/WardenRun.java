@@ -104,7 +104,7 @@ public final class WardenRun {
         run.paint();
         MinigameArenaSpec arena = new MinigameArenaSpec(TEMPLATE, 0.5, BASE + 1, START_ROW + 0.5, 0.0f, 0.0f,
                 -17, FALL_Y - 6, -34, 17, 112, run.z + 4);
-        return new GreyboxMap(ID, "Warden Escape", arena, run.v, run.markers);
+        return new GreyboxMap(ID, "Thành Cổ", arena, run.v, run.markers);
     }
 
     private void paint() {

@@ -2,7 +2,6 @@ package dev.epicc.command;
 
 import dev.epicc.bot.BotService;
 import dev.epicc.config.MessageService;
-import dev.epicc.minigame.ArenaTransitions;
 import dev.epicc.minigame.Minigame;
 import dev.epicc.minigame.MinigameManager;
 import dev.epicc.party.PartyManager;
@@ -123,22 +122,7 @@ final class BotCommand {
         for (int i = 0; i < count; i++) {
             bots.spawn(bots.freeName(), home).ifPresent(players::add);
         }
-        ArenaTransitions transitions = new ArenaTransitions(
-                (arena, entered) -> {
-                    players.forEach(player -> player.teleport(arena.playArea().spawn()));
-                    entered.run();
-                },
-                left -> {
-                    players.forEach(player -> {
-                        if (bots.isBot(player)) {
-                            bots.remove(player.getUniqueId());
-                        } else {
-                            player.teleport(home);
-                        }
-                    });
-                    left.run();
-                });
-        minigames.createRunner().run(game.get(), null, players, transitions,
+        minigames.runSpecific(game.get(), players, home,
                 result -> messages.send(sender, "admin.minigame-test-done", "player", game.get().displayName()));
     }
 

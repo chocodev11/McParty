@@ -75,7 +75,7 @@ public final class WorldTree {
         tree.paint();
         MinigameArenaSpec arena = new MinigameArenaSpec(TEMPLATE, 0.5, START, 48.5, 180.0f, 0.0f,
                 -48, 42, -42, 46, 160, 66);
-        return new GreyboxMap(ID, "King of the Hill", arena, tree.v, tree.markers);
+        return new GreyboxMap(ID, "Cây Thế Giới", arena, tree.v, tree.markers);
     }
 
     private void paint() {

@@ -4,6 +4,7 @@ import dev.epicc.bot.BotService;
 import dev.epicc.config.MessageService;
 import dev.epicc.slime.SlimeWorldService;
 import dev.epicc.stats.StatsService;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -65,9 +66,27 @@ public final class MinigameManager {
         return new MinigameRunner(this);
     }
 
-    /** Run an isolated minigame session for admin testing. */
-    public void runSpecific(Minigame minigame, List<Player> players, Consumer<MinigameResult> done) {
-        createRunner().run(minigame, null, players, ArenaTransitions.none(), done);
+    /**
+     * Runs one game outside any party, for admin tests: everyone enters the arena at its spawn; at the end the bots
+     * leave and the others return to {@code home} before the arena is unloaded.
+     */
+    public void runSpecific(Minigame minigame, List<Player> players, Location home, Consumer<MinigameResult> done) {
+        ArenaTransitions transitions = new ArenaTransitions(
+                (arena, entered) -> {
+                    players.forEach(player -> player.teleport(arena.playArea().spawn()));
+                    entered.run();
+                },
+                left -> {
+                    for (Player player : players) {
+                        if (bots.isBot(player)) {
+                            bots.remove(player.getUniqueId());
+                        } else {
+                            player.teleport(home);
+                        }
+                    }
+                    left.run();
+                });
+        createRunner().run(minigame, null, players, transitions, done);
     }
 
     JavaPlugin plugin() {

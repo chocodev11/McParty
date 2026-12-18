@@ -366,6 +366,21 @@ minigame:
     clean-run-bonus-coins: 2
     bonus-coin-cap: 10
 
+  # Red Light: a Speed Race on the map of `red_light` in minigame-maps.yml. Speed, reset and coin values come from
+  # speed_race above; its timeout is replaced by duration-seconds.
+  red_light:
+    duration-seconds: 90
+    # [min, max] ticks of each light. The amber always comes before the red.
+    green-ticks: [40, 120]
+    # Chance that a green is cut short to a flash of 12-20 ticks.
+    fake-green-chance: 0.2
+    amber-ticks: 12
+    red-ticks: [40, 80]
+    # Ticks after the red begins (plus one per 50 ms of ping, at most 6) before a racer's spot is taken.
+    grace-ticks: 10
+    # Blocks a racer may drift from that spot while the light is red.
+    tolerance: 0.25
+
   # Block Jump
   hopper:
     timeout-seconds: 75
@@ -478,6 +493,31 @@ minigame:
           - "40 golden_apple:3"
           - "30 ender_pearl:2"
 
+  # Free for all with real damage. A killing blow sends the victim to a spawn out of the rivals' sight instead.
+  brawl:
+    # sword: iron sword, leather chestplate and a bow with sword-arrows arrows (about 4 blows to kill).
+    # bow: wooden sword and no armour, an arrow that hits kills, a kill brings kill-arrows arrows and a miss costs one.
+    # random draws one of the two for every match.
+    mode: random
+    duration-seconds: 150
+    # A player who was brought down stands still this long, then nobody can hurt them for the protection time.
+    # Their own attack ends the protection early.
+    respawn-hold-ticks: 30
+    spawn-protection-ticks: 40
+    # Respawns avoid spots a rival can see from this close.
+    spawn-los-check-blocks: 15
+    # A fall or a death within this long of a hit goes to whoever hit last.
+    kill-credit-seconds: 8
+    # Kills made within pit-radius of the pit marker are worth pit-bonus more points.
+    pit-radius: 4.5
+    pit-bonus: 1
+    # Ending a streak of at least this many kills is worth one more point.
+    streak-bounty: 3
+    # Health a kill gives back, in half hearts.
+    kill-heal: 8
+    kill-arrows: 1
+    sword-arrows: 6
+
   warden_escape:
     # Nobody is meant to last this long: the Warden outruns a sprint after 15 seconds and a sprint jump after 35.
     time-limit-seconds: 150
@@ -533,6 +573,45 @@ minigame:
     gold-ore-coins: 2
     kill-bonus-coins: 1
     bonus-coin-cap: 6
+
+  sumo:
+    duration-seconds: 90
+    # Horizontal speed of a shove, with a little lift so the target leaves the ground; a sprinting attacker multiplies it.
+    push: 0.55
+    lift: 0.36
+    sprint-multiplier: 1.4
+    # A player just shoved cannot be shoved again for this long.
+    hit-immunity-ticks: 8
+    # The floor shrinks from its rim, one block of radius every shrink-every-seconds, never under min-radius.
+    # A red ring warns 2 seconds before each step. The start radius is the smaller of the map's and 4 + players.
+    shrink-after-seconds: 20
+    shrink-every-seconds: 5
+    min-radius: 3
+    # Layers of the floor under its surface that a step clears.
+    floor-depth: 2
+    # A fall still counts for whoever shoved the player this recently.
+    kill-credit-seconds: 6
+  musical_chairs:
+    # The music of a round runs for a random time in [min, max] seconds, then stops without warning.
+    music-seconds: [6, 12]
+    # From the music stopping to the chairs growing out of the floor.
+    arm-ticks: 15
+    # The grab ends when every chair is taken or after this long. Whoever has no chair is out.
+    claim-seconds: 4
+    # The result stays on screen this long before the next round.
+    result-ticks: 40
+    # Share of the players who go out each round (at least one does): 12 -> 8 -> 6 -> 4 -> 3 -> 2 -> 1.
+    out-per-round: 0.34
+    # The light shove of a punch between players.
+    push: 0.45
+    lift: 0.3
+    max-seconds: 150
+    # Sound events of music discs played while the music runs; a name that is no sound is logged and skipped.
+    songs:
+      - music_disc.pigstep
+      - music_disc.otherside
+      - music_disc.chirp
+      - music_disc.blocks
 
 # Suppress dirt "Loading terrain…" on lobby↔board party teleports (same env + height).
 # Requires PacketEvents plugin on the server. Fail-open if missing.

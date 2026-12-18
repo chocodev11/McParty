@@ -5,6 +5,7 @@ import dev.epicc.containment.SlotBoundary;
 import dev.epicc.minigame.ArenaMap;
 import dev.epicc.minigame.EliminationTracker;
 import dev.epicc.minigame.IntroSequence;
+import dev.epicc.minigame.KillCredit;
 import dev.epicc.minigame.MatchHud;
 import dev.epicc.minigame.MatchListener;
 import dev.epicc.minigame.MatchScope;
@@ -60,16 +61,13 @@ public final class MiniSkywarsMinigame implements Minigame, MinigameSession, Mat
     private static final int HIGH_BLOCK_TICKS = 20;
     private static final int ENDING_WARNING_SECONDS = 30;
 
-    private record Hit(UUID attacker, long tick) {
-    }
-
     private final SkywarsSettings settings;
     private final ArenaMap map;
     private final SkywarsLayout layout;
     private final List<Integer> coinRewards;
 
     private final Map<UUID, Integer> kills = new HashMap<>();
-    private final Map<UUID, Hit> lastHits = new HashMap<>();
+    private final KillCredit credit;
 
     private MessageService messages;
     private MatchScope scope;
@@ -86,6 +84,7 @@ public final class MiniSkywarsMinigame implements Minigame, MinigameSession, Mat
         this.map = map;
         this.layout = layout;
         this.coinRewards = coinRewards;
+        this.credit = new KillCredit(settings.killCreditSeconds() * 20L);
     }
 
     @Override
@@ -179,7 +178,7 @@ public final class MiniSkywarsMinigame implements Minigame, MinigameSession, Mat
         layout.spawns().forEach(this::openCage);
         scope.repeating(1L, 1L, this::tick);
         scope.drive(() -> new SkywarsBot(scope::onlinePlayers, elimination::isAlive,
-                () -> tick >= settings.graceSeconds() * 20L));
+                () -> tick >= settings.graceSeconds() * 20L, layout));
     }
 
     /** The cage is the glass beside and above the player, on unused islands too. */
@@ -265,7 +264,7 @@ public final class MiniSkywarsMinigame implements Minigame, MinigameSession, Mat
                 event.setCancelled(true);
                 return;
             }
-            lastHits.put(id, new Hit(attacker.getUniqueId(), tick));
+            credit.hit(id, attacker.getUniqueId(), tick);
         }
         if (event.getFinalDamage() < victim.getHealth()) {
             return;
@@ -292,7 +291,7 @@ public final class MiniSkywarsMinigame implements Minigame, MinigameSession, Mat
         }
         Vector push = ball.getVelocity().setY(0.0);
         if (push.lengthSquared() > 1.0E-4) {
-            lastHits.put(victim.getUniqueId(), new Hit(shooter.getUniqueId(), tick));
+            credit.hit(victim.getUniqueId(), shooter.getUniqueId(), tick);
             victim.setVelocity(push.normalize().multiply(settings.snowballPush()).setY(0.3));
         }
     }
@@ -315,16 +314,16 @@ public final class MiniSkywarsMinigame implements Minigame, MinigameSession, Mat
     private void remove(Player victim) {
         UUID id = victim.getUniqueId();
         elimination.eliminate(id);
-        Hit hit = lastHits.get(id);
-        if (hit == null || tick - hit.tick() > settings.killCreditSeconds() * 20L || !scope.contains(hit.attacker())) {
+        Optional<UUID> killer = credit.killer(id, tick).filter(scope::contains);
+        if (killer.isEmpty()) {
             scope.broadcast("minigame.skywars-death", MessageService.ph("player", victim.getName()),
                     MessageService.ph("left", elimination.aliveCount()));
         } else {
-            kills.merge(hit.attacker(), 1, Integer::sum);
+            kills.merge(killer.get(), 1, Integer::sum);
             scope.broadcast("minigame.skywars-kill", MessageService.ph("player", victim.getName()),
-                    MessageService.ph("killer", scope.name(hit.attacker())),
+                    MessageService.ph("killer", scope.name(killer.get())),
                     MessageService.ph("left", elimination.aliveCount()));
-            rewardKill(hit.attacker());
+            rewardKill(killer.get());
         }
         updateStandings();
         if (elimination.aliveCount() <= 1) {

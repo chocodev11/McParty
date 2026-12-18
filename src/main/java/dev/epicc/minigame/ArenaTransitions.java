@@ -8,5 +8,4 @@ import java.util.function.Consumer;
  * ticks; each runs the given callback once every player has moved.
  */
 public record ArenaTransitions(BiConsumer<MinigameArena, Runnable> enter, Consumer<Runnable> exit) {
-    public static ArenaTransitions none() { return new ArenaTransitions((arena, entered) -> entered.run(), Runnable::run); }
 }

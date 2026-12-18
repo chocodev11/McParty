@@ -182,7 +182,7 @@ public final class SpeedRaceCanyon {
         }
         MinigameArenaSpec arena = new MinigameArenaSpec(TEMPLATE, -43.5, 86, -71.5, 0.0f, 0.0f,
                 -62, LAVA - 1, -128, 50, TOP, 57);
-        return new GreyboxMap(ID, "Speed Race", arena, v, markers);
+        return new GreyboxMap(ID, "Hẻm Núi", arena, v, markers);
     }
 
     /**

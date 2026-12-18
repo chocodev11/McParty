@@ -1,7 +1,6 @@
 package dev.epicc.stats;
 
 import dev.epicc.config.MessageService;
-import dev.epicc.minigame.Minigame;
 import dev.epicc.minigame.MinigameRegistry;
 import dev.epicc.minigame.MinigameResult;
 import dev.epicc.minigame.RaceTracker;
@@ -242,8 +241,11 @@ public final class StatsService {
         };
     }
 
-    private String gameName(String gameId) {
-        return games.get(gameId).map(Minigame::displayName).orElse(gameId);
+    /** Records are kept per map: a named map shows its name after the game's. */
+    private String gameName(String mapKey) {
+        return games.map(mapKey)
+                .map(map -> map.mapName().isEmpty() ? map.displayName() : map.displayName() + " · " + map.mapName())
+                .orElse(mapKey);
     }
 
     private void runSync(Runnable task) {

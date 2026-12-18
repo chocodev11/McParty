@@ -4,6 +4,7 @@ import dev.epicc.bot.BotRoamer;
 import dev.epicc.config.MessageService;
 import dev.epicc.containment.SlotBoundary;
 import dev.epicc.minigame.ArenaMap;
+import dev.epicc.minigame.ArenaSpawns;
 import dev.epicc.minigame.IntroSequence;
 import dev.epicc.minigame.MatchHud;
 import dev.epicc.minigame.MatchListener;
@@ -372,39 +373,8 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
                 rivals.add(player);
             }
         }
-        Location best = null;
-        double bestOff = Double.MAX_VALUE;
-        boolean bestHidden = false;
-        for (Marker marker : layout.spawns()) {
-            Location spawn = location(marker);
-            double nearest = Double.MAX_VALUE;
-            boolean hidden = true;
-            for (Player rival : rivals) {
-                nearest = Math.min(nearest, rival.getLocation().distance(spawn));
-                hidden &= !sees(rival, spawn);
-            }
-            double off = Math.abs(nearest - RESPAWN_DISTANCE);
-            if (best == null || (hidden && !bestHidden) || (hidden == bestHidden && off < bestOff)) {
-                best = spawn;
-                bestOff = off;
-                bestHidden = hidden;
-            }
-        }
-        return best;
-    }
-
-    private boolean sees(Player rival, Location spawn) {
-        Location eye = rival.getEyeLocation();
-        Vector target = spawn.toVector().add(new Vector(0.0, 1.62, 0.0));
-        Vector line = target.subtract(eye.toVector());
-        double distance = line.length();
-        if (distance > settings.spawnLosCheckBlocks()) {
-            return false;
-        }
-        if (distance < 0.01) {
-            return true;
-        }
-        return world.rayTraceBlocks(eye, line.multiply(1.0 / distance), distance, FluidCollisionMode.NEVER, true) == null;
+        return ArenaSpawns.safest(layout.spawns().stream().map(this::location).toList(), rivals,
+                settings.spawnLosCheckBlocks(), RESPAWN_DISTANCE);
     }
 
     @Override

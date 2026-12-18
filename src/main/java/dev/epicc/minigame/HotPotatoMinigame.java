@@ -3,6 +3,7 @@ package dev.epicc.minigame;
 import dev.epicc.bot.BotRoamer;
 import dev.epicc.config.MessageService;
 import dev.epicc.containment.SlotBoundary;
+import dev.epicc.minigame.greybox.Marker;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
@@ -45,6 +46,7 @@ import java.util.function.Consumer;
  */
 public final class HotPotatoMinigame implements Minigame, MinigameSession, MatchListener {
 
+    public static final String ID = "hot_potato";
     /** A fresh holder has to run a moment before passing it on, so a punch cannot bounce straight back. */
     private static final int PASS_DELAY_TICKS = 10;
     private static final int TEA_SLOT = 1;
@@ -61,6 +63,10 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
     }
 
     private final HotPotatoSettings settings;
+    /** The arena of {@code settings}, or of a stored map. */
+    private final MinigameArenaSpec arena;
+    /** Spawn markers of a stored map; empty puts everyone on a ring round the arena spawn. */
+    private final List<Marker> spawns;
     private final List<Integer> coinRewards;
 
     private final List<Potato> potatoes = new ArrayList<>();
@@ -77,14 +83,17 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
     private int fuseTicks;
     private int breakLeft;
 
-    public HotPotatoMinigame(HotPotatoSettings settings, List<Integer> coinRewards) {
+    public HotPotatoMinigame(HotPotatoSettings settings, MinigameArenaSpec arena, List<Marker> spawns,
+                             List<Integer> coinRewards) {
         this.settings = settings;
+        this.arena = arena;
+        this.spawns = List.copyOf(spawns);
         this.coinRewards = coinRewards;
     }
 
     @Override
     public String id() {
-        return "hot_potato";
+        return ID;
     }
 
     @Override
@@ -94,12 +103,12 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
 
     @Override
     public Optional<MinigameArenaSpec> arenaSpec() {
-        return Optional.of(settings.arena());
+        return Optional.of(arena);
     }
 
     @Override
     public MinigameSession createSession() {
-        return new HotPotatoMinigame(settings, coinRewards);
+        return new HotPotatoMinigame(settings, arena, spawns, coinRewards);
     }
 
     @Override
@@ -115,7 +124,7 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
         scope.protectFromDamage();
         scope.lockInventory();
         boundary = context.arena().get().playArea().boundary();
-        ArenaSpawns.ring(scope.onlinePlayers(), context.arena().get().playArea().spawn(), settings.spawnRadius());
+        place(context.arena().get().playArea().spawn());
         scope.onlinePlayers().forEach(player -> {
             player.setGameMode(GameMode.ADVENTURE);
             speed(player, settings.runnerSpeedAmplifier());
@@ -127,6 +136,20 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
         hud = MatchHud.attach(scope, displayName(), true);
         hud.rows(elimination);
         IntroSequence.run(scope, displayName(), this::go, "minigame.hot-potato-started");
+    }
+
+    /** On the spawn markers, as far apart as the player count allows; without them on a ring round the spawn. */
+    private void place(Location center) {
+        List<Player> players = scope.onlinePlayers();
+        if (spawns.isEmpty()) {
+            ArenaSpawns.ring(players, center, settings.spawnRadius());
+            return;
+        }
+        int[] picked = ArenaSpawns.spread(spawns.size(), players.size());
+        for (int i = 0; i < players.size(); i++) {
+            Marker spawn = spawns.get(picked[i]);
+            players.get(i).teleport(new Location(center.getWorld(), spawn.x(), spawn.y(), spawn.z(), spawn.yaw(), 0.0f));
+        }
     }
 
     private void go() {

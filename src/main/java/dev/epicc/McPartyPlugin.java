@@ -26,15 +26,23 @@ import dev.epicc.minigame.ElytraCourse;
 import dev.epicc.minigame.ElytraCourseStore;
 import dev.epicc.minigame.ElytraMinigame;
 import dev.epicc.minigame.HotPotatoMinigame;
+import dev.epicc.minigame.HotPotatoSettings;
+import dev.epicc.minigame.MapRotation;
+import dev.epicc.minigame.MapVariant;
 import dev.epicc.minigame.Minigame;
 import dev.epicc.minigame.MinigameEventBus;
 import dev.epicc.minigame.MinigameManager;
 import dev.epicc.minigame.MinigameRegistry;
 import dev.epicc.minigame.SpleefMinigame;
+import dev.epicc.minigame.SpleefSettings;
 import dev.epicc.minigame.antwar.AntwarLayout;
 import dev.epicc.minigame.antwar.AntwarMinigame;
 import dev.epicc.minigame.blockjump.BlockJumpLayout;
 import dev.epicc.minigame.blockjump.BlockJumpMinigame;
+import dev.epicc.minigame.brawl.BrawlLayout;
+import dev.epicc.minigame.brawl.BrawlMinigame;
+import dev.epicc.minigame.chairs.ChairsLayout;
+import dev.epicc.minigame.chairs.ChairsMinigame;
 import dev.epicc.minigame.kingofthehill.HillLayout;
 import dev.epicc.minigame.kingofthehill.KingOfTheHillMinigame;
 import dev.epicc.minigame.lasertag.LaserTagLayout;
@@ -43,8 +51,11 @@ import dev.epicc.minigame.shootingrange.ShootingRangeLayout;
 import dev.epicc.minigame.shootingrange.ShootingRangeMinigame;
 import dev.epicc.minigame.skywars.MiniSkywarsMinigame;
 import dev.epicc.minigame.skywars.SkywarsLayout;
+import dev.epicc.minigame.speedrace.LightRule;
 import dev.epicc.minigame.speedrace.SpeedRaceLayout;
 import dev.epicc.minigame.speedrace.SpeedRaceMinigame;
+import dev.epicc.minigame.sumo.SumoLayout;
+import dev.epicc.minigame.sumo.SumoMinigame;
 import dev.epicc.minigame.wardenescape.WardenEscapeMinigame;
 import dev.epicc.minigame.wardenescape.WardenLayout;
 import dev.epicc.hologram.HologramService;
@@ -102,7 +113,7 @@ public final class McPartyPlugin extends JavaPlugin {
     private PacketBarrierService packetBarriers;
     private MinigameManager minigames;
     private MinigameEventBus minigameEvents;
-    private final List<DummyMinigame> dummyMinigames = new ArrayList<>();
+    private DummyMinigame fallbackMinigame;
     private SlimeWorldService slimeWorldService;
     private LobbyParkourService lobbyParkour;
     private ParkourLeaderboardStore parkourLeaderboard;
@@ -181,38 +192,10 @@ public final class McPartyPlugin extends JavaPlugin {
                 config.slimeSimulationDistance()
         );
 
-        // Five dummy entries so the reveal roulette has distinct names to spin through
-        String[][] dummyDefs = {
-                {"lightning-dash", "Lightning Dash"},
-                {"block-bash", "Block Bash"},
-                {"color-match", "Color Match"},
-                {"hot-potato", "Hot Potato"},
-                {"sky-race", "Sky Race"}
-        };
-        dummyMinigames.clear();
-        DummyMinigame firstDummy = null;
-        for (String[] def : dummyDefs) {
-            DummyMinigame dummy = new DummyMinigame(
-                    def[0],
-                    def[1],
-                    config.dummyDurationSeconds(),
-                    config.dummyCoinRewards()
-            );
-            dummyMinigames.add(dummy);
-            if (firstDummy == null) {
-                firstDummy = dummy;
-            }
-        }
-        MinigameRegistry minigameRegistry = new MinigameRegistry(firstDummy);
-        for (int i = 1; i < dummyMinigames.size(); i++) {
-            minigameRegistry.register(dummyMinigames.get(i));
-        }
-
-        registerHotPotato(minigameRegistry);
-        registerSpleef(minigameRegistry);
-        registerElytraMinigame(minigameRegistry);
-        registerColorChaos(minigameRegistry);
-        registerMapGames(minigameRegistry);
+        // Played only while no real game is registered, so a board round still has a minigame
+        fallbackMinigame = new DummyMinigame("dummy", "Dummy", config.dummyDurationSeconds(), config.dummyCoinRewards());
+        MinigameRegistry minigameRegistry = new MinigameRegistry(fallbackMinigame);
+        registerGames(minigameRegistry);
         minigameEvents = new MinigameEventBus(new RacerSight(packetEventsReady));
         stats = new StatsService(this, messages, minigameRegistry, statsStore);
         minigames = new MinigameManager(
@@ -417,15 +400,9 @@ public final class McPartyPlugin extends JavaPlugin {
                     config.hologramDefaultViewRange()
             );
         }
-        for (DummyMinigame dummy : dummyMinigames) {
-            dummy.reconfigure(config.dummyDurationSeconds(), config.dummyCoinRewards());
-        }
+        fallbackMinigame.reconfigure(config.dummyDurationSeconds(), config.dummyCoinRewards());
         minigames.reconfigure(config.minigameIntroSeconds(), config.minigameEndSeconds());
-        registerHotPotato(minigames.registry());
-        registerSpleef(minigames.registry());
-        registerElytraMinigame(minigames.registry());
-        registerColorChaos(minigames.registry());
-        registerMapGames(minigames.registry());
+        registerGames(minigames.registry());
 
         resourcePackService.reload();
         tabList.reload();
@@ -437,44 +414,52 @@ public final class McPartyPlugin extends JavaPlugin {
         getLogger().info("Config reloaded");
     }
 
-    public void registerHotPotato() {
-        registerHotPotato(minigames.registry());
+    private void registerGames(MinigameRegistry registry) {
+        registerHotPotato(registry);
+        registerSpleef(registry);
+        registerElytraMinigame(registry);
+        registerColorChaos(registry);
+        for (String id : mapGameFactories().keySet()) {
+            registerMapGame(registry, id);
+        }
     }
 
+    /** The arena of {@code minigame.hot_potato}, then every {@code hot_potato@<variant>} map. */
     private void registerHotPotato(MinigameRegistry registry) {
-        registry.unregister("hot_potato");
-        if (!config.hotPotato().arena().isValid()) {
-            getLogger().severe("Hot Potato is disabled: minigame.hot_potato.arena requires a template, spawn, and valid boundary.");
-            return;
+        HotPotatoSettings settings = config.hotPotato();
+        List<Minigame> maps = new ArrayList<>();
+        String template = settings.arena().template();
+        if (!settings.arena().isValid()) {
+            getLogger().severe("Hot Potato's own arena is off: minigame.hot_potato.arena requires a template, spawn, and valid boundary.");
+        } else if (slimeWorldService.isReady() && !slimeWorldService.listTemplates().contains(template)) {
+            getLogger().warning("Hot Potato's own arena is off: run /partyadmin hotpotato generate to create '" + template + ".slime'.");
+        } else {
+            maps.add(new HotPotatoMinigame(settings, settings.arena(), List.of(), config.dummyCoinRewards()));
         }
-        String template = config.hotPotato().arena().template();
-        if (slimeWorldService.isReady() && !slimeWorldService.listTemplates().contains(template)) {
-            getLogger().warning("Hot Potato is disabled: run /partyadmin hotpotato generate to create '" + template + ".slime'.");
-            return;
-        }
-        registry.register(new HotPotatoMinigame(config.hotPotato(), config.dummyCoinRewards()));
+        maps.addAll(storedMaps(HotPotatoMinigame.ID, map -> Optional.of(
+                new HotPotatoMinigame(settings, map.arena(), map.markers("spawn"), config.dummyCoinRewards()))));
+        registerMaps(registry, HotPotatoMinigame.ID, maps);
     }
 
-    public void registerSpleef() {
-        registerSpleef(minigames.registry());
-    }
-
+    /** The arena of {@code minigame.spleef}, then every {@code spleef@<variant>} map. */
     private void registerSpleef(MinigameRegistry registry) {
-        registry.unregister("spleef");
-        if (!config.spleef().isValid()) {
-            getLogger().severe("Spleef is disabled: minigame.spleef.arena is invalid or fall-y is not above boundary.minY.");
-            return;
+        SpleefSettings settings = config.spleef();
+        List<Minigame> maps = new ArrayList<>();
+        String template = settings.arena().template();
+        if (!settings.isValid()) {
+            getLogger().severe("Spleef's own arena is off: minigame.spleef.arena is invalid or fall-y is not above boundary.minY.");
+        } else if (slimeWorldService.isReady() && !slimeWorldService.listTemplates().contains(template)) {
+            getLogger().warning("Spleef's own arena is off: run /partyadmin spleef generate to create '" + template + ".slime'.");
+        } else {
+            maps.add(new SpleefMinigame(settings, config.dummyCoinRewards()));
         }
-        String template = config.spleef().arena().template();
-        if (slimeWorldService.isReady() && !slimeWorldService.listTemplates().contains(template)) {
-            getLogger().warning("Spleef is disabled: run /partyadmin spleef generate to create '" + template + ".slime'.");
-            return;
-        }
-        registry.register(new SpleefMinigame(config.spleef(), config.dummyCoinRewards()));
+        maps.addAll(storedMaps(SpleefMinigame.ID, map -> settings.on(map)
+                .map(onMap -> new SpleefMinigame(onMap, config.dummyCoinRewards()))));
+        registerMaps(registry, SpleefMinigame.ID, maps);
     }
 
     private void registerElytraMinigame(MinigameRegistry registry) {
-        registry.unregister("elytra_race");
+        registry.unregister(ElytraMinigame.ID);
         ElytraCourse course = elytraCourses.get(config.elytraCourseId()).orElse(null);
         if (course != null && course.isReady()) {
             registry.register(new ElytraMinigame(course, config.elytra(), config.dummyCoinRewards()));
@@ -486,7 +471,7 @@ public final class McPartyPlugin extends JavaPlugin {
 
     /** Color Chaos needs its generated template on disk; without it every pick would be an empty round. */
     private void registerColorChaos(MinigameRegistry registry) {
-        registry.unregister("color_chaos");
+        registry.unregister(ColorChaosMinigame.ID);
         ColorChaosSettings settings = config.colorChaos();
         String template = settings.arena().template();
         if (!settings.isValid()) {
@@ -498,10 +483,8 @@ public final class McPartyPlugin extends JavaPlugin {
         }
     }
 
-    /** Called once the arena template has been generated, so the game joins the rotation without a reload. */
-    public void registerColorChaos() {
-        registerColorChaos(minigames.registry());
-    }
+    /** Games whose first arena is in config.yml; their further maps are {@code <id>@<variant>} entries. */
+    private static final List<String> CONFIG_ARENA_GAMES = List.of(HotPotatoMinigame.ID, SpleefMinigame.ID);
 
     /**
      * Minigames whose arena and gameplay points come from {@code minigame-maps.yml}. A factory returns empty
@@ -515,16 +498,25 @@ public final class McPartyPlugin extends JavaPlugin {
                 .map(layout -> new ShootingRangeMinigame(config.shootingRange(), map, layout, config.dummyCoinRewards())));
         factories.put(SpeedRaceMinigame.ID, map -> SpeedRaceLayout.parse(map)
                 .map(layout -> new SpeedRaceMinigame(config.speedRace(), map, layout, config.dummyCoinRewards())));
+        factories.put(LightRule.ID, map -> SpeedRaceLayout.parse(map)
+                .map(layout -> new SpeedRaceMinigame(config.speedRace(), map, layout, config.dummyCoinRewards(),
+                        new LightRule(config.redLight(), map.markers("light")))));
         factories.put(BlockJumpMinigame.ID, map -> BlockJumpLayout.parse(map)
                 .map(layout -> new BlockJumpMinigame(config.blockJump(), map, layout, config.dummyCoinRewards())));
         factories.put(KingOfTheHillMinigame.ID, map -> HillLayout.parse(map)
                 .map(layout -> new KingOfTheHillMinigame(config.kingOfTheHill(), map, layout, config.dummyCoinRewards())));
         factories.put(MiniSkywarsMinigame.ID, map -> SkywarsLayout.parse(map)
                 .map(layout -> new MiniSkywarsMinigame(config.miniSkywars(), map, layout, config.dummyCoinRewards())));
+        factories.put(BrawlMinigame.ID, map -> BrawlLayout.parse(map)
+                .map(layout -> new BrawlMinigame(config.brawl(), map, layout, config.dummyCoinRewards())));
         factories.put(WardenEscapeMinigame.ID, map -> WardenLayout.parse(map)
                 .map(layout -> new WardenEscapeMinigame(config.wardenEscape(), map, layout, config.dummyCoinRewards())));
         factories.put(AntwarMinigame.ID, map -> AntwarLayout.parse(map)
                 .map(layout -> new AntwarMinigame(config.antwar(), map, layout, config.dummyCoinRewards())));
+        factories.put(SumoMinigame.ID, map -> SumoLayout.parse(map)
+                .map(layout -> new SumoMinigame(config.sumo(), map, layout, config.dummyCoinRewards())));
+        factories.put(ChairsMinigame.ID, map -> ChairsLayout.parse(map)
+                .map(layout -> new ChairsMinigame(config.musicalChairs(), map, layout, config.dummyCoinRewards())));
         return factories;
     }
 
@@ -533,39 +525,72 @@ public final class McPartyPlugin extends JavaPlugin {
         return mapGameFactories().keySet();
     }
 
-    private void registerMapGames(MinigameRegistry registry) {
-        for (String id : mapGameFactories().keySet()) {
-            registerMapGame(registry, id);
-        }
-    }
-
-    /** Called after an arena was stored or its template generated, so the game joins the rotation without a reload. */
-    public void registerMapGame(String id) {
-        registerMapGame(minigames.registry(), id);
-    }
-
     private void registerMapGame(MinigameRegistry registry, String id) {
         Function<ArenaMap, Optional<Minigame>> factory = mapGameFactories().get(id);
         if (factory == null) {
             return;
         }
-        registry.unregister(id);
-        ArenaMap map = arenaMaps.get(id).orElse(null);
-        if (map == null) {
+        if (arenaMaps.variants(id).isEmpty()) {
             getLogger().warning("Minigame '" + id + "' is disabled: store its arena with /partyadmin greybox markers "
                     + id + " or the /partyadmin map commands.");
-            return;
         }
-        String template = map.arena().template();
-        if (!map.arena().isValid()) {
-            getLogger().severe("Minigame '" + id + "' is disabled: its arena in minigame-maps.yml needs a template, "
-                    + "spawn and valid boundary.");
-        } else if (!slimeWorldService.listTemplates().contains(template)) {
-            getLogger().warning("Minigame '" + id + "' is disabled: '" + template + ".slime' does not exist "
-                    + "(/partyadmin greybox generate " + id + ").");
-        } else {
-            factory.apply(map).ifPresentOrElse(registry::register, () -> getLogger().severe(
-                    "Minigame '" + id + "' is disabled: the markers in minigame-maps.yml do not fit the game."));
+        registerMaps(registry, id, storedMaps(id, factory));
+    }
+
+    /** Every map of {@code gameId} in {@code minigame-maps.yml} that its game can play, each logged when not. */
+    private List<Minigame> storedMaps(String gameId, Function<ArenaMap, Optional<Minigame>> factory) {
+        List<Minigame> playable = new ArrayList<>();
+        List<String> templates = slimeWorldService.listTemplates();
+        for (ArenaMap map : arenaMaps.variants(gameId)) {
+            String key = map.id();
+            String template = map.arena().template();
+            if (!map.arena().isValid()) {
+                getLogger().severe("Map '" + key + "' is off: its arena in minigame-maps.yml needs a template, "
+                        + "spawn and valid boundary.");
+            } else if (!templates.contains(template)) {
+                getLogger().warning("Map '" + key + "' is off: '" + template + ".slime' does not exist "
+                        + "(/partyadmin greybox generate " + key + ").");
+            } else {
+                factory.apply(map).ifPresentOrElse(game -> playable.add(new MapVariant(game, map)), () -> getLogger()
+                        .severe("Map '" + key + "' is off: its markers in minigame-maps.yml do not fit the game."));
+            }
+        }
+        return playable;
+    }
+
+    /** One registry entry per game, whatever the number of maps, so a match never repeats a game on another map. */
+    private static void registerMaps(MinigameRegistry registry, String gameId, List<Minigame> maps) {
+        registry.unregister(gameId);
+        if (!maps.isEmpty()) {
+            registry.register(MapRotation.of(maps));
+        }
+    }
+
+    /** Whether {@code key} may name a map in {@code minigame-maps.yml}; the first arena of Hot Potato and Spleef is in config.yml. */
+    public boolean acceptsMap(String key) {
+        String gameId = ArenaMap.gameId(key);
+        return mapGameIds().contains(gameId)
+                || (CONFIG_ARENA_GAMES.contains(gameId) && key.length() > gameId.length() + 1);
+    }
+
+    /** Every game that reads maps from {@code minigame-maps.yml}. */
+    public List<String> storedMapGames() {
+        List<String> games = new ArrayList<>(mapGameIds());
+        games.addAll(CONFIG_ARENA_GAMES);
+        return games;
+    }
+
+    /**
+     * Registers a game again, after one of its maps was stored, generated or deleted, so it joins the rotation
+     * without a reload.
+     */
+    public void registerGame(String gameId) {
+        MinigameRegistry registry = minigames.registry();
+        switch (gameId) {
+            case HotPotatoMinigame.ID -> registerHotPotato(registry);
+            case SpleefMinigame.ID -> registerSpleef(registry);
+            case ColorChaosMinigame.ID -> registerColorChaos(registry);
+            default -> registerMapGame(registry, gameId);
         }
     }
 

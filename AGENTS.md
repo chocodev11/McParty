@@ -112,6 +112,10 @@ src/main/java/dev/epicc/
     greybox/                  # Bukkit-free voxel blueprints of the demo maps + painter
     lasertag/ shootingrange/ speedrace/ blockjump/ kingofthehill/ skywars/ wardenescape/ antwar/
                               # One package per marker-driven game: layout, settings, session
+                              # speedrace/ also holds Red Light: LightRule, LightSchedule, LightRun, LightBot
+    sumo/                     # Sumo, one more marker-driven game: pure floor-shrink rule (SumoFloor), layout, settings, session, bot
+    brawl/                    # Brawl, marker-driven like them: layout, settings, mode, pure scoring, session, bot brain
+    chairs/                   # Musical Chairs (marker-driven): ChairsRules (chair count, crowd-avoiding draw, claims, out order), layout, settings, session, bot
   party/                      # PartyInstance, PartyManager, state, settings
   player/PlayerSessionService.java  # player UUID → party UUID
   slime/SlimeWorldService.java      # ASP load / clone / unload
@@ -152,7 +156,7 @@ Persistent data at runtime:
 | `plugins/McParty/messages.yml` | All player-facing text (MiniMessage); `MessageService` — reloaded with `/partyadmin reload` |
 | `plugins/McParty/holograms.yml` | Persistent packet hologram definitions and dynamic content |
 | `plugins/McParty/slots.yml` | Board slots (world name, bounds, path, spawn) — `BoardSlotRegistry` |
-| `plugins/McParty/minigame-maps.yml` | Arena (template, spawn, boundary) and markers of the eight marker-driven minigames — `ArenaMapStore` |
+| `plugins/McParty/minigame-maps.yml` | Arena (template, spawn, boundary), name and markers of every map of the eight marker-driven minigames, plus further Hot Potato and Spleef maps — `ArenaMapStore` |
 | `plugins/McParty/parkour.db` | SQLite parkour best times and attempt counts; schema versioned with SQLite `user_version` |
 | `plugins/McParty/stats.db` | SQLite career totals (`player_stats`), per-player minigame bests (`minigame_records`), podium title counts (`player_titles`) and pending punishments (`punishments`); schema v2; own file so its `user_version` never meets the parkour schema |
 | `plugins/McParty/slime_worlds/*.slime` | Template worlds for ASP FileLoader |
@@ -329,8 +333,9 @@ public interface MinigameSession {
 ```
 
 - `MinigameRegistry` holds immutable game definitions; `pickFresh(played, last)` selects a real game the
-  runner's match has not played. `DummyMinigame` entries only feed the reveal roulette names and are picked
-  when no real game is registered.
+  runner's match has not played. The one `DummyMinigame` (`dummy`) is picked, and listed by `ids()`, only
+  when no real game is registered. `/partyadmin minigame` and `/partyadmin bot game` both run through
+  `MinigameManager.runSpecific` (into the arena at its spawn, bots removed and players sent home at the end).
 - **Records**: a game that has a measurable best adds it to its result with
   `RankedResult.of(...).withRecords(RecordKind, values)` (races: finish ticks from `RaceTracker.finishTimes()`;
   Shooting Range: score; Warden Escape: metres). `MinigameRunner` shows the server record after the reveal and
@@ -351,7 +356,7 @@ public interface MinigameSession {
 | `MatchScope` | Player roster, `PlayerStateSnapshot` capture/restore, scheduled tasks, damage protection, spectator switch, `track(entity)` for match-spawned mobs/TNT (routed + removed on close), `freeze()`/`unfreeze()`, the END phase (`conclude`), **one-shot** completion |
 | `IntroSequence` | INTRO phase: rules box in chat, frozen title countdown (`minigame.intro-seconds`), then the game's `onGo` |
 | `MatchHud` | Per-player sidebar (rule, game and time pills, `clock` in words, own place, then up to six rows of metric column, head and name; past six the top five, or top four and the viewer, and a `↓ N` count), boss bar shared (`bar`) or per player (`bar(player, …)`), `clearBar`, optional no-collision team; restored on detach/close |
-| `ArenaSpawns` | Spawn layouts for arena games (`ring`: evenly spaced, facing the center; `spread`: indices spaced over a marker list) |
+| `ArenaSpawns` | Spawn layouts for arena games (`ring`: evenly spaced, facing the center; `spread`: indices spaced over a marker list; `safest`: respawn point out of sight of the rivals, else the one at the wanted distance) |
 | `ScoreTracker` | Points per player; ties go to more scoring hits, then fewer times hit, then the earlier score |
 | `RaceTracker` | Steps, remaining distance, resets and finish ticks of a race; finishers first, then progress |
 | `RaceKit` / `CheckpointGate` / `TrackProgress` | Reset item + visibility switch (shown → faded → hidden; faded only with PacketEvents) + finish celebration / plane-crossing test / distance left along the checkpoints |
@@ -409,11 +414,47 @@ Rules:
   `minigame-maps.yml`, never from code. `XLayout.parse(ArenaMap)` turns the markers into typed data and returns
   empty when they do not fit; `McPartyPlugin.mapGameFactories()` registers the game only with a valid layout and
   an existing template. The marker kinds of each game are listed in `maps.md` §3 and in the layout Javadoc.
+- Brawl (`brawl`, "Hỗn Chiến") is marker-driven too (`BrawlLayout`: `spawn` ×4+, optional `pit` and `fall`; demo map
+  `BrawlPit`). `BrawlScoring` (kill, pit bonus, streak bounty) and `BrawlMode` are pure and unit-tested; the session
+  decides every lethal blow itself in `onDamaged` (arrows skip `onDamageByEntity`), so nobody drops dead and a
+  respawn is a teleport, heal and `scope.hold`. Arrows of the kit sit in the off hand.
 - Each of them ships a demo map: `/partyadmin greybox generate <id> [overwrite]` (`GreyboxMaps`) bakes it into its
   own `*_arena` template, stores its markers and registers the game. `/partyadmin greybox markers <id>` only
   (re)stores the markers. A map is a Bukkit-free `GreyboxMap` (`Voxels` blocks, arena spec, `Marker` points), so it
   is unit tested without a server; `VoxelPainter` copies it into the world.
 - A hand-built arena uses `/partyadmin map` (below): the same file, the same games, no code.
+- Sumo (`sumo`, markers `center`, `edge`, `fall`, optional `spawn`) shoves with `Shove` and credits falls with
+  `KillCredit`. Its floor is the columns with something solid in the `floor-depth` rows under the `center` marker's
+  height that join the centre or a spawn edge to edge (`SumoFloor.island`, so pillars and scenery at that height are
+  left alone). The shrink rule is the pure `SumoFloor`: a column goes when its middle is further than the radius
+  (d² > r²), the red warning paints `beyond(next radius)` and the step cuts the same columns, so a hand-built floor
+  that is not round shrinks correctly. The match starts at `min(edge radius, 4 + players)` and cuts the rest during INTRO.
+  The demo floor's edge radius is 11.5 because it is `Voxels.cylinder(.., 11, ..)`.
+- Red Light (`red_light`, "Đèn Đỏ Đèn Xanh") is not a session of its own: `mapGameFactories()` builds a
+  `SpeedRaceMinigame` with a `LightRule` (settings plus the `light` marker blocks) from the same
+  `SpeedRaceLayout`. With a rule the race keeps no records, shows every racer to the others (no fade, no toggle
+  item) and runs `minigame.red_light.duration-seconds`; without it Speed Race is unchanged. A `LightRun` per match
+  walks a seeded `LightSchedule` (green, amber, red; the first green is never a fake and a red always follows an
+  amber), repaints the lamps (`LIME`/`YELLOW`/`RED_CONCRETE`), shows the phase on the boss bar and, once a racer's
+  grace after a red has run out (`RedLightSettings.graceFor`, with ping), takes their spot and sends them back to the
+  checkpoint through Speed Race's own `respawn` when they drift past `tolerance` (`rebase` takes the spot again after
+  any teleport). `LightBot` wraps the `BotCourse`: it stops a random 3 to `amber + grace + 4` ticks after an amber
+  begins, so only the slowest reactions are caught. The lamp chunks are kept loaded, since a clone saves no paint.
+- Musical Chairs (`musical_chairs`, "Tranh Ghế", `ChairHall`; markers `seat` ≥2 with the sitter's yaw, optional `spawn`
+  and one `fall`): each round the music plays for a random time, stops, and after `arm-ticks` chairs appear on
+  `ChairsRules.seatCount` of the seats, drawn from the `2 × count` seats farthest from the crowd (`pickSeats`). A chair
+  is a `BlockDisplay` stair plus an invisible marker `ArmorStand`; sitting is `stand.addPassenger(player)`, with the
+  stand level with the stair's seat (the player's hips hang 0.6 above their feet, `Avatar.DEFAULT_VEHICLE_ATTACHMENT`).
+  The claim runs in the tick loop (`ChairsRules.claims`: nearest player in 0.9 / 1.5 reach, one chair each). Vanilla
+  throws a sneaking rider off (`Player.rideTick`); the loop notices the empty stand, frees the chair and bars that
+  player from sitting again this round, so the rule needs no hook. Chairs are removed (riders first) before the
+  next round and before `scope.conclude`.
+- A game can have several maps. A map key is the game id for its first map and `<id>@<variant>` for each further
+  one (Hot Potato and Spleef keep their first arena in `config.yml`, so they take only `@` maps: Hot Potato reads
+  optional `spawn` markers, Spleef one `fall` and one `floor` per evenly spaced floor, `SpleefSettings.on`). Each
+  playable map becomes a `MapVariant` and all of them one `MapRotation` entry in the registry, so `pickFresh`
+  still never repeats a game; `MinigameRunner` plays a random one of `Minigame.maps()`, announces its name
+  (`minigame.selected-map`) and keeps records per `mapKey()`. `registry.get("<id>@<variant>")` tests one map.
 - Color Chaos floors come from `ColorChaosPattern.generate(seed, size, palette, colors, scale)`:
   pure, deterministic and fuzz-tested. Every design is ordered, not random: a few hues spread
   around the colour wheel repeat in a fixed order as bands, rings, spirals, waves or mirrored
@@ -432,12 +473,15 @@ it moves the bot through its input keys, raises `PlayerMoveEvent` and `PlayerJum
 and world loads, and respawns it. `BotBody` acts through the server's own packet handlers, so events, ranges
 and cooldowns apply. Stamp every hand-built click packet with `timestamp`, or Paper drops all after the ninth.
 
-- A game gives its bots a brain in `go()` with `scope.drive(() -> new XBot(...))`; all twelve games do. Brains
+- A game gives its bots a brain in `go()` with `scope.drive(() -> new XBot(...))`; all sixteen games do. Brains
   never tick while the scope is frozen or the bot is a spectator, and end with the scope.
 - Shared movement: `BotPath` (planned route), `BotCourse` (checkpoint races), `BotRoamer` (wander and flee),
   `BotBridge` (backwards crouch bridging over gaps, L-shaped legs, pillars up beside walls), `BotMelee` (aim,
-  circle-strafe, swing on cooldown). Routes come from a zombie that is never added to the world (`BotRouter`; it
-  drops four blocks, a mob only three), at most four per tick across all bots; `BotPath` replans only when the goal
+  circle-strafe, swing on cooldown; the fight starts and holds up to 2 blocks past the reach, so a brain that walks
+  or bridges up turns to the target before contact and does not flip back when it steps out, and gives a target
+  that stays just out of reach up after 30 ticks), `BotBow` (draw, lead the target by arrow flight and drop, release; Shooting Range
+  and Brawl). Routes come from a zombie that is never added to the world (`BotRouter`; it
+  drops four blocks, a mob only three, and walks up to 96, a zombie only 35), at most four per tick across all bots; `BotPath` replans only when the goal
   moved, the bot strayed or the route ran out, and cuts a route at the world border, which the pathfinder ignores.
 - Brains state intent only: `face`/`look`/`aim` set a look goal and `walkTo` a direction. `BotBody.tick()` (after
   the brain) turns the head with `BotAim` and then picks keys relative to where the head points, so glances and
@@ -478,11 +522,13 @@ Admin board setup (path builder):
 
 Admin minigame arenas (`ArenaMapCommand`), run inside the world that holds the build:
 
-- `map <id> create <template>` — start an empty map tied to this world; `map <id> delete` removes it and disables the game  
+- `<id>` is a game id or `<game>@<variant>` (lower case, digits, `_`) for a further map of it  
+- `map <id> create <template>` — start an empty map tied to this world; `map <id> delete` removes it and re-registers the game with its other maps  
 - `map <id> spawn|pos1|pos2` — arena spawn and the two boundary corners at your position  
 - `map <id> marker <kind> [block]` — add a marker at your feet with your yaw, or on the block you look at (chests, ores)  
 - `map <id> undo [kind]` / `map <id> show` / `map list` — drop the last marker, print what is stored  
-- `map <id> apply` — register the game with the stored map; the template must exist in `slime_worlds/`  
+- `map <id> name <text>` — the map name players see after the game name  
+- `map <id> apply` — register the game with all its stored maps; the template must exist in `slime_worlds/`  
 
 Commands return `Optional<String>` errors from `PartyManager` / setup → red chat prefix `[McParty]`.
 
@@ -510,7 +556,6 @@ Javadocs: https://docs.infernalsuite.com/
 |--------|--------|---------|
 | `prepareClone(instanceId, template)` | Async OK | read named template + clone |
 | `loadClone(instanceId, clone)` | Main only | register world, map instance → name |
-| `loadForInstance(instanceId, template)` | Main only (full path) | convenience sync load |
 | `listTemplates()` | Any | scan `*.slime` basenames (tab-complete) |
 | `generateTemplate(name, painter)` | Main (saves async) | empty world → paint → save `<name>.slime` → unload (`/partyadmin spleef generate`, `colorchaos generate`, `hotpotato generate`, `greybox generate`; `elytra generate` also saves its course) |
 | `unloadForInstance` / `unloadAll` | Main | teleport out + unload |
@@ -547,6 +592,7 @@ Important groups:
 - `board.*` — dice range and visuals, hops, `placement-bonus-dice`, `prep-seconds`, `shop.*` (prices, price increase, per-round limits), `spaces.*` (`paint-pads` recolours special pads in each party's clone)  
 - `minigame.dummy-*` — `dummy-coin-rewards` is the shared placement coin table for every minigame  
 - `minigame.intro-seconds` / `minigame.end-seconds` — frozen countdown before and placement screen after every real minigame (0 = skip)  
+- `minigame.red_light.*` — Red Light: `duration-seconds`, `green-ticks`/`red-ticks` ranges, `fake-green-chance`, `amber-ticks`, `grace-ticks`, `tolerance` (`RedLightSettings`)  
 - `seamless-world-change.enabled` — cancel RESPAWN on McParty same-env world teleports (needs PacketEvents)  
 - `resource-pack.*` — local HTTP or external URL, send-on join/party, required/kick-on-decline (prompt/kick text in `messages.yml`)  
 - `database.sqlite-file` — persistent SQLite file path relative to the plugin data folder  
@@ -709,9 +755,13 @@ Design doc also allows load on create — if changing, keep one clear owner (`Pa
 | In-memory instance store | Done |
 | Redis / MySQL / Velocity multi-server | **Not implemented** |
 | Placement bonus dice + prep phase coin shop + items + `max-rounds` cap | Done |
-| Bots (NMS fake players) for the board and all 12 minigames | Done; tested with bots only on a scratch server, never next to human players |
+| Bots (NMS fake players) for the board and all 16 minigames | Done; tested with bots only on a scratch server, never next to human players |
 | Real minigames | All 12 of `minigamesv2.md` have code; differences from that spec are listed in its §0.4. The eight marker-driven ones are covered by unit tests of their pure logic only and were never played on a server |
-| Greybox demo maps | All 12 minigames; checked by unit tests only, not played on a server yet |
+| Greybox demo maps | All 16 minigames; checked by unit tests only, not played on a server yet |
+| Sumo (`sumo`, marker-driven, greybox `SumoRing`) | Done; unit tests and a bot brain only, never played on a server |
+| Red Light (`red_light`: Speed Race with a traffic light, greybox `RedLightLane`) | Done; unit tests only, never played on a server, no `mg_red_light` icon art yet |
+| Brawl (`brawl`, marker-driven, greybox `BrawlPit`) | Done; unit tests and a bot brain only, never played on a server, no icon art yet |
+| Musical Chairs (`musical_chairs`, marker-driven, greybox `ChairHall`) | Done; unit tests and a bot brain only, never played on a server, no icon art yet |
 | Stars (Star space, finish bonus, ranking by stars) | Done; unit tests only, never played on a server |
 | Spotlight camera, bounties + Thief, podium titles + punishment hat, finale | Done; unit tests only, never played on a server |
 | No repeated minigame within a match | Done (`MinigameRegistry.pickFresh`) |
@@ -766,7 +816,9 @@ Prefer incremental features that fit the current single-process, in-memory desig
 | `Minigame` / `MinigameManager` | Minigame SPI |
 | `MatchScope` / `EliminationTracker` | Shared match lifetime + survival ranking |
 | `ScoreTracker` / `RaceTracker` / `RankedResult` | Shared point and race ranking, result building |
-| `ArenaMap` / `ArenaMapStore` / `ArenaMapCommand` | Stored arena + markers of a minigame, its YAML file, its setup commands |
+| `BrawlScoring` / `BrawlMode` / `BrawlLayout` / `BrawlSettings` | Brawl rules without a server: kill points with pit bonus and streak bounty, kit and arrow rules, parsed markers, parsed config |
+| `ArenaMap` / `ArenaMapStore` / `ArenaMapCommand` | Stored arena, name + markers of one map of a minigame, its YAML file, its setup commands |
+| `MapVariant` / `MapRotation` | A game built from one stored map (key + name) / all maps of a game as one registry entry |
 | `IntroSequence` / `MatchHud` | Shared INTRO countdown, sidebar + boss-bar HUD |
 | `ColorChaosPattern` / `ColorChaosSettings` | Color Chaos floor designs (Bukkit-free, fuzz-tested) and its parsed config |
 | `HotPotatoPlaza` | Greybox Hot Potato arena blueprint (Bukkit-free cells, quarter-turn symmetric) and its painter |
@@ -782,5 +834,6 @@ Prefer incremental features that fit the current single-process, in-memory desig
 | `ParkourLeaderboardStore` / `SqliteParkourLeaderboardStore` | Async persistent best times; replace the adapter for MySQL later |
 | `StatsService` / `StatsStore` / `SqliteStatsStore` | Careers (games, wins, stars, coins, minigame wins) and minigame records; async store, main-thread replies |
 | `RecordKind` | What a minigame record measures (`TIME` lower is better, `SCORE`, `DISTANCE`) |
+| `SumoFloor` / `SumoLayout` | Sumo floor columns, scan of the floor island, shrink radius and warning rule (Bukkit-free, unit-tested); `center` / `edge` / `fall` / `spawn` markers |
 
 When in doubt: **put orchestration in `PartyManager`, world IO in `SlimeWorldService`, board rules in `board/`, minigame rules in `minigame/`.**
