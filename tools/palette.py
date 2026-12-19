@@ -93,6 +93,7 @@ DETAIL = {
     "w": TONES["wood"][4],
     "p": TONES["potato"][2],
     "Y": (0xFF, 0xE8, 0x40),
+    "L": TONES["green"][6],
 }
 
 

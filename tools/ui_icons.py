@@ -1,5 +1,7 @@
 """Draws McParty's 16x16 item icons from character grids into resourcepack/assets/mcparty/textures/item/,
-lints them and renders a contact sheet. Also draws the textures of custom item models (the coin box, the round recap stage).
+lints them and renders a contact sheet. Also draws the textures of custom item models (the coin box, the round recap stage),
+the icons of the newer minigames and the reveal card of every minigame into
+resourcepack/assets/mcparty/textures/minigame/.
 
 '#' is the body of a layer, shaded from one TONES ramp; other letters are flat DETAIL colours on it; '.' is
 transparent.
@@ -463,6 +465,65 @@ TNT = place(blank(14, 14), [
 TNT_FUSE = place(blank(14, 14), [".#", "#."], (11, 1))
 TNT_SPARK = place(blank(14, 14), ["##", "##"], (12, 0))
 
+# Minigame icons (textures/minigame/<id>.png) and their reveal cards
+# Traffic light: red, yellow and green lamps in a slate housing, a glint on the red one
+TRAFFIC_LIGHT = place(place(place(place(blank(14, 14), ["#" * 8] * 14, (3, 0)),
+                                  ["WRRR", "RRRR", "RRRR"], (5, 1)), ["YYYY"] * 3, (5, 5)), ["LLLL"] * 3, (5, 9))
+# Crossed swords: steel blades, wood grips, gold guards; the right-hand sword lies over the left one
+SWORD_BLADE = place(blank(14, 14), [
+    "............##",
+    "...........###",
+    "..........###.",
+    ".........###..",
+    "........###...",
+    ".......###....",
+    "......###.....",
+    ".....###......",
+    "....###.......",
+], (0, 0))
+SWORD_GUARD = place(blank(14, 14), ["##....", ".##...", "..##..", "...##."], (1, 7))
+SWORD_GRIP = place(blank(14, 14), ["..#", ".#.", "##.", "##."], (0, 10))
+
+
+def mirrored(grid):
+    return [line[::-1] for line in grid]
+
+
+# Chair in three-quarter view with red cushions on the back and the seat, a beamed note over it
+CHAIR = place(blank(14, 14), ["######"] * 6 + ["########", "#########", "##########", "##########",
+                                                "#..#...#.#", "#..#...#.#", "#......#..", "#......#.."], (2, 0))
+CHAIR_BACK = place(blank(14, 14), ["####"] * 4, (3, 1))
+CHAIR_SEAT = place(blank(14, 14), [".######.", "########"], (3, 7))
+NOTES = place(blank(14, 14), ["..####", "..####", "..#..#", "###.##", "###.##", "###..."], (8, 0))
+# Sumo wrestler from the front: hair with a topknot over the face, round belly, belt with hanging cords, wide stance
+WRESTLER = place(blank(14, 14), [
+    "....######....",
+    "....######....",
+    "....#K##K#....",
+    "....######....",
+    "..##########..",
+    ".############.",
+    "##############",
+    "##.########.##",
+    "...########...",
+    "...########...",
+    "..###....###..",
+    ".###......###.",
+    ".###......###.",
+], (0, 1))
+TOPKNOT = place(blank(14, 14), ["......##......", "....######...."], (0, 0))
+MAWASHI = place(blank(14, 14), ["########"] * 2, (3, 9))
+MAWASHI_CORDS = place(blank(14, 14), ["#.#..#.#"] * 2, (3, 11))
+
+# minigame id: layers, as in ICONS
+MINIGAMES = {
+    "red_light": [("slate", TRAFFIC_LIGHT, 2)],
+    "brawl": [("steel", SWORD_BLADE, 3), ("wood", SWORD_GRIP, 2), ("gold", SWORD_GUARD, 3),
+              ("steel", mirrored(SWORD_BLADE), 3), ("wood", mirrored(SWORD_GRIP), 2), ("gold", mirrored(SWORD_GUARD), 3)],
+    "musical_chairs": [("wood", CHAIR, 2), ("red", CHAIR_BACK, 3), ("red", CHAIR_SEAT, 3), ("violet", NOTES, 3)],
+    "sumo": [("wood", WRESTLER, 2), ("ink", TOPKNOT, 2), ("blue", MAWASHI, 3), ("blue", MAWASHI_CORDS, 0)],
+}
+
 # name: layers from back to front, each (tone, grid, body bands); the grids of one icon share their size
 ICONS = {
     "ui_start": [("green", START, 3)],
@@ -599,6 +660,41 @@ def toned(layers, size=16):
 
 def icons():
     return {name: toned(layers) for name, layers in ICONS.items()}
+
+
+MINIGAME_OUT = REPO / "resourcepack/assets/mcparty/textures/minigame"
+# A reveal card (26x26) is a gold rim lit from the top round a cream panel, with the minigame icon on its 16x16 middle.
+# The light panel lets every icon's dark outline stand out, warm ones (fire, ants, wrestler) included.
+CARD_INK = (0x24, 0x10, 0x06)
+CARD_RIM = ((0xFF, 0xF0, 0xA8), (0xFF, 0xD8, 0x4A), (0xFC, 0xBA, 0x1E), (0xD0, 0x86, 0x10), (0x8E, 0x52, 0x08))
+CARD_PANEL = ((0xFF, 0xF2, 0xD2), (0xF4, 0xDC, 0xA6))
+CARD_PANEL_LINE = (0xB8, 0x79, 0x1A)
+CARD_LOWER = 13
+
+
+def card(icon):
+    image = Image.new("RGBA", (26, 26), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(image)
+    light, upper, body, lower, deep = CARD_RIM
+    # ink outline with cut corners, then the rim: light top and upper sides, darker lower sides and bottom
+    draw.rectangle([2, 0, 23, 25], fill=CARD_INK)
+    draw.rectangle([0, 2, 25, 23], fill=CARD_INK)
+    draw.point([(1, 1), (24, 1), (1, 24), (24, 24)], fill=CARD_INK)
+    draw.rectangle([2, 1, 23, 24], fill=body)
+    draw.rectangle([1, 2, 24, 23], fill=body)
+    draw.line([2, 1, 23, 1], fill=light)
+    draw.line([1, 2, 1, 12], fill=light)
+    draw.line([24, 2, 24, 12], fill=upper)
+    draw.line([2, 2, 23, 2], fill=upper)
+    draw.line([1, 13, 1, 23], fill=lower)
+    draw.line([24, 13, 24, 23], fill=lower)
+    draw.line([2, 23, 23, 23], fill=lower)
+    draw.line([2, 24, 23, 24], fill=deep)
+    draw.rectangle([3, 3, 22, 22], fill=CARD_PANEL_LINE)
+    draw.rectangle([4, 4, 21, 21], fill=CARD_PANEL[0])
+    draw.rectangle([4, 4 + CARD_LOWER, 21, 21], fill=CARD_PANEL[1])
+    image.alpha_composite(icon, (5, 5))
+    return image
 
 
 def coin_texture():
@@ -752,10 +848,13 @@ def sheet(images, out, zoom=8):
 
 if __name__ == "__main__":
     built = icons()
+    games = {name: toned(layers) for name, layers in MINIGAMES.items()}
     wanted = set(sys.argv[2:])
     if wanted:
         built = {k: v for k, v in built.items() if k in wanted}
-    problems = [p for name, image in built.items() for p in lint(name, image, flat_colours(ICONS[name]))]
+        games = {k: v for k, v in games.items() if k in wanted}
+    layers_of = ICONS | MINIGAMES
+    problems = [p for name, image in (built | games).items() for p in lint(name, image, flat_colours(layers_of[name]))]
     for problem in problems:
         print(problem)
     OUT.mkdir(parents=True, exist_ok=True)
@@ -764,7 +863,13 @@ if __name__ == "__main__":
     for name, build in MODEL_TEXTURES.items():
         if not wanted or name in wanted:
             build().save(OUT / f"{name}.png")
+    for name, image in games.items():
+        image.save(MINIGAME_OUT / f"{name}.png")
+    # every minigame icon, drawn here or by hand, gets its card
+    for path in sorted(MINIGAME_OUT.glob("*.png")):
+        if not path.stem.startswith("card_") and (not wanted or path.stem in wanted):
+            card(Image.open(path).convert("RGBA")).save(MINIGAME_OUT / f"card_{path.stem}.png")
     if len(sys.argv) > 1:
-        sheet(built, sys.argv[1])
-    print("%d icons, %d problems" % (len(built), len(problems)))
+        sheet(built | games, sys.argv[1])
+    print("%d icons, %d problems" % (len(built) + len(games), len(problems)))
     sys.exit(1 if problems else 0)
