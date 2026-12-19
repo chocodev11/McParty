@@ -694,6 +694,9 @@ slime:
   # An arena smaller than this view uses less: enough to see across its boundary plus one chunk.
   # Clones also run with random ticks, time, weather and natural spawning off.
   view-distance: 5
+  # The board alone: the spotlight films players far from the viewer, whose client only holds the chunks around
+  # their own pad. 5 cuts scenery out of about one shot in six on a 55-space board, 8 out of none. 0 = view-distance.
+  board-view-distance: 8
   simulation-distance: 3
   # Persistent safe destination used before any party clone is unloaded.
   fallback:

@@ -601,7 +601,7 @@ Important groups:
 - `board.spotlight.*` — `mode` (off/events/all), `camera`, `beat-ticks`, `quick-ticks`; `board.recap.enabled`; `board.finale.*` — `rounds`, `space-multiplier`, `leader-bounty`, `spotlight-all`, `catch-up-item`; `board.bounty.price`  
 - `lobby.parkour.course-id` — stable leaderboard key for the configured parkour course  
 - `messages.yml` — all player chat/title/item strings (MiniMessage)
-- `slime.*` — ASP template and world naming; `view-distance` / `simulation-distance` for every party clone (an arena lowers its view to what crossing its boundary needs, `MinigameRunner.loadArena`). `SlimeWorldService` also turns off random ticks, time, weather and natural spawning on each clone at load  
+- `slime.*` — ASP template and world naming; `view-distance` / `simulation-distance` for every party clone (an arena lowers its view to what crossing its boundary needs, `MinigameRunner.loadArena`). `SlimeWorldService` also turns off random ticks, time, weather and natural spawning on each clone at load and holds it at noon (a fresh clone stands at tick 0, dawn light)  
 
 Add new config only through `PluginConfig` + default `config.yml` together. A key whose meaning changes gets a new
 name, so a server's old file falls back to the new default instead of keeping a value meant for the old rule.

@@ -10,3 +10,7 @@ proxies:
 # The default writes ten player files in one tick, which showed up as 90 ms ticks every autosave.
 player-auto-save:
   max-per-tick: 1
+# The defaults (100 and 75) fill a board of view distance 8 in 5 s after every world change, these in 1.3 s.
+chunk-loading-basic:
+  player-max-chunk-load-rate: 400.0
+  player-max-chunk-send-rate: 300.0

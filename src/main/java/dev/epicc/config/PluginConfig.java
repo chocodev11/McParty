@@ -142,6 +142,7 @@ public final class PluginConfig {
     private boolean slimeAllowAnimals;
     private boolean slimePvp;
     private int slimeViewDistance;
+    private int slimeBoardViewDistance;
     private int slimeSimulationDistance;
     private String fallbackWorld;
     private double fallbackX, fallbackY, fallbackZ;
@@ -678,6 +679,7 @@ public final class PluginConfig {
         slimeAllowAnimals = c.getBoolean("slime.allow-animals", false);
         slimePvp = c.getBoolean("slime.pvp", true);
         slimeViewDistance = chunkDistance(c.getInt("slime.view-distance", 0));
+        slimeBoardViewDistance = chunkDistance(c.getInt("slime.board-view-distance", 8));
         slimeSimulationDistance = chunkDistance(c.getInt("slime.simulation-distance", 3));
         fallbackWorld = c.getString("slime.fallback.world", "world");
         fallbackX = c.getDouble("slime.fallback.x", 0.5);
@@ -880,6 +882,7 @@ public final class PluginConfig {
     public boolean slimeAllowAnimals() { return slimeAllowAnimals; }
     public boolean slimePvp() { return slimePvp; }
     public int slimeViewDistance() { return slimeViewDistance; }
+    public int slimeBoardViewDistance() { return slimeBoardViewDistance; }
     public int slimeSimulationDistance() { return slimeSimulationDistance; }
     public String fallbackWorld() { return fallbackWorld; }
     public double fallbackX() { return fallbackX; }

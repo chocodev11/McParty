@@ -501,7 +501,12 @@ public final class PartyManager {
                 return;
             }
 
-            BoardSlot runtime = templateSlot.forWorld(boardWorldOpt.get());
+            World board = boardWorldOpt.get();
+            // Spotlight viewers see the chunks around their own pad, not around the camera
+            if (config.slimeBoardViewDistance() > 0) {
+                board.setViewDistance(config.slimeBoardViewDistance());
+            }
+            BoardSlot runtime = templateSlot.forWorld(board);
             instance.setSlot(runtime);
             beginPlaying(instance, token);
             slime.keepInViewLoaded(runtime.world(), runtime.path().points());

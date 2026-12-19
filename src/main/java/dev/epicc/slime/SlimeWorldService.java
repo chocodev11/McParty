@@ -477,6 +477,8 @@ public final class SlimeWorldService {
     private void configureClone(World world) {
         world.setGameRule(GameRules.RANDOM_TICK_SPEED, 0);
         world.setGameRule(GameRules.ADVANCE_TIME, false);
+        // A fresh clone stands at tick 0, where the dawn tints all sky light blue and dims it
+        world.setTime(6000L);
         world.setGameRule(GameRules.ADVANCE_WEATHER, false);
         world.setGameRule(GameRules.SPAWN_MOBS, false);
         world.setGameRule(GameRules.SPAWN_PHANTOMS, false);
