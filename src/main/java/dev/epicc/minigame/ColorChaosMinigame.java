@@ -1,17 +1,16 @@
 package dev.epicc.minigame;
 
 import dev.epicc.config.MessageService;
+import dev.epicc.sound.Sfx;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
@@ -19,13 +18,11 @@ import org.bukkit.entity.Player;
 import org.bukkit.entity.Snowball;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
-import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
-import org.bukkit.util.Vector;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -162,7 +159,7 @@ public final class ColorChaosMinigame implements Minigame, MinigameSession, Matc
     @Override
     public void start(MinigameContext context, Consumer<MinigameResult> done) {
         messages = context.messages();
-        scope = MatchScope.open(context, this, done);
+        scope = MatchScope.open(context, this, MatchRules.builder().build(), done);
         elimination = new EliminationTracker(scope.playerIds(), coinRewards);
 
         MinigameArena arena = context.arena().orElse(null);
@@ -183,17 +180,12 @@ public final class ColorChaosMinigame implements Minigame, MinigameSession, Matc
         // One seed per match: round N always uses seed + N, so a bad round can be replayed
         seed = ThreadLocalRandom.current().nextLong();
 
-        scope.protectFromDamage();
         paintNextPattern();
         Location center = arena.playArea().spawn().clone();
         center.setY(settings.floorY() + 1.0);
         List<Player> players = scope.onlinePlayers();
         ArenaSpawns.ring(players, center, size / 4.0);
-        for (Player player : players) {
-            // Adventure mode: the colour sample in the hotbar cannot be placed
-            player.setGameMode(GameMode.ADVENTURE);
-        }
-        hud = MatchHud.attach(scope, displayName(), true);
+        hud = MatchHud.attach(scope, displayName());
         refreshHud();
         IntroSequence.run(scope, displayName(), this::go, "minigame.color-chaos-started");
     }
@@ -254,7 +246,7 @@ public final class ColorChaosMinigame implements Minigame, MinigameSession, Matc
         for (int i = 0; i < target.length; i++) {
             setCell(i, target[i]);
         }
-        playSound(Sound.BLOCK_WOOL_PLACE, 1.0f);
+        scope.sounds().play(scope.onlinePlayers(), Sfx.GAME_COLOR_CHAOS_REPAINT);
     }
 
     /** Writes without physics, and only when the block actually changes. */
@@ -288,7 +280,7 @@ public final class ColorChaosMinigame implements Minigame, MinigameSession, Matc
             }
         }
         showCall();
-        playSound(Sound.BLOCK_NOTE_BLOCK_PLING, 1.2f);
+        scope.sounds().play(scope.onlinePlayers(), Sfx.GAME_COLOR_CHAOS_CALL);
         spawnPowerUp();
     }
 
@@ -314,7 +306,7 @@ public final class ColorChaosMinigame implements Minigame, MinigameSession, Matc
             }
         }
         hud.bar(calledLabel, 0f, called.bar);
-        playSound(Sound.BLOCK_GLASS_BREAK, 0.8f);
+        scope.sounds().play(scope.onlinePlayers(), Sfx.GAME_COLOR_CHAOS_DROP);
     }
 
     private int distanceUnder(Player player) {
@@ -365,7 +357,7 @@ public final class ColorChaosMinigame implements Minigame, MinigameSession, Matc
         }
         boolean glider = ThreadLocalRandom.current().nextInt(100) < GLIDER_WEIGHT;
         player.getInventory().addItem(glider ? gliderItem() : bombItem());
-        world.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.8f);
+        scope.sounds().playAt(player.getLocation(), Sfx.MINIGAME_POWERUP);
         scope.broadcast(
                 glider ? "minigame.color-chaos-powerup-glider" : "minigame.color-chaos-powerup-bomb",
                 MessageService.ph("player", player.getName())
@@ -429,7 +421,7 @@ public final class ColorChaosMinigame implements Minigame, MinigameSession, Matc
         player.getInventory().getItemInMainHand().subtract();
         player.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, GLIDER_TICKS, 0));
         player.setVelocity(player.getVelocity().setY(GLIDER_HOP));
-        world.playSound(player.getLocation(), Sound.ENTITY_CHICKEN_AMBIENT, 1.0f, 1.0f);
+        scope.sounds().playAt(player.getLocation(), Sfx.GAME_COLOR_CHAOS_GLIDE);
     }
 
     @Override
@@ -466,7 +458,7 @@ public final class ColorChaosMinigame implements Minigame, MinigameSession, Matc
         }
         Location splash = new Location(world, originX + x + 0.5, settings.floorY() + 1.2, originZ + z + 0.5);
         world.spawnParticle(Particle.BLOCK, splash, 40, 1.5, 0.2, 1.5, 0.0, blocks[color]);
-        world.playSound(splash, Sound.ENTITY_SLIME_SQUISH, 1.0f, 1.0f);
+        scope.sounds().playAt(splash, Sfx.GAME_COLOR_CHAOS_SPLASH);
     }
 
     @Override
@@ -482,16 +474,8 @@ public final class ColorChaosMinigame implements Minigame, MinigameSession, Matc
         }
         lastShove.put(attacker.getUniqueId(), tickCount);
         // Damage protection cancels the hit, and with it vanilla knockback
-        Vector push = victim.getLocation().toVector().subtract(attacker.getLocation().toVector()).setY(0.0);
-        if (push.lengthSquared() > 1.0E-4) {
-            push.normalize().multiply(SHOVE_PUSH);
-        }
-        victim.setVelocity(victim.getVelocity().add(push.setY(SHOVE_LIFT)));
-    }
-
-    @Override
-    public void onDropItem(PlayerDropItemEvent event) {
-        event.setCancelled(true);
+        Shove.push(scope, victim, attacker.getLocation(), SHOVE_PUSH, SHOVE_LIFT);
+        scope.sounds().playAt(victim.getLocation(), Sfx.COMBAT_SHOVE);
     }
 
     @Override
@@ -538,12 +522,6 @@ public final class ColorChaosMinigame implements Minigame, MinigameSession, Matc
     /** Survivors at the timeout rank by who stood closest to the called colour as the drops began. */
     private void conclude() {
         scope.conclude(elimination.result(Comparator.comparingInt(id -> dropDistance.getOrDefault(id, 0))));
-    }
-
-    private void playSound(Sound sound, float pitch) {
-        for (Player player : scope.onlinePlayers()) {
-            player.playSound(player.getLocation(), sound, 1.0f, pitch);
-        }
     }
 
     @Override

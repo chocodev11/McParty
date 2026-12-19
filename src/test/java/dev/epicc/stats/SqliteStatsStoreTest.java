@@ -63,11 +63,13 @@ final class SqliteStatsStoreTest {
             store.submitRecord("shooting_range", RecordKind.SCORE, steve, "Steve", 30).join();
             assertTrue(store.submitRecord("shooting_range", RecordKind.SCORE, alex, "Alex", 31).join().serverRecord());
             assertFalse(store.submitRecord("shooting_range", RecordKind.SCORE, steve, "Steve", 12).join().personalBest());
+            assertTrue(store.submitRecord("speed_race@canyon", RecordKind.TIME, alex, "Alex", 1200).join().serverRecord());
 
             Map<String, MinigameRecord> top = store.serverRecords().join().stream()
                     .collect(Collectors.toMap(MinigameRecord::gameId, record -> record));
             assertEquals(alex, top.get("speed_race").playerId());
             assertEquals(880, top.get("speed_race").value());
+            assertEquals(1200, top.get("speed_race@canyon").value());
             assertEquals(31, top.get("shooting_range").value());
             assertEquals(2, store.personalRecords(steve).join().size());
         }

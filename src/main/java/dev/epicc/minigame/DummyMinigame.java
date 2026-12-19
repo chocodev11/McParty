@@ -50,7 +50,7 @@ public final class DummyMinigame implements Minigame, MinigameSession {
     @Override
     public void start(MinigameContext context, Consumer<MinigameResult> done) {
         MessageService messages = context.messages();
-        this.scope = MatchScope.open(context, MatchListener.NONE, done);
+        this.scope = MatchScope.open(context, MatchListener.NONE, MatchRules.builder().build(), done);
         scope.broadcast("minigame.dummy-started", MessageService.ph("name", displayName));
 
         scope.later(durationSeconds * 20L, () -> {

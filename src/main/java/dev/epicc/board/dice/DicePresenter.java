@@ -1,9 +1,10 @@
 package dev.epicc.board.dice;
 
+import dev.epicc.sound.Sfx;
+import dev.epicc.sound.SoundService;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.Entity;
@@ -48,6 +49,7 @@ public final class DicePresenter {
     private static final float DIE_PHASE = 0.9f;
 
     private final JavaPlugin plugin;
+    private final SoundService sounds;
     private final DiceHatService hats;
     private double spawnDistance;
     private int interactTicks;
@@ -59,6 +61,7 @@ public final class DicePresenter {
 
     public DicePresenter(
             JavaPlugin plugin,
+            SoundService sounds,
             DiceHatService hats,
             double spawnDistance,
             int interactSeconds,
@@ -66,6 +69,7 @@ public final class DicePresenter {
             float spinScale
     ) {
         this.plugin = plugin;
+        this.sounds = sounds;
         this.hats = hats;
         reconfigure(spawnDistance, interactSeconds, spinIntervalTicks, spinScale);
     }
@@ -200,7 +204,7 @@ public final class DicePresenter {
                 }
             }
             if (swapFace) {
-                rolling.playSound(rolling.getLocation(), Sound.UI_BUTTON_CLICK, 0.35f, 1.4f);
+                sounds.play(rolling, Sfx.BOARD_DICE_SPIN);
             }
         }, ENTRY_ANIMATION_TICKS + 1L, 1L);
 
@@ -285,8 +289,7 @@ public final class DicePresenter {
         if (online) {
             hats.setHat(player, faces);
             spawnPastelSmoke(floatingInFront(player, 0f).add(0, 0.05, 0));
-            player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9f, 1.45f);
-            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.7f, 1.8f);
+            sounds.play(player, Sfx.BOARD_DICE_SETTLE);
         }
 
         // Finish the short detach motion, then hold the floating result for one second.

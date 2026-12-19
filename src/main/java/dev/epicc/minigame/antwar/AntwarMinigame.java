@@ -7,6 +7,7 @@ import dev.epicc.minigame.EliminationTracker;
 import dev.epicc.minigame.IntroSequence;
 import dev.epicc.minigame.MatchHud;
 import dev.epicc.minigame.MatchListener;
+import dev.epicc.minigame.MatchRules;
 import dev.epicc.minigame.MatchScope;
 import dev.epicc.minigame.Minigame;
 import dev.epicc.minigame.MinigameArenaSpec;
@@ -16,6 +17,7 @@ import dev.epicc.minigame.MinigameSession;
 import dev.epicc.minigame.RankedResult;
 import dev.epicc.minigame.antwar.AntwarLayout.Cell;
 import dev.epicc.minigame.greybox.Marker;
+import dev.epicc.sound.Sfx;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
@@ -25,7 +27,6 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
@@ -39,14 +40,11 @@ import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TNTPrimed;
 import org.bukkit.entity.TextDisplay;
-import org.bukkit.event.Event;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
-import org.bukkit.event.entity.EntityPickupItemEvent;
-import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
@@ -80,6 +78,8 @@ import java.util.function.Consumer;
 public final class AntwarMinigame implements Minigame, MinigameSession, MatchListener {
 
     public static final String ID = "antwar";
+    private static final MatchRules RULES =
+            MatchRules.builder().damage().fallDamage().inventoryLocked().breaking().build();
     private static final NamespacedKey CORE_MODEL = new NamespacedKey("mcparty", "queen_core");
     private static final NamespacedKey SCOUT_MODEL = new NamespacedKey("mcparty", "scout_pulse");
     private static final int SWORD_SLOT = 0;
@@ -182,7 +182,7 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
     public void start(MinigameContext context, Consumer<MinigameResult> done) {
         plugin = context.plugin();
         messages = context.messages();
-        scope = MatchScope.open(context, this, done);
+        scope = MatchScope.open(context, this, RULES, done);
         elimination = new EliminationTracker(scope.playerIds(), coinRewards);
         if (context.arena().isEmpty()) {
             scope.finish(new MinigameResult());
@@ -190,10 +190,8 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
         }
         world = context.arena().get().playArea().world();
 
-        scope.allowFallDamage();
-        scope.lockInventory();
         settle();
-        hud = MatchHud.attach(scope, displayName(), true);
+        hud = MatchHud.attach(scope, displayName());
         updateStandings();
         IntroSequence.run(scope, displayName(), this::go, "minigame.antwar-started",
                 MessageService.ph("dig", settings.digSeconds()),
@@ -309,7 +307,7 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
             }
             player.showTitle(Title.title(messages.get("minigame.antwar-reveal-title"),
                     messages.get("minigame.antwar-reveal-subtitle")));
-            player.playSound(player, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.5f, 1.4f);
+            scope.sounds().play(player, Sfx.GAME_ANTWAR_REVEAL);
         }
     }
 
@@ -464,7 +462,7 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
         } else {
             player.showTitle(Title.title(Component.empty(), popup, POPUP));
         }
-        player.playSound(player, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, 1.4f);
+        scope.sounds().play(player, Sfx.GAME_ANTWAR_ORE);
     }
 
     private static void heal(Player player, double amount) {
@@ -578,7 +576,7 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
             tnt.setSource(player);
             tnt.setPersistent(false);
         }));
-        world.playSound(at, Sound.ENTITY_TNT_PRIMED, 1.0f, 1.0f);
+        scope.sounds().playAt(at, Sfx.MINIGAME_TNT);
         // The server puts the cancelled item back after this event
         scope.later(1L, () -> takeOne(player, TNT_SLOT));
     }
@@ -638,11 +636,6 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
             }
             return;
         }
-        // Placing TNT must not use the block behind it; denying a plain block would cancel the placing too
-        Block clicked = event.getClickedBlock();
-        if (clicked != null && clicked.getType().isInteractable()) {
-            event.setUseInteractedBlock(Event.Result.DENY);
-        }
         ItemStack item = event.getItem();
         if (event.getAction().isRightClick() && item != null && item.getType() == Material.AMETHYST_SHARD) {
             event.setCancelled(true);
@@ -684,7 +677,7 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
         }
         colony.coreHealth = Math.max(0, colony.coreHealth - damage);
         Location at = coreLocation(colony);
-        world.playSound(at, Sound.BLOCK_RESPAWN_ANCHOR_DEPLETE, 1.0f, 1.2f);
+        scope.sounds().playAt(at, Sfx.GAME_ANTWAR_QUEEN_HIT);
         world.spawnParticle(Particle.CRIT, at, 12, 0.4, 0.4, 0.4, 0.1);
         showHealth(colony);
         if (colony.coreHealth > 0) {
@@ -711,7 +704,7 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
                 player.sendActionBar(messages.get("minigame.antwar-queen-attacked",
                         MessageService.ph("bar", healthBar(colony)),
                         MessageService.ph("health", colony.coreHealth)));
-                player.playSound(player, Sound.BLOCK_BELL_USE, 1.0f, 0.7f);
+                scope.sounds().play(player, Sfx.GAME_ANTWAR_QUEEN_ALARM);
             }
         }
     }
@@ -742,7 +735,7 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
 
     /** Outlines only the user sees: every enemy while they are still hidden, every enemy queen afterwards. */
     private void scout(Player scout) {
-        world.playSound(scout.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1.0f, 1.4f);
+        scope.sounds().playAt(scout.getLocation(), Sfx.GAME_ANTWAR_SCOUT);
         boolean queens = !digging();
         for (Colony colony : colonies.values()) {
             if (colony.owner.equals(scout.getUniqueId()) || !elimination.isAlive(colony.owner)) {
@@ -833,12 +826,17 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
         Hit hit = lastHits.remove(id);
         if (hit != null && tick - hit.tick() <= settings.killCreditSeconds() * 20L) {
             colonies.get(hit.attacker()).kills++;
+            Player killer = plugin.getServer().getPlayer(hit.attacker());
+            if (killer != null) {
+                scope.sounds().play(killer, Sfx.COMBAT_KILL);
+            }
             scope.broadcast("minigame.antwar-kill", MessageService.ph("player", victim.getName()),
                     MessageService.ph("killer", scope.name(hit.attacker())));
         } else {
             scope.broadcast("minigame.antwar-death", MessageService.ph("player", victim.getName()));
         }
         world.spawnParticle(Particle.CLOUD, victim.getLocation().add(0.0, 1.0, 0.0), 20, 0.3, 0.5, 0.3, 0.02);
+        scope.sounds().playAt(victim.getLocation(), Sfx.COMBAT_DEATH);
         if (colony.lives <= 0) {
             scope.broadcast("minigame.antwar-out", MessageService.ph("player", victim.getName()));
             eliminate(colony);
@@ -857,16 +855,6 @@ public final class AntwarMinigame implements Minigame, MinigameSession, MatchLis
         scope.hold(victim, settings.respawnDelayTicks(),
                 messages.get("minigame.antwar-respawn-title", "lives", Integer.toString(colony.lives)));
         updateStandings();
-    }
-
-    @Override
-    public void onPickupItem(Player player, EntityPickupItemEvent event) {
-        event.setCancelled(true);
-    }
-
-    @Override
-    public void onDropItem(PlayerDropItemEvent event) {
-        event.setCancelled(true);
     }
 
     @Override

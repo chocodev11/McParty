@@ -9,6 +9,7 @@ import dev.epicc.minigame.EliminationTracker;
 import dev.epicc.minigame.IntroSequence;
 import dev.epicc.minigame.MatchHud;
 import dev.epicc.minigame.MatchListener;
+import dev.epicc.minigame.MatchRules;
 import dev.epicc.minigame.MatchScope;
 import dev.epicc.minigame.Minigame;
 import dev.epicc.minigame.MinigameArenaSpec;
@@ -23,27 +24,23 @@ import dev.epicc.minigame.chairs.ChairsRules.Unseated;
 import dev.epicc.minigame.greybox.Blocks;
 import dev.epicc.minigame.greybox.Marker;
 import dev.epicc.party.PartyPlayArea;
+import dev.epicc.sound.Sfx;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.key.Key;
+import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.sound.SoundStop;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Player;
-import org.bukkit.event.block.BlockBreakEvent;
-import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
-import org.bukkit.event.entity.EntityPickupItemEvent;
-import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.util.Transformation;
@@ -74,6 +71,7 @@ import java.util.function.Consumer;
 public final class ChairsMinigame implements Minigame, MinigameSession, MatchListener {
 
     public static final String ID = "musical_chairs";
+    private static final MatchRules RULES = MatchRules.builder().inventoryLocked().build();
     private static final String CHAIR_BLOCK = "minecraft:cherry_stairs";
     /** The hips of a rider sit where the stand is, so the stand is level with the lower half of the stair. */
     private static final double SEAT_HEIGHT = 0.5;
@@ -161,7 +159,7 @@ public final class ChairsMinigame implements Minigame, MinigameSession, MatchLis
     @Override
     public void start(MinigameContext context, Consumer<MinigameResult> done) {
         messages = context.messages();
-        scope = MatchScope.open(context, this, done);
+        scope = MatchScope.open(context, this, RULES, done);
         elimination = new EliminationTracker(scope.playerIds(), coinRewards);
         if (elimination.aliveCount() < 2 || context.arena().isEmpty()) {
             scope.finish(elimination.result());
@@ -171,12 +169,10 @@ public final class ChairsMinigame implements Minigame, MinigameSession, MatchLis
         world = area.world();
         boundary = area.boundary();
 
-        scope.protectFromDamage();
-        scope.lockInventory();
         // Riders have to be off their stands before the scope hands the players back
         scope.onClose(this::clearSeats);
         place(area.spawn());
-        hud = MatchHud.attach(scope, displayName(), true);
+        hud = MatchHud.attach(scope, displayName());
         hud.rows(elimination);
         IntroSequence.run(scope, displayName(), this::go, "minigame.chairs-rules",
                 MessageService.ph("seconds", settings.claimTicks() / 20));
@@ -185,7 +181,6 @@ public final class ChairsMinigame implements Minigame, MinigameSession, MatchLis
     /** On the spawn markers, as far apart as the player count allows; without them on a ring round the spawn. */
     private void place(Location center) {
         List<Player> players = scope.onlinePlayers();
-        players.forEach(player -> player.setGameMode(GameMode.ADVENTURE));
         if (layout.spawns().isEmpty()) {
             ArenaSpawns.ring(players, center, SPAWN_RING);
             return;
@@ -240,15 +235,15 @@ public final class ChairsMinigame implements Minigame, MinigameSession, MatchLis
         leavers.clear();
         hud.bar(messages.get("minigame.chairs-bar-music"), 1.0f, BossBar.Color.GREEN);
         List<Key> songs = settings.songs();
-        net.kyori.adventure.sound.Sound song = songs.isEmpty() ? null : net.kyori.adventure.sound.Sound.sound(
+        Sound song = songs.isEmpty() ? null : Sound.sound(
                 songs.get(ThreadLocalRandom.current().nextInt(songs.size())),
-                net.kyori.adventure.sound.Sound.Source.RECORD, MUSIC_VOLUME, 1.0f);
+                Sound.Source.RECORD, MUSIC_VOLUME, 1.0f);
         Title title = Title.title(messages.get("minigame.chairs-round-title", "round", Integer.toString(round)),
                 messages.get("minigame.chairs-round-subtitle"), CUE_TIMES);
         for (Player player : scope.onlinePlayers()) {
             player.showTitle(title);
             if (song != null) {
-                player.playSound(song, net.kyori.adventure.sound.Sound.Emitter.self());
+                player.playSound(song, Sound.Emitter.self());
             }
         }
     }
@@ -261,9 +256,9 @@ public final class ChairsMinigame implements Minigame, MinigameSession, MatchLis
         Title title = Title.title(messages.get("minigame.chairs-stop-title"),
                 messages.get("minigame.chairs-stop-subtitle"), CUE_TIMES);
         for (Player player : scope.onlinePlayers()) {
-            player.stopSound(SoundStop.source(net.kyori.adventure.sound.Sound.Source.RECORD));
+            player.stopSound(SoundStop.source(Sound.Source.RECORD));
             player.showTitle(title);
-            player.playSound(player, Sound.BLOCK_ANVIL_PLACE, 0.8f, 1.4f);
+            scope.sounds().play(player, Sfx.GAME_CHAIRS_MUSIC_STOP);
         }
     }
 
@@ -284,7 +279,7 @@ public final class ChairsMinigame implements Minigame, MinigameSession, MatchLis
                 CUE_TIMES);
         for (Player player : scope.onlinePlayers()) {
             player.showTitle(title);
-            player.playSound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 1.0f, 1.8f);
+            scope.sounds().play(player, Sfx.GAME_CHAIRS_SEATS);
         }
     }
 
@@ -315,7 +310,7 @@ public final class ChairsMinigame implements Minigame, MinigameSession, MatchLis
             leavers.add(id);
             if (player != null) {
                 player.sendActionBar(messages.get("minigame.chairs-left-seat"));
-                player.playSound(player, Sound.BLOCK_WOODEN_TRAPDOOR_OPEN, 0.8f, 1.0f);
+                scope.sounds().play(player, Sfx.GAME_CHAIRS_LEFT_SEAT);
             }
         }
     }
@@ -355,8 +350,8 @@ public final class ChairsMinigame implements Minigame, MinigameSession, MatchLis
         seated.put(player.getUniqueId(), seat);
         seat.chair.setGlowColorOverride(TAKEN_GLOW);
         player.sendActionBar(messages.get("minigame.chairs-seated"));
-        player.playSound(player, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.5f);
-        world.playSound(seat.stand.getLocation(), Sound.BLOCK_WOOD_PLACE, 0.8f, 1.2f);
+        scope.sounds().play(player, Sfx.GAME_CHAIRS_SIT);
+        scope.sounds().playAt(seat.stand.getLocation(), Sfx.GAME_CHAIRS_SEAT_TAKEN);
     }
 
     private void vacate(Seat seat) {
@@ -389,9 +384,7 @@ public final class ChairsMinigame implements Minigame, MinigameSession, MatchLis
         hud.rows(elimination);
         hud.bar(messages.get("minigame.chairs-bar-result", "round", Integer.toString(round),
                 "out", Integer.toString(out.size())), 1.0f, BossBar.Color.WHITE);
-        for (Player player : scope.onlinePlayers()) {
-            player.playSound(player, Sound.ENTITY_PLAYER_LEVELUP, 0.6f, 1.2f);
-        }
+        scope.sounds().play(scope.onlinePlayers(), Sfx.GAME_CHAIRS_ROUND_END);
     }
 
     private double distanceToNearestSeat(Player player) {
@@ -475,7 +468,7 @@ public final class ChairsMinigame implements Minigame, MinigameSession, MatchLis
             chair.setTransformation(grown(1.0f));
         });
         world.spawnParticle(Particle.POOF, marker.x(), marker.y() + 0.3, marker.z(), 6, 0.3, 0.1, 0.3, 0.02);
-        world.playSound(standAt, Sound.BLOCK_WOOD_PLACE, 0.6f, 0.9f);
+        scope.sounds().playAt(standAt, Sfx.GAME_CHAIRS_SEAT_UP);
         return new Seat(marker, stand, chair);
     }
 
@@ -531,8 +524,8 @@ public final class ChairsMinigame implements Minigame, MinigameSession, MatchLis
         }
         shovableAt.put(id, tick + SHOVE_IMMUNITY_TICKS);
         // Damage protection cancels the hit, and with it vanilla knockback
-        Shove.push(victim, attacker.getLocation(), settings.push(), settings.lift());
-        world.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 0.6f, 1.2f);
+        Shove.push(scope, victim, attacker.getLocation(), settings.push(), settings.lift());
+        scope.sounds().playAt(victim.getLocation(), Sfx.COMBAT_SHOVE);
     }
 
     @Override
@@ -549,26 +542,6 @@ public final class ChairsMinigame implements Minigame, MinigameSession, MatchLis
 
     @Override
     public void onInteract(PlayerInteractEvent event) {
-        event.setCancelled(true);
-    }
-
-    @Override
-    public void onDropItem(PlayerDropItemEvent event) {
-        event.setCancelled(true);
-    }
-
-    @Override
-    public void onBlockBreak(BlockBreakEvent event) {
-        event.setCancelled(true);
-    }
-
-    @Override
-    public void onBlockPlace(BlockPlaceEvent event) {
-        event.setCancelled(true);
-    }
-
-    @Override
-    public void onPickupItem(Player player, EntityPickupItemEvent event) {
         event.setCancelled(true);
     }
 

@@ -28,7 +28,7 @@ Instructions for AI coding agents working in this repository. Read this before p
 | Server | **AdvancedSlimePaper (ASP)** — Paper fork with Slime Region Format API |
 | Minecraft / API | Paper API **26.1.2** (`api-version: '26.1.2'`) |
 | Java | **25** (toolchain + `options.release`) |
-| Soft plugin depend | **PacketEvents** (`softdepend: [packetevents]`) — seamless same-env world teleports (no dirt screen) and the faded racer view (`RacerSight`) |
+| Soft plugin depend | **PacketEvents** (`softdepend: [packetevents]`) — seamless same-env world teleports (no dirt screen) the faded racer view (`RacerSight`) and the Hot Potato holder's fire hidden from their own screen (`OwnFire`) |
 | Optional path | If `slime.enabled: false` or ASP API init fails, parties use permanent board-slot worlds (no clone/unload) |
 
 **Not plain Paper.** ASP API (`com.infernalsuite.asp.api`) is provided by the server. Loaders are **not** on the server — they must be shaded into this plugin.
@@ -106,7 +106,7 @@ src/main/java/dev/epicc/
     setup/                    # Path stick (blaze rod) builder (gold/yellow 3x3 pads)
   command/                    # /party, /partyadmin, /partyadmin bot, /hologram
   config/PluginConfig.java    # Typed config from config.yml
-  containment/                # Slot boundary clamp and packet-only board barriers
+  containment/                # Slot boundary clamp
   hud/                        # Bukkit-free glyph advances (GlyphWidths) and pill/rule/panel markup (HudMarkup)
   minigame/                   # Minigame SPI, shared match engines, the first four games, manager
     greybox/                  # Bukkit-free voxel blueprints of the demo maps + painter
@@ -123,6 +123,7 @@ src/main/java/dev/epicc/
   resourcepack/               # Local/external pack host + player prompt
   stats/                      # Career totals + minigame records (StatsService, SQLite StatsStore)
   store/                      # InstanceStore + in-memory impl
+  sound/                      # SoundService (cues from sounds.yml, positional or private, camera-rig ears), Sfx keys
 
 src/main/resources/
   plugin.yml
@@ -137,13 +138,13 @@ tools/                        # Art generators; run from the repository root, re
   small_font.py               # `mcparty:small` 5 px caps for labels (pills, short tags)
   glyph_widths.py             # Measures fonts like the client and writes glyph-widths.txt; rerun after any font change
   hud_sprites.py              # Pill / rule / divider tiles, the 9 px HUD icons and the 14 px title swap icon
-  ui_icons.py                 # 16x16 item icons from layered grids (space pins, hotbar icons), lint + contact sheet
+  ui_icons.py                 # 16x16 item icons from layered grids (space pins, hotbar icons, the newer minigame icons, the reveal card of every minigame), lint + contact sheet
   dice_art.py                 # Dice faces (16 px, frame in the skin's tone), isometric skin icons, models and item definitions
   hud_preview.py              # Mock sidebars and action bar from the real PNGs and client metrics
   copy_check.py               # Flags art that matches a reference pack pixel for pixel
   bot_motion.py               # Downloads VPT action logs (cached in build/vpt) and writes bot-motion.txt
 datapack/                     # `mcparty:mcparty_sky*` biomes (NOT bundled; copied into the level world by hand)
-deploy/                       # Config templates for several game nodes behind Velocity
+deploy/                       # Config templates for several game nodes behind Velocity; `upload.py` sends a prepared node folder over SFTP (`.env`) and keeps the values set on the host
 loadtest/                     # Rust (azalea 0.16, protocol 775, pinned nightly): real-protocol client swarm that the server
                               # matchmakes like players; measures what NMS bots cannot (movement packets, tracking, encoding)
 ```
@@ -154,6 +155,7 @@ Persistent data at runtime:
 |-------------|---------|
 | `plugins/McParty/config.yml` | Defaults from resources; `PluginConfig` reads once on enable |
 | `plugins/McParty/messages.yml` | All player-facing text (MiniMessage); `MessageService` — reloaded with `/partyadmin reload` |
+| `plugins/McParty/sounds.yml` | Every sound cue of the plugin by `Sfx` key (layers of sound, volume, pitch, delay); `SoundService` — reloaded with `/partyadmin reload` |
 | `plugins/McParty/holograms.yml` | Persistent packet hologram definitions and dynamic content |
 | `plugins/McParty/slots.yml` | Board slots (world name, bounds, path, spawn) — `BoardSlotRegistry` |
 | `plugins/McParty/minigame-maps.yml` | Arena (template, spawn, boundary), name and markers of every map of the eight marker-driven minigames, plus further Hot Potato and Spleef maps — `ArenaMapStore` |
@@ -169,14 +171,14 @@ Persistent data at runtime:
 
 `onEnable` constructs (order matters for wiring):
 
-1. `PluginConfig`
+1. `PluginConfig`, then `SoundService` (passed to every service that plays a cue)
 2. `SqliteParkourLeaderboardStore` (persistent parkour records), `SqliteStatsStore` (careers + minigame records)
 3. `PlayerSessionService`, `InMemoryInstanceStore`
 4. `BoardSlotRegistry` → `load()`
 5. `SlimeWorldService` (ASP + FileLoader)
 6. `SeamlessWorldChangeService` (PacketEvents hook if present)
 7. `ResourcePackService` (local HTTP or external URL; optional)
-8. `MinigameEventBus` (one shared listener for every session, holding the `RacerSight` packet hook) + `StatsService` + `MinigameManager` (registry/config/stats) + per-controller `MinigameRunner`
+8. `MinigameEventBus` (one shared listener for every session, holding the `RacerSight` and `OwnFire` packet hook `EntityFlagsListener`) + `StatsService` + `MinigameManager` (registry/config/stats) + per-controller `MinigameRunner`
 9. `PartyManager`
 10. `MinigameEventBus`, `BoundaryListener`, `DiceClickListener`, `PrepListener`, resource-pack listener, commands
 
@@ -316,7 +318,7 @@ Admin setup:
 
 - `SlotBoundary` — axis-aligned box; `isInside` / `clampInside`.
 - `BoundaryListener` — clamps moves/teleports outside boundary during STARTING/PLAYING/ENDING (unless `mcparty.admin.bypass`); hops keep X/Z contained while allowing their apex Y.
-- `PacketBarrierService` — sends per-player fake `BARRIER` blocks around each path point's 7×7 outer ring, only over real air, and restores actual block data before board players leave to the lobby or worlds unload (the seamless change keeps old chunks on the client; entering an arena does not, so nothing is restored there). The blocks of a board are computed once, grouped by chunk and shared by every party on it. It skips bots and reapplies after chunk delivery and respawn; the server world is never modified.
+- `PartyProtectionListener` — players outside a match (hub = `slime.fallback.world`, lobby, board, an arena before and after its match) cannot be hurt, get hungry, change blocks, use doors or chests, drop, pick up or swap items. It asks `MinigameEventBus.inMatch`; inside a match `MatchRules` decide. Void and `/kill` still work; creative plus `mcparty.admin.bypass` is exempt. Lobby and board players are in ADVENTURE mode, and the `party` team of the `PartyHudService` scoreboard turns their collision off.
 
 ### Minigames
 
@@ -353,14 +355,17 @@ public interface MinigameSession {
 
 | Type | Owns |
 |------|------|
-| `MatchScope` | Player roster, `PlayerStateSnapshot` capture/restore, scheduled tasks, damage protection, spectator switch, `track(entity)` for match-spawned mobs/TNT (routed + removed on close), `freeze()`/`unfreeze()`, the END phase (`conclude`), **one-shot** completion |
+| `MatchRules` | What a match allows (damage, fall damage, inventory lock, breaking, placing, block use, drops, pickups, collision, knockback scale, regen, name tags); deny by default, built with `MatchRules.builder()`, passed to `MatchScope.open`. The bus applies it before the session hook; `minigame.<id>.rules` in `config.yml` overrides only the tuning (collision, knockback, fall damage, regen, name tags) |
+| `MatchScope` | Player roster, `PlayerStateSnapshot` capture/restore, scheduled tasks, its `MatchRules` (ADVENTURE mode unless it breaks or places), spectator switch, `track(entity)` for match-spawned mobs/TNT (routed + removed on close), `freeze()`/`unfreeze()`, the END phase (`conclude`), **one-shot** completion |
 | `IntroSequence` | INTRO phase: rules box in chat, frozen title countdown (`minigame.intro-seconds`), then the game's `onGo` |
-| `MatchHud` | Per-player sidebar (rule, game and time pills, `clock` in words, own place, then up to six rows of metric column, head and name; past six the top five, or top four and the viewer, and a `↓ N` count), boss bar shared (`bar`) or per player (`bar(player, …)`), `clearBar`, optional no-collision team; restored on detach/close |
+| `MatchHud` | Per-player sidebar (rule, game and time pills, `clock` in words, own place, then up to six rows of metric column, head and name; past six the top five, or top four and the viewer, and a `↓ N` count), boss bar shared (`bar`) or per player (`bar(player, …)`), `clearBar`, collision and name tags from the rules, a tick sound for the last 10 seconds of `clock`; restored on detach/close |
 | `ArenaSpawns` | Spawn layouts for arena games (`ring`: evenly spaced, facing the center; `spread`: indices spaced over a marker list; `safest`: respawn point out of sight of the rivals, else the one at the wanted distance) |
 | `ScoreTracker` | Points per player; ties go to more scoring hits, then fewer times hit, then the earlier score |
 | `RaceTracker` | Steps, remaining distance, resets and finish ticks of a race; finishers first, then progress |
 | `RaceKit` / `CheckpointGate` / `TrackProgress` | Reset item + visibility switch (shown → faded → hidden; faded only with PacketEvents) + finish celebration / plane-crossing test / distance left along the checkpoints |
 | `RacerSight` | Per-viewer look of the other racers: hidden through `hidePlayer`, faded by rewriting the invisible flag of their metadata packets (PacketEvents), forgotten when the viewer spectates, leaves or the match closes |
+| `OwnFire` | `scope.hideOwnFire(player)`: a player set on visual fire burns for the others while `EntityFlagsListener` clears the on-fire bit from their own copy (PacketEvents) |
+| `Shove` | `push(scope, victim, from, push, lift)`: scripted knockback scaled by the match's knockback rules, with the hurt tilt from the hit side |
 | `CoinPickups` | Touchable coins from markers, credited as result bonus |
 | `RankedResult` | Ranked list + coin table + capped bonus → `MinigameResult` |
 | `EliminationTracker` | Alive set, elimination order → placements + coins (last alive = 1st); tied survivors rank by the game's comparator, else randomly — never roster order |
@@ -388,7 +393,7 @@ Rules:
 - `scope.hold(player, ticks[, title])` pins one player on their X/Z (respawn penalty) with a countdown subtitle and an
   emptying XP bar, so they see when they can move. `scope.eliminate(id)` / `scope.spectate(id)` turn a player into a
   ghost spectator (`Spectators`: the others shown translucent, compass to jump between them); `fadePlayers()` makes
-  racers translucent and `hidePlayers()` lets everyone run alone until they spectate. `scope.allowFallDamage()` opts a match
+  racers translucent and `hidePlayers()` lets everyone run alone until they spectate. `MatchRules.fallDamage()` opts a match
   out of `SlimeFallDamageListener`, which cancels fall damage in every slime world.
 - Entities spawned away from the players vanish once their chunk unloads, because clones are never saved: call
   `scope.keepLoaded(location, spawn)` and spawn them in the callback (`CoinPickups` and the Elytra rings do). Plain
@@ -462,7 +467,13 @@ Rules:
   that gets called. `call(...)` picks one afterwards, skipping only colours nobody could reach in
   the call time. A match uses `seed + round`, so a floor can be replayed in a test.
   Render a new design to PNG before keeping it: fairness tests cannot see ugly.
-- Explosion damage cancelled by `protectFromDamage()` also skips vanilla knockback (Paper
+- Sounds go through `SoundService` with an `Sfx` key, never `player.playSound` with a raw sound: `scope.sounds()` in a
+  match, the constructor's `SoundService` elsewhere. Add a key to `Sfx` and its cue to `sounds.yml` together
+  (`SoundCueTest` fails on a key without a cue and on more than two layers at once). Jingles stay on the F# pentatonic
+  (the pitch list at the top of `sounds.yml`); a cue the player must hear never uses a hostile, block or record source.
+  A player watching through a `SpotlightCamera` hears from the rig (`SoundService.hearFrom`). Gameplay particles are
+  sent with `force = true`, so a client on Minimal particles still sees them.
+- Explosion damage cancelled by a match without `MatchRules.damage()` also skips vanilla knockback (Paper
   `lastDamageCancelled`); games that want blasts to push players apply their own velocity.
 
 ### Bots
@@ -506,7 +517,7 @@ and cooldowns apply. Stamp every hand-built click packet with `timestamp`, or Pa
 | `/party end [id]` | `mcparty.admin` | Force end |
 | `/partyadmin path\|slot\|minigame\|spleef\|colorchaos\|hotpotato\|greybox\|map\|recap\|reload` (alias `padmin`) | `mcparty.admin` | Board setup, minigame testing, Spleef / Color Chaos / Hot Potato / demo map template generation, minigame arena markers, round recap test (`recap test [board] [count]`, caller only) + config reload |
 | `/hologram ...` (alias `holo`) | `mcparty.admin.hologram` | Create, edit, reload, and remove packet holograms |
-| Bypass boundary | `mcparty.admin.bypass` | Ops |
+| Bypass boundary (and, in creative, world protection) | `mcparty.admin.bypass` | Ops |
 
 Admin board setup (path builder):
 
@@ -601,6 +612,8 @@ Important groups:
 - `board.spotlight.*` — `mode` (off/events/all), `camera`, `beat-ticks`, `quick-ticks`; `board.recap.enabled`; `board.finale.*` — `rounds`, `space-multiplier`, `leader-bounty`, `spotlight-all`, `catch-up-item`; `board.bounty.price`  
 - `lobby.parkour.course-id` — stable leaderboard key for the configured parkour course  
 - `messages.yml` — all player chat/title/item strings (MiniMessage)
+- `minigame.<id>.rules` — `collision`, `knockback-horizontal`/`knockback-vertical` (multipliers ≥ 0), `fall-damage`, `regen`, `name-tags` over the game's own `MatchRules`
+- `sounds.yml` — every cue by `Sfx` key; a key missing from a server's file falls back to the bundled cue, a broken cue logs a warning and stays silent
 - `slime.*` — ASP template and world naming; `view-distance` / `simulation-distance` for every party clone (an arena lowers its view to what crossing its boundary needs, `MinigameRunner.loadArena`). `SlimeWorldService` also turns off random ticks, time, weather and natural spawning on each clone at load and holds it at noon (a fresh clone stands at tick 0, dawn light)  
 
 Add new config only through `PluginConfig` + default `config.yml` together. A key whose meaning changes gets a new
@@ -704,10 +717,9 @@ public final class ExampleMinigame implements Minigame, MinigameSession, MatchLi
     @Override public MinigameSession createSession() { return new ExampleMinigame(/* config */); }
 
     @Override public void start(MinigameContext context, Consumer<MinigameResult> done) {
-        this.scope = MatchScope.open(context, this, done);
+        this.scope = MatchScope.open(context, this, MatchRules.builder().inventoryLocked().build(), done);
         this.elimination = new EliminationTracker(scope.playerIds(), coinRewards);
-        scope.protectFromDamage();
-        this.hud = MatchHud.attach(scope, displayName(), true);
+        this.hud = MatchHud.attach(scope, displayName());
         hud.rows(elimination);
         IntroSequence.run(scope, displayName(), this::go, "minigame.example-started");
     }
@@ -750,7 +762,7 @@ Design doc also allows load on create — if changing, keep one clear owner (`Pa
 | Party create/join/leave/start/end/list/roll | Done |
 | Board slots + Path Stick setup + path + spawn | Done |
 | Turn controller + dice + dummy minigame | Done |
-| Boundary clamp + packet-only board barriers | Done |
+| Boundary clamp | Done |
 | ASP template clone load/unload | Done |
 | In-memory instance store | Done |
 | Redis / MySQL / Velocity multi-server | **Not implemented** |
@@ -759,9 +771,9 @@ Design doc also allows load on create — if changing, keep one clear owner (`Pa
 | Real minigames | All 12 of `minigamesv2.md` have code; differences from that spec are listed in its §0.4. The eight marker-driven ones are covered by unit tests of their pure logic only and were never played on a server |
 | Greybox demo maps | All 16 minigames; checked by unit tests only, not played on a server yet |
 | Sumo (`sumo`, marker-driven, greybox `SumoRing`) | Done; unit tests and a bot brain only, never played on a server |
-| Red Light (`red_light`: Speed Race with a traffic light, greybox `RedLightLane`) | Done; unit tests only, never played on a server, no `mg_red_light` icon art yet |
-| Brawl (`brawl`, marker-driven, greybox `BrawlPit`) | Done; unit tests and a bot brain only, never played on a server, no icon art yet |
-| Musical Chairs (`musical_chairs`, marker-driven, greybox `ChairHall`) | Done; unit tests and a bot brain only, never played on a server, no icon art yet |
+| Red Light (`red_light`: Speed Race with a traffic light, greybox `RedLightLane`) | Done; unit tests only, never played on a server |
+| Brawl (`brawl`, marker-driven, greybox `BrawlPit`) | Done; unit tests and a bot brain only, never played on a server |
+| Musical Chairs (`musical_chairs`, marker-driven, greybox `ChairHall`) | Done; unit tests and a bot brain only, never played on a server |
 | Stars (Star space, finish bonus, ranking by stars) | Done; unit tests only, never played on a server |
 | Spotlight camera, bounties + Thief, podium titles + punishment hat, finale | Done; unit tests only, never played on a server |
 | No repeated minigame within a match | Done (`MinigameRegistry.pickFresh`) |
@@ -826,6 +838,8 @@ Prefer incremental features that fit the current single-process, in-memory desig
 | `GreyboxMaps` / `GreyboxMap` / `VoxelPainter` | Registry of the demo maps, blueprint type (blocks, arena, markers), world painter |
 | `MinigameEventBus` / `MatchListener` | Single routed listener for all sessions |
 | `RacerSight` | Shown / faded / hidden racers per viewer (PacketEvents metadata rewrite) |
+| `MatchRules` / `OwnFire` | What a match allows, with config overrides of the tuning; fire others see but the burning player does not |
+| `SoundService` / `Sfx` / `SoundCue` | Every sound of the plugin: keys, layered cues from `sounds.yml`, private / positional / camera-rig playback |
 | `PluginConfig` | Typed settings |
 | `MessageService` | `messages.yml` MiniMessage lookup + placeholders |
 | `ResourcePackService` | Dice pack host + prompt |

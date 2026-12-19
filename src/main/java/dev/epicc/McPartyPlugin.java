@@ -15,11 +15,9 @@ import dev.epicc.command.HologramCommand;
 import dev.epicc.config.MessageService;
 import dev.epicc.config.PluginConfig;
 import dev.epicc.containment.BoundaryListener;
-import dev.epicc.containment.PacketBarrierService;
 import dev.epicc.minigame.ArenaMap;
 import dev.epicc.minigame.ArenaMapStore;
 import dev.epicc.minigame.ColorChaosMinigame;
-import dev.epicc.minigame.RacerSight;
 import dev.epicc.minigame.ColorChaosSettings;
 import dev.epicc.minigame.DummyMinigame;
 import dev.epicc.minigame.ElytraCourse;
@@ -67,9 +65,9 @@ import dev.epicc.lobby.parkour.SqliteParkourLeaderboardStore;
 import dev.epicc.party.LobbyHotbarListener;
 import dev.epicc.party.LobbyHotbarService;
 import dev.epicc.party.LobbyMatchmaker;
-import dev.epicc.party.LobbyProtectionListener;
 import dev.epicc.party.PartyHudService;
 import dev.epicc.party.PartyManager;
+import dev.epicc.party.PartyProtectionListener;
 import dev.epicc.player.PlayerSessionService;
 import dev.epicc.resourcepack.ResourcePackListener;
 import dev.epicc.resourcepack.FontImageService;
@@ -77,6 +75,7 @@ import dev.epicc.resourcepack.ResourcePackService;
 import dev.epicc.seamless.SeamlessWorldChangeService;
 import dev.epicc.slime.SlimeFallDamageListener;
 import dev.epicc.slime.SlimeWorldService;
+import dev.epicc.sound.SoundService;
 import dev.epicc.stats.SqliteStatsStore;
 import dev.epicc.stats.StatsService;
 import dev.epicc.stats.StatsStore;
@@ -102,6 +101,7 @@ public final class McPartyPlugin extends JavaPlugin {
 
     private PluginConfig config;
     private MessageService messages;
+    private SoundService sounds;
     private FontImageService fontImages;
     private PartyManager partyManager;
     private BoardSlotRegistry slotRegistry;
@@ -110,7 +110,6 @@ public final class McPartyPlugin extends JavaPlugin {
     private DicePresenter dicePresenter;
     private DiceHatService diceHats;
     private PathHopMover pathHopMover;
-    private PacketBarrierService packetBarriers;
     private MinigameManager minigames;
     private MinigameEventBus minigameEvents;
     private DummyMinigame fallbackMinigame;
@@ -132,6 +131,7 @@ public final class McPartyPlugin extends JavaPlugin {
         config = new PluginConfig(this);
         fontImages = new FontImageService(this);
         messages = new MessageService(this, fontImages);
+        sounds = new SoundService(this);
         elytraCourses = new ElytraCourseStore(this);
         elytraCourses.load();
         arenaMaps = new ArenaMapStore(this);
@@ -196,24 +196,27 @@ public final class McPartyPlugin extends JavaPlugin {
         fallbackMinigame = new DummyMinigame("dummy", "Dummy", config.dummyDurationSeconds(), config.dummyCoinRewards());
         MinigameRegistry minigameRegistry = new MinigameRegistry(fallbackMinigame);
         registerGames(minigameRegistry);
-        minigameEvents = new MinigameEventBus(new RacerSight(packetEventsReady));
-        stats = new StatsService(this, messages, minigameRegistry, statsStore);
+        minigameEvents = new MinigameEventBus(packetEventsReady);
+        stats = new StatsService(this, messages, sounds, minigameRegistry, statsStore);
         minigames = new MinigameManager(
                 this,
                 messages,
+                sounds,
                 minigameRegistry,
                 slimeWorldService,
                 minigameEvents,
                 botService,
                 stats,
                 config.minigameIntroSeconds(),
-                config.minigameEndSeconds()
+                config.minigameEndSeconds(),
+                config.minigameRules()
         );
 
 
         diceHats = new DiceHatService(config.diceHatScale());
         dicePresenter = new DicePresenter(
                 this,
+                sounds,
                 diceHats,
                 config.diceSpawnDistance(),
                 config.diceInteractSeconds(),
@@ -222,16 +225,16 @@ public final class McPartyPlugin extends JavaPlugin {
         );
         pathHopMover = new PathHopMover(
                 this,
+                sounds,
                 config.hopUpVelocity(),
                 config.hopApexHeight(),
                 config.hopRiseMaxSeconds(),
                 config.hopFallMaxSeconds()
         );
-        packetBarriers = new PacketBarrierService(this);
 
         partyManager = new PartyManager(
-                this, config, messages, store, sessions, slotRegistry, minigames, slimeWorldService, seamless,
-                dicePresenter, diceHats, pathHopMover, packetBarriers, resourcePackService, holograms, botService
+                this, config, messages, sounds, store, sessions, slotRegistry, minigames, slimeWorldService, seamless,
+                dicePresenter, diceHats, pathHopMover, resourcePackService, holograms, botService
         );
         tabList = new TabListService(this, config, messages, partyManager);
         partyManager.setTabListRefresh(tabList::refreshMembership);
@@ -251,7 +254,7 @@ public final class McPartyPlugin extends JavaPlugin {
         holograms.registerPlaceholder("mcparty.space", context -> partyManager.instanceOf(context.player().getUniqueId())
                 .flatMap(instance -> instance.player(context.player().getUniqueId()))
                 .map(player -> Component.text(player.boardIndex())).orElse(Component.empty()));
-        lobbyParkour = new LobbyParkourService(this, config, messages, parkourLeaderboard);
+        lobbyParkour = new LobbyParkourService(this, config, messages, sounds, parkourLeaderboard);
         partyManager.setLobbyParkour(lobbyParkour);
         lobbyParkour.refreshConfiguredWorld();
         partyHud = new PartyHudService(
@@ -262,7 +265,7 @@ public final class McPartyPlugin extends JavaPlugin {
                 partyManager::instanceOf,
                 config::slimeTemplateWorld
         );
-        lobbyHotbar = new LobbyHotbarService(this, messages, botService, lobbyParkour, minigames.registry());
+        lobbyHotbar = new LobbyHotbarService(this, messages, sounds, botService, lobbyParkour, minigames.registry());
         partyManager.setPartyHud(partyHud);
         partyManager.setLobbyHotbar(lobbyHotbar);
         holograms.registerPlaceholder("mcparty.party_players", context -> partyManager.instanceOf(context.player().getUniqueId())
@@ -300,7 +303,6 @@ public final class McPartyPlugin extends JavaPlugin {
 
         // One shared listener for every running minigame session (see MinigameEventBus)
         getServer().getPluginManager().registerEvents(minigameEvents, this);
-        getServer().getPluginManager().registerEvents(packetBarriers, this);
         getServer().getPluginManager().registerEvents(new BoundaryListener(partyManager, pathHopMover), this);
         getServer().getPluginManager().registerEvents(new DiceClickListener(dicePresenter), this);
         getServer().getPluginManager().registerEvents(new PrepListener(this, partyManager), this);
@@ -309,8 +311,10 @@ public final class McPartyPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new ResourcePackListener(resourcePackService, botService), this);
         getServer().getPluginManager().registerEvents(tabList, this);
         getServer().getPluginManager().registerEvents(lobbyMatchmaker, this);
-        getServer().getPluginManager().registerEvents(new LobbyProtectionListener(lobbyMatchmaker), this);
-        getServer().getPluginManager().registerEvents(new LobbyHotbarListener(lobbyHotbar, partyManager), this);
+        getServer().getPluginManager().registerEvents(
+                new PartyProtectionListener(lobbyMatchmaker, partyManager, slimeWorldService, minigameEvents, config), this
+        );
+        getServer().getPluginManager().registerEvents(new LobbyHotbarListener(lobbyHotbar, partyManager, sounds), this);
         getServer().getPluginManager().registerEvents(
                 new LobbyParkourListener(lobbyParkour, partyManager, config.fallbackWorld()), this
         );
@@ -328,7 +332,7 @@ public final class McPartyPlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new PathSetupListener(this, pathSetupService), this);
 
         PartyAdminCommand adminCommand = new PartyAdminCommand(
-                this, slotRegistry, pathSetupService, messages, slimeWorldService, minigames, config, lobbyParkour,
+                this, slotRegistry, pathSetupService, messages, sounds, slimeWorldService, minigames, config, lobbyParkour,
                 elytraCourses, arenaMaps, botService, partyManager
         );
         PluginCommand partyAdmin = getCommand("partyadmin");
@@ -379,6 +383,7 @@ public final class McPartyPlugin extends JavaPlugin {
         config.reload();
         fontImages.reload();
         messages.reload();
+        sounds.reload();
 
         diceHats.reconfigure(config.diceHatScale());
         dicePresenter.reconfigure(
@@ -401,7 +406,7 @@ public final class McPartyPlugin extends JavaPlugin {
             );
         }
         fallbackMinigame.reconfigure(config.dummyDurationSeconds(), config.dummyCoinRewards());
-        minigames.reconfigure(config.minigameIntroSeconds(), config.minigameEndSeconds());
+        minigames.reconfigure(config.minigameIntroSeconds(), config.minigameEndSeconds(), config.minigameRules());
         registerGames(minigames.registry());
 
         resourcePackService.reload();
@@ -622,9 +627,6 @@ public final class McPartyPlugin extends JavaPlugin {
         }
         if (botService != null) {
             botService.removeAll();
-        }
-        if (packetBarriers != null) {
-            packetBarriers.clearAll();
         }
         if (slimeWorldService != null) {
             slimeWorldService.shutdown();

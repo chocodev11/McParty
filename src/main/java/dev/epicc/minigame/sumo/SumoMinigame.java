@@ -8,6 +8,7 @@ import dev.epicc.minigame.IntroSequence;
 import dev.epicc.minigame.KillCredit;
 import dev.epicc.minigame.MatchHud;
 import dev.epicc.minigame.MatchListener;
+import dev.epicc.minigame.MatchRules;
 import dev.epicc.minigame.MatchScope;
 import dev.epicc.minigame.Minigame;
 import dev.epicc.minigame.MinigameArenaSpec;
@@ -17,14 +18,13 @@ import dev.epicc.minigame.MinigameSession;
 import dev.epicc.minigame.Shove;
 import dev.epicc.minigame.greybox.Marker;
 import dev.epicc.minigame.sumo.SumoFloor.Column;
+import dev.epicc.sound.Sfx;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.data.BlockData;
@@ -111,7 +111,7 @@ public final class SumoMinigame implements Minigame, MinigameSession, MatchListe
     @Override
     public void start(MinigameContext context, Consumer<MinigameResult> done) {
         messages = context.messages();
-        scope = MatchScope.open(context, this, done);
+        scope = MatchScope.open(context, this, MatchRules.builder().build(), done);
         elimination = new EliminationTracker(scope.playerIds(), coinRewards);
         if (context.arena().isEmpty()) {
             scope.finish(new MinigameResult());
@@ -123,9 +123,8 @@ public final class SumoMinigame implements Minigame, MinigameSession, MatchListe
         floor = scanFloor();
         radius = SumoFloor.startRadius(layout.edgeRadius(), scope.playerIds().size(), settings.minRadius());
 
-        scope.protectFromDamage();
         placePlayers();
-        hud = MatchHud.attach(scope, displayName(), true);
+        hud = MatchHud.attach(scope, displayName());
         hud.rows(elimination);
         IntroSequence.run(scope, displayName(), this::go, "minigame.sumo-started",
                 MessageService.ph("seconds", settings.shrinkAfterSeconds()));
@@ -165,8 +164,6 @@ public final class SumoMinigame implements Minigame, MinigameSession, MatchListe
         } else {
             ArenaSpawns.ring(players, location(layout.center()), Math.max(1.0, radius - 2.0));
         }
-        // Nobody breaks the floor by hand
-        players.forEach(player -> player.setGameMode(GameMode.ADVENTURE));
     }
 
     private void go() {
@@ -225,9 +222,8 @@ public final class SumoMinigame implements Minigame, MinigameSession, MatchListe
                 player.showTitle(Title.title(messages.get("minigame.sumo-shrink-title"),
                         messages.get("minigame.sumo-shrink-subtitle")));
             }
-            player.playSound(player, first ? Sound.ENTITY_ENDER_DRAGON_GROWL : Sound.BLOCK_NOTE_BLOCK_BASS,
-                    first ? 0.5f : 1.0f, first ? 1.6f : 0.6f);
         }
+        scope.sounds().play(scope.onlinePlayers(), first ? Sfx.GAME_SUMO_SHRINK_START : Sfx.GAME_SUMO_SHRINK_WARN);
     }
 
     /** Clears every layer of the columns, puffing the dust of the top one. */
@@ -236,14 +232,14 @@ public final class SumoMinigame implements Minigame, MinigameSession, MatchListe
             BlockData surface = world.getBlockAt(column.x(), topY, column.z()).getBlockData();
             if (!surface.getMaterial().isAir()) {
                 world.spawnParticle(Particle.BLOCK, column.x() + 0.5, topY + 1.0, column.z() + 0.5, 4, 0.3, 0.2, 0.3,
-                        0.0, surface);
+                        0.0, surface, true);
             }
             for (int y = topY; y >= bottomY; y--) {
                 world.getBlockAt(column.x(), y, column.z()).setType(Material.AIR, false);
             }
         }
         if (!columns.isEmpty()) {
-            world.playSound(location(layout.center()), Sound.BLOCK_GRAVEL_BREAK, 2.0f, 0.6f);
+            scope.sounds().playAt(location(layout.center()), Sfx.GAME_SUMO_SHRINK);
         }
     }
 
@@ -272,9 +268,9 @@ public final class SumoMinigame implements Minigame, MinigameSession, MatchListe
         shovableAt.put(id, tick + settings.hitImmunityTicks());
         credit.hit(id, attacker.getUniqueId(), tick);
         // Damage protection cancels the hit, and with it vanilla knockback
-        Shove.push(victim, attacker.getLocation(), settings.push() * (attacker.isSprinting() ? settings.sprintMultiplier() : 1.0),
-                settings.lift());
-        world.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 0.8f, 1.0f);
+        Shove.push(scope, victim, attacker.getLocation(),
+                settings.push() * (attacker.isSprinting() ? settings.sprintMultiplier() : 1.0), settings.lift());
+        scope.sounds().playAt(victim.getLocation(), Sfx.COMBAT_SHOVE);
     }
 
     @Override

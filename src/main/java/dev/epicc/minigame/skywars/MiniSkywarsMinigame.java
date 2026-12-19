@@ -1,13 +1,13 @@
 package dev.epicc.minigame.skywars;
 
 import dev.epicc.config.MessageService;
-import dev.epicc.containment.SlotBoundary;
 import dev.epicc.minigame.ArenaMap;
 import dev.epicc.minigame.EliminationTracker;
 import dev.epicc.minigame.IntroSequence;
 import dev.epicc.minigame.KillCredit;
 import dev.epicc.minigame.MatchHud;
 import dev.epicc.minigame.MatchListener;
+import dev.epicc.minigame.MatchRules;
 import dev.epicc.minigame.MatchScope;
 import dev.epicc.minigame.Minigame;
 import dev.epicc.minigame.MinigameArenaSpec;
@@ -15,8 +15,10 @@ import dev.epicc.minigame.MinigameContext;
 import dev.epicc.minigame.MinigameResult;
 import dev.epicc.minigame.MinigameSession;
 import dev.epicc.minigame.RankedResult;
+import dev.epicc.minigame.Shove;
 import dev.epicc.minigame.greybox.Marker;
 import dev.epicc.minigame.skywars.LootTable.Loot;
+import dev.epicc.sound.Sfx;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
@@ -24,7 +26,6 @@ import org.bukkit.Effect;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.WorldBorder;
 import org.bukkit.block.Block;
@@ -58,6 +59,8 @@ import java.util.stream.IntStream;
 public final class MiniSkywarsMinigame implements Minigame, MinigameSession, MatchListener {
 
     public static final String ID = "mini_skywars";
+    private static final MatchRules RULES = MatchRules.builder()
+            .damage().fallDamage().breaking().placing().blockUse().drops().pickups().build();
     private static final int HIGH_BLOCK_TICKS = 20;
     private static final int ENDING_WARNING_SECONDS = 30;
 
@@ -73,7 +76,6 @@ public final class MiniSkywarsMinigame implements Minigame, MinigameSession, Mat
     private MatchScope scope;
     private MatchHud hud;
     private EliminationTracker elimination;
-    private SlotBoundary boundary;
     private World world;
     private long tick;
     private int ticksLeft;
@@ -110,16 +112,14 @@ public final class MiniSkywarsMinigame implements Minigame, MinigameSession, Mat
     @Override
     public void start(MinigameContext context, Consumer<MinigameResult> done) {
         messages = context.messages();
-        scope = MatchScope.open(context, this, done);
+        scope = MatchScope.open(context, this, RULES, done);
         elimination = new EliminationTracker(scope.playerIds(), coinRewards);
         if (context.arena().isEmpty()) {
             scope.finish(new MinigameResult());
             return;
         }
-        boundary = context.arena().get().playArea().boundary();
-        world = boundary.world();
+        world = context.arena().get().playArea().boundary().world();
 
-        scope.allowFallDamage();
         fillChests();
         WorldBorder border = world.getWorldBorder();
         border.setCenter(layout.centerX(), layout.centerZ());
@@ -127,7 +127,7 @@ public final class MiniSkywarsMinigame implements Minigame, MinigameSession, Mat
         border.setDamageAmount(settings.borderDamage());
         border.setDamageBuffer(settings.borderDamageBuffer());
         placePlayers();
-        hud = MatchHud.attach(scope, displayName(), true);
+        hud = MatchHud.attach(scope, displayName());
         updateStandings();
         IntroSequence.run(scope, displayName(), this::go, "minigame.skywars-started",
                 MessageService.ph("grace", settings.graceSeconds()),
@@ -194,7 +194,7 @@ public final class MiniSkywarsMinigame implements Minigame, MinigameSession, Mat
                 }
             }
         }
-        world.playSound(feet.getLocation(), Sound.BLOCK_GLASS_BREAK, 1.0f, 1.0f);
+        scope.sounds().playAt(feet.getLocation(), Sfx.GAME_SKYWARS_CAGE);
     }
 
     private void tick() {
@@ -204,7 +204,7 @@ public final class MiniSkywarsMinigame implements Minigame, MinigameSession, Mat
             for (Player player : scope.onlinePlayers()) {
                 player.showTitle(Title.title(messages.get("minigame.skywars-pvp-title"),
                         messages.get("minigame.skywars-pvp-subtitle")));
-                player.playSound(player, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.5f, 1.4f);
+                scope.sounds().play(player, Sfx.GAME_SKYWARS_PVP);
             }
         }
         if (tick == settings.borderShrinkStartSeconds() * 20L) {
@@ -277,7 +277,8 @@ public final class MiniSkywarsMinigame implements Minigame, MinigameSession, Mat
                 world.dropItemNaturally(at, item);
             }
         }
-        world.spawnParticle(Particle.CLOUD, at.add(0, 1, 0), 20, 0.3, 0.5, 0.3, 0.02);
+        world.spawnParticle(Particle.CLOUD, at.add(0, 1, 0), 20, 0.3, 0.5, 0.3, 0.02, null, true);
+        scope.sounds().playAt(at, Sfx.COMBAT_DEATH);
         eliminate(victim);
     }
 
@@ -292,7 +293,8 @@ public final class MiniSkywarsMinigame implements Minigame, MinigameSession, Mat
         Vector push = ball.getVelocity().setY(0.0);
         if (push.lengthSquared() > 1.0E-4) {
             credit.hit(victim.getUniqueId(), shooter.getUniqueId(), tick);
-            victim.setVelocity(push.normalize().multiply(settings.snowballPush()).setY(0.3));
+            Shove.push(scope, victim, victim.getLocation().subtract(push), settings.snowballPush(), 0.3);
+            scope.sounds().playAt(victim.getLocation(), Sfx.COMBAT_SHOVE);
         }
     }
 
@@ -339,7 +341,7 @@ public final class MiniSkywarsMinigame implements Minigame, MinigameSession, Mat
                 }
                 killer.sendActionBar(messages.get("minigame.skywars-kill-reward",
                         "levels", Integer.toString(settings.levelsPerKill())));
-                killer.playSound(killer, Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.2f);
+                scope.sounds().play(killer, Sfx.COMBAT_KILL);
             }
         }
     }
@@ -348,11 +350,7 @@ public final class MiniSkywarsMinigame implements Minigame, MinigameSession, Mat
     public void onBlockPlace(BlockPlaceEvent event) {
         Player player = event.getPlayer();
         Block block = event.getBlock();
-        if (!boundary.isInside(block.getLocation())) {
-            event.setCancelled(true);
-            return;
-        }
-        if (block.getY() <= layout.groundY() + settings.heightCap()) {
+        if (event.isCancelled() || block.getY() <= layout.groundY() + settings.heightCap()) {
             return;
         }
         Material placed = block.getType();

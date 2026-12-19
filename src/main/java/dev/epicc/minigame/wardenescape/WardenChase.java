@@ -1,6 +1,7 @@
 package dev.epicc.minigame.wardenescape;
 
 import dev.epicc.minigame.MatchScope;
+import dev.epicc.sound.Sfx;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
@@ -14,7 +15,6 @@ import org.bukkit.HeightMap;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.block.Block;
@@ -87,7 +87,7 @@ final class WardenChase {
             spawned.getAttribute(Attribute.SCALE).setBaseValue(SCALE);
             spawned.setPose(Pose.EMERGING, true);
         }));
-        world.playSound(warden.getLocation(), Sound.ENTITY_WARDEN_EMERGE, 4.0f, 0.7f);
+        scope.sounds().playAt(warden.getLocation(), Sfx.GAME_WARDEN_EMERGE);
         scope.onClose(() -> forget(tossed.stream().mapToInt(Integer::intValue).toArray()));
     }
 
@@ -98,7 +98,7 @@ final class WardenChase {
 
     void roar() {
         warden.setPose(Pose.ROARING, true);
-        world.playSound(warden.getLocation(), Sound.ENTITY_WARDEN_ROAR, 6.0f, 0.8f);
+        scope.sounds().playAt(warden.getLocation(), Sfx.GAME_WARDEN_ROAR);
     }
 
     void setOff() {
@@ -114,8 +114,7 @@ final class WardenChase {
             tornTo += SLICE;
         }
         if (++walked % STEP_SOUND_TICKS == 0) {
-            world.playSound(warden.getLocation(), Sound.ENTITY_WARDEN_STEP, 3.0f, 0.6f);
-            world.playSound(warden.getLocation(), Sound.BLOCK_DEEPSLATE_BREAK, 3.0f, 0.6f);
+            scope.sounds().playAt(warden.getLocation(), Sfx.GAME_WARDEN_STEP);
         }
     }
 
@@ -126,13 +125,13 @@ final class WardenChase {
 
     void flinch() {
         warden.playHurtAnimation(0.0f);
-        world.playSound(warden.getLocation(), Sound.ENTITY_WARDEN_HURT, 3.0f, 0.8f);
+        scope.sounds().playAt(warden.getLocation(), Sfx.GAME_WARDEN_FLINCH);
     }
 
     void strike(Location victim) {
         warden.playEffect(EntityEffect.ENTITY_ATTACK);
-        world.spawnParticle(Particle.SONIC_BOOM, victim.clone().add(0.0, 1.0, 0.0), 1);
-        world.playSound(victim, Sound.ENTITY_WARDEN_ATTACK_IMPACT, 2.0f, 0.8f);
+        world.spawnParticle(Particle.SONIC_BOOM, victim.clone().add(0.0, 1.0, 0.0), 1, 0.0, 0.0, 0.0, 0.0, null, true);
+        scope.sounds().playAt(victim, Sfx.GAME_WARDEN_STRIKE);
     }
 
     private Location location(double at) {
@@ -178,9 +177,8 @@ final class WardenChase {
         ThreadLocalRandom random = ThreadLocalRandom.current();
         if (obstacle) {
             Location hit = new Location(world, spot.x(), spot.y() + 1.5, spot.z());
-            world.spawnParticle(Particle.EXPLOSION, hit, 3, 2.0, 1.0, 2.0);
-            world.playSound(hit, Sound.ENTITY_ZOMBIE_BREAK_WOODEN_DOOR, 3.0f, 0.5f);
-            world.playSound(hit, Sound.BLOCK_DEEPSLATE_BRICKS_BREAK, 3.0f, 0.5f);
+            world.spawnParticle(Particle.EXPLOSION, hit, 3, 2.0, 1.0, 2.0, 0.0, null, true);
+            scope.sounds().playAt(hit, Sfx.GAME_WARDEN_TEAR);
         }
         for (int i = 0; i < DEBRIS_PER_SLICE; i++) {
             fling(blocks.get(random.nextInt(blocks.size())), spot);

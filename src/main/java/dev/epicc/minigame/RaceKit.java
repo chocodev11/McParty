@@ -1,12 +1,12 @@
 package dev.epicc.minigame;
 
 import dev.epicc.config.MessageService;
+import dev.epicc.sound.Sfx;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
@@ -22,8 +22,8 @@ import java.util.function.Consumer;
 
 /**
  * Race hotbar and finish: a reset item back to the last checkpoint, a switch that hides the other racers, and a
- * short celebration before a finisher turns spectator. Use it with {@link MatchScope#lockInventory()}: the items are
- * told apart by their material.
+ * short celebration before a finisher turns spectator. Use it in a match with {@link MatchRules#inventoryLocked()}:
+ * the items are told apart by their material.
  */
 public final class RaceKit {
 
@@ -106,7 +106,7 @@ public final class RaceKit {
                 .toList();
         sight.apply(plugin, viewer, racers, mode);
         viewer.getInventory().setItem(TOGGLE_SLOT, toggleItem(mode));
-        viewer.playSound(viewer, Sound.UI_BUTTON_CLICK, 0.5f, mode == RacerSight.Mode.HIDDEN ? 0.8f : 1.2f);
+        scope.sounds().play(viewer, Sfx.UI_TOGGLE, mode == RacerSight.Mode.HIDDEN ? 0.8f : 1.2f);
     }
 
     /** Shows the current look; its name says what the next click does. */
@@ -131,8 +131,8 @@ public final class RaceKit {
                 messages.get("minigame.race-finish-title", "place", Integer.toString(place)),
                 messages.get("minigame.race-finish-subtitle", "time", time), TITLE_TIMES));
         Location at = player.getLocation().add(0.0, 1.2, 0.0);
-        player.getWorld().spawnParticle(Particle.FIREWORK, at, 60, 0.3, 0.5, 0.3, 0.15);
-        player.getWorld().playSound(at, Sound.ENTITY_FIREWORK_ROCKET_TWINKLE, 1.0f, 1.0f);
+        player.getWorld().spawnParticle(Particle.FIREWORK, at, 60, 0.3, 0.5, 0.3, 0.15, null, true);
+        scope.sounds().playAt(at, Sfx.MINIGAME_FINISH);
         scope.broadcast("minigame.race-finished", MessageService.ph("player", player.getName()),
                 MessageService.ph("place", place), MessageService.ph("time", time));
         scope.later(CELEBRATION_TICKS, () -> {

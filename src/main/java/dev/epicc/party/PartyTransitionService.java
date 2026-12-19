@@ -11,7 +11,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -34,31 +33,17 @@ public final class PartyTransitionService {
     }
 
     public void transitionSeamlessly(Collection<Player> players, PartyPlayArea destination) {
-        transition(players, destination, true);
-    }
-
-    public void transitionSeamlessly(
-            Collection<Player> players,
-            PartyPlayArea destination,
-            Consumer<Player> afterTeleport
-    ) {
-        transition(players, destination, true, afterTeleport);
+        for (Player player : players) {
+            teleport(player, destination.spawn(), true);
+        }
     }
 
     public void teleport(Player player, Location destination) {
         teleport(player, destination, false);
     }
 
-    public void teleport(Player player, Location destination, Consumer<Player> afterTeleport) {
-        teleport(player, destination, false, afterTeleport);
-    }
-
     public void teleportSeamlessly(Player player, Location destination) {
         teleport(player, destination, true);
-    }
-
-    public void teleportSeamlessly(Player player, Location destination, Consumer<Player> afterTeleport) {
-        teleport(player, destination, true, afterTeleport);
     }
 
     /**
@@ -70,7 +55,6 @@ public final class PartyTransitionService {
             Collection<Player> players,
             Function<Player, Location> destination,
             Predicate<Player> still,
-            Consumer<Player> afterTeleport,
             Runnable done
     ) {
         long last = 0L;
@@ -82,7 +66,7 @@ public final class PartyTransitionService {
             Runnable turn = () -> {
                 queued.remove(id);
                 if (player.isOnline() && still.test(player)) {
-                    teleport(player, destination.apply(player), false, afterTeleport);
+                    teleport(player, destination.apply(player), false);
                 }
             };
             if (delay == 0L) {
@@ -114,38 +98,9 @@ public final class PartyTransitionService {
         seamless.flushPendingTeleports();
     }
 
-    private void transition(Collection<Player> players, PartyPlayArea destination, boolean seamlessTransition) {
-        transition(players, destination, seamlessTransition, null);
-    }
-
-    private void transition(
-            Collection<Player> players,
-            PartyPlayArea destination,
-            boolean seamlessTransition,
-            Consumer<Player> afterTeleport
-    ) {
-        for (Player player : players) {
-            teleport(player, destination.spawn(), seamlessTransition, afterTeleport);
-        }
-    }
-
     private void teleport(Player player, Location destination, boolean seamlessTransition) {
-        teleport(player, destination, seamlessTransition, null);
-    }
-
-    private void teleport(
-            Player player,
-            Location destination,
-            boolean seamlessTransition,
-            Consumer<Player> afterTeleport
-    ) {
         permit(player, destination);
-        Runnable onArrive = () -> {
-            clear(player.getUniqueId());
-            if (afterTeleport != null && player.isOnline()) {
-                afterTeleport.accept(player);
-            }
-        };
+        Runnable onArrive = () -> clear(player.getUniqueId());
         if (seamlessTransition) {
             seamless.teleport(player, destination, onArrive);
         } else {

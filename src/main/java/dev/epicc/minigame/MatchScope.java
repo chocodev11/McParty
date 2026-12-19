@@ -3,14 +3,18 @@ package dev.epicc.minigame;
 import dev.epicc.bot.BotBrain;
 import dev.epicc.bot.BotService;
 import dev.epicc.config.MessageService;
+import dev.epicc.containment.SlotBoundary;
+import dev.epicc.sound.Sfx;
+import dev.epicc.sound.SoundService;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.text.object.ObjectContents;
 import net.kyori.adventure.title.Title;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
-import org.bukkit.Sound;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -24,6 +28,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.logging.Level;
 
 /**
  * Lifetime of one minigame run: the player set, their captured state, every scheduled task,
@@ -44,9 +49,13 @@ public final class MatchScope {
 
     private final JavaPlugin plugin;
     private final MessageService messages;
+    private final SoundService sounds;
     private final MinigameEventBus events;
     private final BotService bots;
     private final MatchListener listener;
+    private final MatchRules rules;
+    /** Blocks outside it are never broken or placed; null for games without an arena. */
+    private final SlotBoundary arena;
     private final Consumer<MinigameResult> done;
     /** Party order — placements and survivor ranking stay deterministic. */
     private final List<UUID> playerIds = new ArrayList<>();
@@ -68,9 +77,6 @@ public final class MatchScope {
     }
 
     private boolean holdsCounted;
-    private boolean damageProtected;
-    private boolean fallDamageAllowed;
-    private boolean inventoryLocked;
     private boolean faded;
     private boolean frozen;
     private boolean concluding;
@@ -81,13 +87,17 @@ public final class MatchScope {
     private MatchScope(
             MinigameContext context,
             MatchListener listener,
+            MatchRules rules,
             Consumer<MinigameResult> done
     ) {
         this.plugin = context.plugin();
         this.messages = context.messages();
+        this.sounds = context.sounds();
         this.events = context.events();
         this.bots = context.bots();
         this.listener = listener;
+        this.rules = rules.with(context.ruleOverrides());
+        this.arena = context.arena().map(arena -> arena.playArea().boundary()).orElse(null);
         this.done = done;
         this.introSeconds = context.introSeconds();
         this.endSeconds = context.endSeconds();
@@ -97,19 +107,25 @@ public final class MatchScope {
     }
 
     /**
-     * Snapshot every player, clear them for a fresh phase and start receiving routed events.
+     * Snapshot every player, clear them for a fresh phase and start receiving routed events. Players who may
+     * neither break nor place play in adventure mode, so a held click shows no cracks.
      */
     public static MatchScope open(
             MinigameContext context,
             MatchListener listener,
+            MatchRules rules,
             Consumer<MinigameResult> done
     ) {
-        MatchScope scope = new MatchScope(context, listener, done);
+        MatchScope scope = new MatchScope(context, listener, rules, done);
+        boolean adventure = !scope.rules.breaking() && !scope.rules.placing();
         for (Player player : context.onlinePlayers()) {
             scope.playerIds.add(player.getUniqueId());
             scope.names.put(player.getUniqueId(), player.getName());
             scope.snapshots.put(player.getUniqueId(), PlayerStateSnapshot.capture(player));
             PlayerStateSnapshot.preparePhase(player);
+            if (adventure) {
+                player.setGameMode(GameMode.ADVENTURE);
+            }
         }
         scope.events.register(scope, scope.playerIds);
         return scope;
@@ -119,31 +135,30 @@ public final class MatchScope {
         return listener;
     }
 
-    boolean damageProtected() {
-        return damageProtected;
+    /** What the match allows, with the server's tuning from {@code config.yml} applied. */
+    public MatchRules rules() {
+        return rules;
     }
 
-    /** Cancel all damage — including melee between players — for the rest of the match. */
-    public void protectFromDamage() {
-        damageProtected = true;
+    public SoundService sounds() {
+        return sounds;
     }
 
-    boolean fallDamageAllowed() {
-        return fallDamageAllowed;
+    boolean outsideArena(Block block) {
+        return arena != null && !arena.isInside(block.getLocation());
     }
 
-    /** Party worlds cancel fall damage; combat games turn it back on for their match. */
-    public void allowFallDamage() {
-        fallDamageAllowed = true;
-    }
-
-    boolean inventoryLocked() {
-        return inventoryLocked;
-    }
-
-    /** Kit games: players can neither move items around their inventory nor swap hands. */
-    public void lockInventory() {
-        inventoryLocked = true;
+    /**
+     * Every player of the match can be set on fire with {@link Player#setVisualFire} for the others to see, while
+     * their own screen never burns. Kept for the whole match: a flag dropped the moment the fire goes out would let
+     * one more flags update through with the fire still set. False without PacketEvents: then nobody may burn.
+     */
+    public boolean hideOwnFire() {
+        if (!events.ownFire().available()) {
+            return false;
+        }
+        playerIds.forEach(events.ownFire()::hide);
+        return true;
     }
 
     boolean frozen() {
@@ -204,7 +219,7 @@ public final class MatchScope {
             holds.remove(player.getUniqueId());
             roots.release(player);
             player.showTitle(Title.title(Component.empty(), messages.get("minigame.hold-over"), HOLD_OVER_TIMES));
-            player.playSound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.8f);
+            sounds.play(player, Sfx.MINIGAME_HOLD_OVER);
         } else if (left == hold.ticks() || left % 20 == 0) {
             player.showTitle(Title.title(hold.title(),
                     messages.get("minigame.hold", "seconds", Integer.toString(Math.ceilDiv(left, 20))), HOLD_TIMES));
@@ -408,7 +423,7 @@ public final class MatchScope {
         player.showTitle(Title.title(messages.get("minigame.eliminated-title"),
                 messages.get("minigame.eliminated-subtitle", "time",
                         RaceTracker.time(plugin.getServer().getCurrentTick() - liveSince)), ELIMINATED_TIMES));
-        player.playSound(player, Sound.ENTITY_WITHER_HURT, 0.6f, 0.7f);
+        sounds.play(player, Sfx.MINIGAME_ELIMINATED);
     }
 
     public boolean closed() {
@@ -427,6 +442,7 @@ public final class MatchScope {
         playerIds.remove(id);
         events.unregister(player, this);
         events.sight().forget(id);
+        events.ownFire().forget(id);
         PlayerStateSnapshot.preparePhase(player);
         snapshot.restore(player);
         for (Consumer<Player> action : detachActions) {
@@ -495,7 +511,8 @@ public final class MatchScope {
             }
             messages.send(player, "minigame.end-self", "place", placeText, "coins", coins);
             player.sendMessage(Component.empty());
-            player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 1.0f, 1.0f);
+            sounds.play(player, place == 1 ? Sfx.MINIGAME_PLACE_FIRST
+                    : place <= 3 ? Sfx.MINIGAME_PLACE_PODIUM : Sfx.MINIGAME_PLACE_OTHER);
         }
     }
 
@@ -504,8 +521,12 @@ public final class MatchScope {
         if (closed) {
             return;
         }
-        close();
-        done.accept(result);
+        // The runner must hear the result whatever close throws, or the party stays in the arena
+        try {
+            close();
+        } finally {
+            done.accept(result);
+        }
     }
 
     /** Close without reporting a result (session cancelled by the runner). */
@@ -516,12 +537,18 @@ public final class MatchScope {
         closed = true;
         events.unregister(this);
         playerIds.forEach(events.sight()::forget);
+        playerIds.forEach(events.ownFire()::forget);
         for (BukkitTask task : tasks) {
             task.cancel();
         }
         tasks.clear();
+        // One failing cleanup must not leave the other cleanups or the players behind
         for (Runnable action : closeActions) {
-            action.run();
+            try {
+                action.run();
+            } catch (RuntimeException exception) {
+                plugin.getLogger().log(Level.SEVERE, "A minigame cleanup failed", exception);
+            }
         }
         closeActions.clear();
         for (UUID id : playerIds) {
@@ -529,13 +556,17 @@ public final class MatchScope {
             if (player == null || !player.isOnline()) {
                 continue;
             }
-            spectators.remove(player);
-            reveal(player);
-            roots.release(player);
-            PlayerStateSnapshot.preparePhase(player);
-            PlayerStateSnapshot snapshot = snapshots.get(id);
-            if (snapshot != null) {
-                snapshot.restore(player);
+            try {
+                spectators.remove(player);
+                reveal(player);
+                roots.release(player);
+                PlayerStateSnapshot.preparePhase(player);
+                PlayerStateSnapshot snapshot = snapshots.get(id);
+                if (snapshot != null) {
+                    snapshot.restore(player);
+                }
+            } catch (RuntimeException exception) {
+                plugin.getLogger().log(Level.SEVERE, "Could not restore " + player.getName() + " after a minigame", exception);
             }
         }
     }

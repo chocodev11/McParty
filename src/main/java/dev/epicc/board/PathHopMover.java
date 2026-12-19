@@ -1,8 +1,9 @@
 package dev.epicc.board;
 
+import dev.epicc.sound.Sfx;
+import dev.epicc.sound.SoundService;
 import org.bukkit.Location;
 import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -24,9 +25,8 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class PathHopMover implements Listener {
 
-    public static final double TARGET_HEIGHT_OFFSET = 15.0;
-
     private final JavaPlugin plugin;
+    private final SoundService sounds;
     private double upVelocity;
     private double apexHeight;
     private int riseMaxTicks;
@@ -38,12 +38,14 @@ public final class PathHopMover implements Listener {
 
     public PathHopMover(
             JavaPlugin plugin,
+            SoundService sounds,
             double upVelocity,
             double apexHeight,
             double riseMaxSeconds,
             double fallMaxSeconds
     ) {
         this.plugin = plugin;
+        this.sounds = sounds;
         reconfigure(upVelocity, apexHeight, riseMaxSeconds, fallMaxSeconds);
     }
 
@@ -88,7 +90,7 @@ public final class PathHopMover implements Listener {
         player.setAllowFlight(false);
         // Single upward impulse — gravity brings vy down to ≤ 0 at the apex
         player.setVelocity(new Vector(0, upVelocity, 0));
-        player.getWorld().playSound(player.getLocation(), Sound.ENTITY_SLIME_JUMP, 0.55f, 1.35f);
+        sounds.playAt(player.getLocation(), Sfx.BOARD_HOP);
         player.getWorld().spawnParticle(Particle.CLOUD, player.getLocation(), 8, 0.3, 0.1, 0.3, 0.04);
 
         if (globalTask == null || globalTask.isCancelled()) {
@@ -189,7 +191,7 @@ public final class PathHopMover implements Listener {
         if (player.isOnGround() || hop.tick >= fallMaxTicks) {
             player.setFallDistance(0f);
             player.setVelocity(new Vector(0, 0, 0));
-            player.getWorld().playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.55f, 1.4f);
+            sounds.playAt(player.getLocation(), Sfx.BOARD_HOP_LAND);
             player.getWorld().spawnParticle(Particle.CLOUD, player.getLocation(), 10, 0.35, 0.05, 0.35, 0.03);
             finish(hop, true);
         }

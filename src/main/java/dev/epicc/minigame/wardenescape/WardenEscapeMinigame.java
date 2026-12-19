@@ -8,6 +8,7 @@ import dev.epicc.minigame.EliminationTracker;
 import dev.epicc.minigame.IntroSequence;
 import dev.epicc.minigame.MatchHud;
 import dev.epicc.minigame.MatchListener;
+import dev.epicc.minigame.MatchRules;
 import dev.epicc.minigame.MatchScope;
 import dev.epicc.minigame.Minigame;
 import dev.epicc.minigame.MinigameArenaSpec;
@@ -20,18 +21,16 @@ import dev.epicc.minigame.RankedResult;
 import dev.epicc.minigame.RecordKind;
 import dev.epicc.minigame.greybox.Marker;
 import dev.epicc.party.PartyPlayArea;
+import dev.epicc.sound.Sfx;
 import net.kyori.adventure.bossbar.BossBar;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Snowball;
 import org.bukkit.event.entity.ProjectileHitEvent;
-import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.inventory.EquipmentSlot;
@@ -58,6 +57,7 @@ import java.util.function.Consumer;
 public final class WardenEscapeMinigame implements Minigame, MinigameSession, MatchListener {
 
     public static final String ID = "warden_escape";
+    private static final MatchRules RULES = MatchRules.builder().inventoryLocked().noCollision().build();
     private static final NamespacedKey BOOST_MODEL = new NamespacedKey("mcparty", "speed_boost");
     private static final int BOOST_SLOT = 0;
     private static final int FIRECRACKER_SLOT = 1;
@@ -124,7 +124,7 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
     @Override
     public void start(MinigameContext context, Consumer<MinigameResult> done) {
         messages = context.messages();
-        scope = MatchScope.open(context, this, done);
+        scope = MatchScope.open(context, this, RULES, done);
         runners = new EliminationTracker(scope.playerIds(), coinRewards);
         if (context.arena().isEmpty()) {
             scope.finish(new MinigameResult());
@@ -133,15 +133,13 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
         PartyPlayArea area = context.arena().get().playArea();
         world = area.world();
 
-        scope.protectFromDamage();
-        scope.lockInventory();
         world.setTime(18000L);
         kit = new RaceKit(scope, context, 0);
         placePlayers();
         scope.fadePlayers();
         CoinPickups.spawn(scope, context.plugin(), world, layout.coins(), new ItemStack(Material.ECHO_SHARD), this::collectShard);
         chase = new WardenChase(scope, world, layout.line(), area.boundary().minY());
-        hud = MatchHud.attach(scope, displayName(), false);
+        hud = MatchHud.attach(scope, displayName());
         updateStandings();
         IntroSequence.run(scope, displayName(), this::go, "minigame.warden-run-rules");
     }
@@ -158,7 +156,6 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
             Player player = players.get(i);
             Marker spawn = layout.spawns().get(i % layout.spawns().size());
             player.teleport(new Location(world, spawn.x(), spawn.y(), spawn.z(), spawn.yaw(), 0.0f));
-            player.setGameMode(GameMode.ADVENTURE);
             player.getInventory().setItem(BOOST_SLOT, boost);
             if (settings.firecrackers() > 0) {
                 player.getInventory().setItem(FIRECRACKER_SLOT, firecrackers());
@@ -227,7 +224,7 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
         }
         // The heartbeat doubles its pace when the Warden is right behind
         if (ahead < SAFE_LEAD && tick % (ahead < CLOSE_LEAD ? 8 : 16) == 0) {
-            player.playSound(player, Sound.ENTITY_WARDEN_HEARTBEAT, 1.0f, ahead < CLOSE_LEAD ? 1.3f : 1.0f);
+            scope.sounds().play(player, Sfx.GAME_WARDEN_HEARTBEAT, ahead < CLOSE_LEAD ? 1.3f : 1.0f);
         }
     }
 
@@ -273,8 +270,8 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
         shriekerReadyAt.put(shrieker, tick + SHRIEKER_COOLDOWN_TICKS);
         surgeUntil = tick + settings.surgeTicks();
         Location at = new Location(world, shrieker.x(), shrieker.y() + 0.5, shrieker.z());
-        world.playSound(at, Sound.BLOCK_SCULK_SHRIEKER_SHRIEK, 2.0f, 1.0f);
-        world.spawnParticle(Particle.SCULK_SOUL, at, 10, 0.3, 0.5, 0.3, 0.05);
+        scope.sounds().playAt(at, Sfx.GAME_WARDEN_SHRIEK);
+        world.spawnParticle(Particle.SCULK_SOUL, at, 10, 0.3, 0.5, 0.3, 0.05, null, true);
         player.addPotionEffect(new PotionEffect(PotionEffectType.DARKNESS, SHRIEKER_DARKNESS_TICKS, 0,
                 false, false, false));
         for (Player other : scope.onlinePlayers()) {
@@ -297,8 +294,8 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
             return;
         }
         Location at = firecracker.getLocation();
-        world.spawnParticle(Particle.FIREWORK, at, 20, 0.3, 0.3, 0.3, 0.15);
-        world.playSound(at, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 1.5f, 1.4f);
+        world.spawnParticle(Particle.FIREWORK, at, 20, 0.3, 0.3, 0.3, 0.15, null, true);
+        scope.sounds().playAt(at, Sfx.GAME_WARDEN_FIRECRACKER);
         if (tick <= settings.headStartTicks() || !chase.near(at, settings.stunRadius())) {
             return;
         }
@@ -332,8 +329,8 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
             player.setVelocity(push.normalize().multiply(settings.boostPush()).setY(0.3));
         }
         player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, settings.boostTicks(), 1, false, false, false));
-        world.spawnParticle(Particle.CLOUD, player.getLocation(), 12, 0.2, 0.1, 0.2, 0.05);
-        world.playSound(player.getLocation(), Sound.ENTITY_BREEZE_WIND_BURST, 0.8f, 1.3f);
+        world.spawnParticle(Particle.CLOUD, player.getLocation(), 12, 0.2, 0.1, 0.2, 0.05, null, true);
+        scope.sounds().playAt(player.getLocation(), Sfx.GAME_WARDEN_BOOST);
     }
 
     private void collectShard(Player player) {
@@ -351,11 +348,6 @@ public final class WardenEscapeMinigame implements Minigame, MinigameSession, Ma
         scope.eliminate(id);
         scope.broadcast(messageKey, MessageService.ph("player", player.getName()));
         updateStandings();
-    }
-
-    @Override
-    public void onDropItem(PlayerDropItemEvent event) {
-        event.setCancelled(true);
     }
 
     @Override

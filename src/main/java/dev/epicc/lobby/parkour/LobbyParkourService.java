@@ -2,12 +2,13 @@ package dev.epicc.lobby.parkour;
 
 import dev.epicc.config.MessageService;
 import dev.epicc.config.PluginConfig;
+import dev.epicc.sound.Sfx;
+import dev.epicc.sound.SoundService;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.entity.ArmorStand;
@@ -45,6 +46,7 @@ public final class LobbyParkourService {
     private final JavaPlugin plugin;
     private final PluginConfig config;
     private final MessageService messages;
+    private final SoundService sounds;
     private final ParkourLeaderboardStore leaderboard;
     private final NamespacedKey triggerKey;
     private final Map<UUID, Run> runs = new ConcurrentHashMap<>();
@@ -55,11 +57,13 @@ public final class LobbyParkourService {
             JavaPlugin plugin,
             PluginConfig config,
             MessageService messages,
+            SoundService sounds,
             ParkourLeaderboardStore leaderboard
     ) {
         this.plugin = plugin;
         this.config = config;
         this.messages = messages;
+        this.sounds = sounds;
         this.leaderboard = leaderboard;
         this.triggerKey = new NamespacedKey(plugin, "lobby_parkour_trigger");
     }
@@ -215,7 +219,7 @@ public final class LobbyParkourService {
         Run run = new Run(hotbar, definition.start(), System.nanoTime());
         runs.put(player.getUniqueId(), run);
         startTimerDisplay(player, run);
-        player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.9f, 1.5f);
+        sounds.play(player, Sfx.PARKOUR_START);
         player.getWorld().spawnParticle(Particle.HAPPY_VILLAGER,
                 player.getLocation().add(0.0, 0.5, 0.0), 12, 0.4, 0.3, 0.4, 0.02);
         messages.send(player, "parkour.started");
@@ -238,7 +242,7 @@ public final class LobbyParkourService {
             return;
         }
         run.setCheckpoint(checkpoint);
-        player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.9f, 1.4f);
+        sounds.play(player, Sfx.MINIGAME_CHECKPOINT);
         player.getWorld().spawnParticle(Particle.END_ROD,
                 player.getLocation().add(0.0, 0.8, 0.0), 10, 0.3, 0.3, 0.3, 0.02);
         messages.send(player, "parkour.checkpoint-reached");
@@ -255,7 +259,7 @@ public final class LobbyParkourService {
         run.restartTimer();
         startTimerDisplay(player, run);
         player.teleport(run.start().teleportLocation(player.getLocation()));
-        player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.8f, 1.2f);
+        sounds.play(player, Sfx.PARKOUR_RESTART);
         messages.send(player, "parkour.restarted");
     }
 
@@ -265,7 +269,7 @@ public final class LobbyParkourService {
             return;
         }
         player.teleport(run.checkpoint().teleportLocation(player.getLocation()));
-        player.playSound(player.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 0.6f, 1.3f);
+        sounds.play(player, Sfx.MINIGAME_RESPAWN);
     }
 
     public void handleSlimeLanding(Player player, Location location) {
@@ -278,7 +282,7 @@ public final class LobbyParkourService {
         }
 
         player.setVelocity(new Vector(0.0, LAUNCH_VELOCITY, 0.0));
-        player.playSound(player.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 0.9f, 1.3f);
+        sounds.playAt(player.getLocation(), Sfx.PARKOUR_LAUNCH);
         player.getWorld().spawnParticle(Particle.CLOUD,
                 player.getLocation(), 16, 0.5, 0.2, 0.5, 0.08);
         run.setLaunchTask(plugin.getServer().getScheduler().runTaskTimer(plugin, new Runnable() {
@@ -337,7 +341,7 @@ public final class LobbyParkourService {
         long completionTimeMs = run.stopTimer();
         cancelTimerDisplay(run);
         run.setGoalReached(true);
-        player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.8f, 1.2f);
+        sounds.play(player, Sfx.PARKOUR_FINISH);
         player.getWorld().spawnParticle(Particle.TOTEM_OF_UNDYING,
                 player.getLocation().add(0.0, 1.0, 0.0), 25, 0.4, 0.4, 0.4, 0.15);
         recordCompletion(player, completionTimeMs);
@@ -367,7 +371,7 @@ public final class LobbyParkourService {
             }
             plugin.getServer().getScheduler().runTask(plugin, () -> {
                 if (player.isOnline()) {
-                    player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.9f, 1.5f);
+                    sounds.play(player, Sfx.RECORD_PERSONAL_BEST);
                     messages.send(player, "parkour.personal-best", "time", formatTime(completionTimeMs));
                 }
             });

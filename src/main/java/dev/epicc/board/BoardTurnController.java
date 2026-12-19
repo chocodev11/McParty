@@ -25,6 +25,8 @@ import dev.epicc.minigame.ArenaTransitions;
 import dev.epicc.party.PartyInstance;
 import dev.epicc.party.PartyPlayer;
 import dev.epicc.party.PartyState;
+import dev.epicc.sound.Sfx;
+import dev.epicc.sound.SoundService;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -33,7 +35,6 @@ import net.kyori.adventure.text.object.ObjectContents;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Location;
 import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -85,6 +86,7 @@ public final class BoardTurnController {
 
     private final JavaPlugin plugin;
     private final MessageService messages;
+    private final SoundService sounds;
     private final MinigameRunner minigameRunner;
     private final Dice dice;
     private final DicePresenter dicePresenter;
@@ -137,6 +139,7 @@ public final class BoardTurnController {
     public BoardTurnController(
             JavaPlugin plugin,
             MessageService messages,
+            SoundService sounds,
             MinigameManager minigameManager,
             Dice dice,
             DicePresenter dicePresenter,
@@ -153,6 +156,7 @@ public final class BoardTurnController {
     ) {
         this.plugin = plugin;
         this.messages = messages;
+        this.sounds = sounds;
         this.minigameRunner = minigameManager.createRunner();
         this.dice = dice;
         this.dicePresenter = dicePresenter;
@@ -163,7 +167,7 @@ public final class BoardTurnController {
         this.starSettings = starSettings;
         this.spotlightSettings = spotlightSettings;
         this.finaleSettings = finaleSettings;
-        this.spotlight = new SpotlightDirector(plugin, bots, pathHopMover, spotlightSettings.camera());
+        this.spotlight = new SpotlightDirector(plugin, sounds, bots, pathHopMover, spotlightSettings.camera());
         this.concurrentHops = concurrentHops;
         this.recapEnabled = recapEnabled;
         this.bots = bots;
@@ -249,7 +253,9 @@ public final class BoardTurnController {
             PrepItems.strip(plugin, player);
             return Optional.of(messages.get("shop.closed"));
         }
-        return prep.hotbarAction(player, action);
+        Optional<Component> refused = prep.hotbarAction(player, action);
+        refused.ifPresent(message -> sounds.play(player, Sfx.UI_DENY));
+        return refused;
     }
 
     public void shopClick(Player player, ShopMenu menu, int slot) {
@@ -336,7 +342,7 @@ public final class BoardTurnController {
             startRoll();
             return;
         }
-        PrepPhase phase = new PrepPhase(plugin, messages, instance, economy, pathHopMover, round,
+        PrepPhase phase = new PrepPhase(plugin, messages, sounds, instance, economy, pathHopMover, round,
                 economySettings.prepSeconds(), this::onPrepFinished);
         prep = phase;
         phase.start(online);
@@ -749,7 +755,7 @@ public final class BoardTurnController {
         for (Player player : online) {
             if (!bots.isBot(player)) {
                 player.showTitle(title);
-                player.playSound(player.getLocation(), Sound.ENTITY_ENDER_DRAGON_GROWL, 0.6f, 1.0f);
+                sounds.play(player, Sfx.BOARD_FINALE);
             }
         }
         instance.broadcast(messages.get("board.finale-start",
@@ -803,7 +809,7 @@ public final class BoardTurnController {
             Component itemName = messages.get("shop.names." + gift.id());
             instance.broadcast(messages.get("board.space-lucky-item",
                     MessageService.ph("player", actor.name()), MessageService.ph("item", itemName)));
-            cueSpace(player, Sound.ENTITY_PLAYER_LEVELUP, 1.4f, Particle.FIREWORK,
+            cueSpace(player, Sfx.BOARD_SPACE_LUCKY, Particle.FIREWORK,
                     "board.space-title-lucky", MessageService.ph("item", itemName));
         } else if (roll == 1) {
             int bonus = (spaceSettings.coinMax() + 2) * multiplier;
@@ -819,7 +825,7 @@ public final class BoardTurnController {
             teleportPad(player, next);
             instance.broadcast(messages.get("board.space-lucky-boost",
                     "player", actor.name(), "steps", Integer.toString(step), "space", Integer.toString(next)));
-            cueSpace(player, Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 1.2f, Particle.END_ROD,
+            cueSpace(player, Sfx.BOARD_SPACE_BOOST, Particle.END_ROD,
                     "board.space-title-boost", MessageService.ph("steps", step));
             passStar(actor, player, from, next);
         }
@@ -837,7 +843,7 @@ public final class BoardTurnController {
                 }
                 instance.broadcast(messages.get("board.space-event-rain",
                         "player", actor.name(), "coins", Integer.toString(rain)));
-                cueAll(Sound.ENTITY_PLAYER_LEVELUP, 1.3f, "board.space-title-rain");
+                cueAll(Sfx.BOARD_EVENT_RAIN, "board.space-title-rain");
             }
             case 1 -> {
                 // Position swap with a random opponent at another space
@@ -861,7 +867,7 @@ public final class BoardTurnController {
                 teleportPad(plugin.getServer().getPlayer(target.uuid()), actorSpace);
                 instance.broadcast(messages.get("board.space-event-swap",
                         "player", actor.name(), "target", target.name()));
-                cueAll(Sound.ENTITY_ENDERMAN_TELEPORT, 1.1f, "board.space-title-swap",
+                cueAll(Sfx.BOARD_EVENT_SWAP, "board.space-title-swap",
                         MessageService.ph("head", Component.object(ObjectContents.playerHead(actor.uuid()))
                                 .color(NamedTextColor.WHITE)),
                         MessageService.ph("target_head", Component.object(ObjectContents.playerHead(target.uuid()))
@@ -886,7 +892,7 @@ public final class BoardTurnController {
                 richest.addMisfortune();
                 instance.broadcast(messages.get("board.space-event-heist",
                         "player", actor.name(), "target", richest.name(), "coins", Integer.toString(stolen)));
-                cueAll(Sound.ENTITY_PILLAGER_CELEBRATE, 1.2f, "board.space-title-heist");
+                cueAll(Sfx.BOARD_EVENT_HEIST, "board.space-title-heist");
             }
             default -> {
                 // Gust: other players pushed back 1 space
@@ -902,7 +908,7 @@ public final class BoardTurnController {
                     teleportPad(plugin.getServer().getPlayer(member.uuid()), next);
                 }
                 instance.broadcast(messages.get("board.space-event-gust", "player", actor.name()));
-                cueAll(Sound.ENTITY_BREEZE_WIND_BURST, 0.9f, "board.space-title-gust");
+                cueAll(Sfx.BOARD_EVENT_GUST, "board.space-title-gust");
             }
         }
     }
@@ -914,7 +920,7 @@ public final class BoardTurnController {
             actor.spendCoins(lost);
             instance.broadcast(messages.get("board.space-trap-coins",
                     "player", actor.name(), "coins", Integer.toString(lost)));
-            cueSpace(player, Sound.BLOCK_ANVIL_LAND, 0.9f, Particle.SMOKE,
+            cueSpace(player, Sfx.BOARD_SPACE_TRAP_COINS, Particle.SMOKE,
                     "board.space-title-trap-coins", MessageService.ph("coins", lost));
         } else {
             int back = rng.nextInt(1, 3);
@@ -924,7 +930,7 @@ public final class BoardTurnController {
             teleportPad(player, next);
             instance.broadcast(messages.get("board.space-trap-back",
                     "player", actor.name(), "steps", Integer.toString(moved), "space", Integer.toString(next)));
-            cueSpace(player, Sound.ENTITY_CREEPER_PRIMED, 1.0f, Particle.SMOKE,
+            cueSpace(player, Sfx.BOARD_SPACE_TRAP_BACK, Particle.SMOKE,
                     "board.space-title-trap-back", MessageService.ph("steps", moved));
         }
     }
@@ -944,7 +950,7 @@ public final class BoardTurnController {
         actor.addStars(1);
         instance.broadcast(messages.get("board.star-bought",
                 "player", actor.name(), "price", price, "stars", Integer.toString(actor.stars())));
-        cueSpace(player, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.2f, Particle.TOTEM_OF_UNDYING,
+        cueSpace(player, Sfx.BOARD_STAR_BUY, Particle.TOTEM_OF_UNDYING,
                 "board.space-title-star", MessageService.ph("stars", actor.stars()));
         moveStar();
         hudRefresh.run();
@@ -992,19 +998,20 @@ public final class BoardTurnController {
         }
     }
 
-    private void cueSpace(Player player, Sound sound, float pitch, Particle particle,
+    private void cueSpace(Player player, Sfx sound, Particle particle,
                           String titleKey, TagResolver... placeholders) {
         if (player == null || !player.isOnline()) {
             return;
         }
         if (spotlit) {
             // Everyone is watching this player through the spotlight camera
-            player.getWorld().spawnParticle(particle, player.getLocation().add(0.0, 1.0, 0.0), 16, 0.4, 0.4, 0.4, 0.05);
+            player.getWorld().spawnParticle(particle, player.getLocation().add(0.0, 1.0, 0.0), 16, 0.4, 0.4, 0.4, 0.05,
+                    null, true);
             Title title = Title.title(messages.get("board.spotlight-name", "player", player.getName()),
                     messages.get(titleKey, placeholders), SPACE_TITLE_TIMES);
             for (Player viewer : onlinePlayers()) {
                 if (!bots.isBot(viewer)) {
-                    viewer.playSound(viewer.getLocation(), sound, 0.85f, pitch);
+                    sounds.play(viewer, sound);
                     viewer.showTitle(title);
                 }
             }
@@ -1013,8 +1020,9 @@ public final class BoardTurnController {
         if (bots.isBot(player)) {
             return;
         }
-        player.playSound(player.getLocation(), sound, 0.85f, pitch);
-        player.getWorld().spawnParticle(particle, player.getLocation().add(0.0, 1.0, 0.0), 16, 0.4, 0.4, 0.4, 0.05);
+        sounds.play(player, sound);
+        player.getWorld().spawnParticle(particle, player.getLocation().add(0.0, 1.0, 0.0), 16, 0.4, 0.4, 0.4, 0.05,
+                null, true);
         player.showTitle(Title.title(Component.empty(), messages.get(titleKey, placeholders), SPACE_TITLE_TIMES));
     }
 
@@ -1027,7 +1035,7 @@ public final class BoardTurnController {
             return;
         }
         player.getWorld().spawnParticle(Particle.HAPPY_VILLAGER, player.getLocation().add(0.0, 1.0, 0.0),
-                16, 0.4, 0.4, 0.4, 0.05);
+                16, 0.4, 0.4, 0.4, 0.05, null, true);
         List<Player> viewers = spotlit
                 ? onlinePlayers().stream().filter(viewer -> !bots.isBot(viewer)).toList()
                 : List.of(player);
@@ -1050,16 +1058,15 @@ public final class BoardTurnController {
                 }
                 viewer.showTitle(title);
                 if (at == frames) {
-                    viewer.playSound(viewer.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.6f, 1.6f);
+                    sounds.play(viewer, Sfx.ECONOMY_COIN_LAND);
                 } else if (at < frames) {
-                    viewer.playSound(viewer.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.6f,
-                            0.8f + 1.0f * at / frames);
+                    sounds.play(viewer, Sfx.ECONOMY_COIN_TICK, 0.8f + 1.0f * at / frames);
                 }
             }
         }, 0L, COIN_COUNT_PERIOD);
     }
 
-    private void cueAll(Sound sound, float pitch, String titleKey, TagResolver... placeholders) {
+    private void cueAll(Sfx sound, String titleKey, TagResolver... placeholders) {
         if (instance == null) {
             return;
         }
@@ -1067,7 +1074,7 @@ public final class BoardTurnController {
         for (PartyPlayer pp : instance.players()) {
             Player p = plugin.getServer().getPlayer(pp.uuid());
             if (p != null && p.isOnline() && !bots.isBot(p)) {
-                p.playSound(p.getLocation(), sound, 0.85f, pitch);
+                sounds.play(p, sound);
                 p.showTitle(title);
             }
         }
@@ -1112,7 +1119,7 @@ public final class BoardTurnController {
                         "round", Integer.toString(Math.min(round, rounds)), "rounds", Integer.toString(rounds))
                 : messages.get("board.recap-round", "round", Integer.toString(round));
         sidebar.accept(false);
-        recap = RecapScene.play(plugin, messages, viewers, spaceLayout, star.placed() ? star.index() : -1, tokens,
+        recap = RecapScene.play(plugin, messages, sounds, viewers, spaceLayout, star.placed() ? star.index() : -1, tokens,
                 header, () -> {
                     recap = null;
                     sidebar.accept(true);

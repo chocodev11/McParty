@@ -107,6 +107,11 @@ minigame:
   # Frozen countdown before every real minigame, and the placement screen after it (0 = skip).
   intro-seconds: 10
   end-seconds: 4
+  # Each game may tune how players touch in its own `rules:` section (any key can be left out):
+  #   knockback-horizontal / knockback-vertical: multiply every push, vanilla or the game's own (1.0 = as made)
+  #   collision: players push each other   fall-damage: falls hurt   regen: health comes back on its own
+  #   name-tags: names show over heads
+  # What a game lets players break, place, use, drop or pick up is part of its rules and is not configurable.
   dummy-duration-seconds: 5
   # Placement coins for every minigame (1st, 2nd, ...); ranks beyond the list get 1 coin.
   dummy-coin-rewards:
@@ -119,6 +124,9 @@ minigame:
     - 8
     - 7
   hot_potato:
+    rules:
+      knockback-horizontal: 1.0
+      knockback-vertical: 1.0
     # The fuse of the first round; every round burns fuse-step-seconds faster, down to min-fuse-seconds.
     fuse-seconds: 20
     fuse-step-seconds: 2
@@ -201,6 +209,9 @@ minigame:
       auto-ignite-seconds: 10
 
   color_chaos:
+    rules:
+      knockback-horizontal: 1.0
+      knockback-vertical: 1.0
     # Create the template once with /partyadmin colorchaos generate; the game stays off until
     # the file exists. The floor is centered on the arena spawn X/Z and repainted every round.
     arena:
@@ -404,6 +415,9 @@ minigame:
       glide-ticks: 50
 
   king_of_the_hill:
+    rules:
+      knockback-horizontal: 1.0
+      knockback-vertical: 1.0
     match-seconds: 150
     # Time alone on the hill that wins the game; a capture still running at the end gets overtime.
     hill-hold-seconds: 12
@@ -426,6 +440,10 @@ minigame:
       cap: 3
 
   mini_skywars:
+    rules:
+      knockback-horizontal: 1.0
+      knockback-vertical: 1.0
+      regen: true
     duration-seconds: 90
     # Nobody can hurt anybody during the grace period.
     grace-seconds: 15
@@ -495,6 +513,10 @@ minigame:
 
   # Free for all with real damage. A killing blow sends the victim to a spawn out of the rivals' sight instead.
   brawl:
+    rules:
+      knockback-horizontal: 1.0
+      knockback-vertical: 1.0
+      regen: true
     # sword: iron sword, leather chestplate and a bow with sword-arrows arrows (about 4 blows to kill).
     # bow: wooden sword and no armour, an arrow that hits kills, a kill brings kill-arrows arrows and a miss costs one.
     # random draws one of the two for every match.
@@ -543,6 +565,10 @@ minigame:
       radius: 6.0
 
   antwar:
+    rules:
+      knockback-horizontal: 1.0
+      knockback-vertical: 1.0
+      regen: true
     duration-seconds: 120
     # Dig phase: no fighting, queens cannot be hurt, and nobody can dig into another burrow or within
     # tnt.damage-radius + 1 of another queen, so nobody waits at a queen's wall for the reveal.
@@ -575,6 +601,9 @@ minigame:
     bonus-coin-cap: 6
 
   sumo:
+    rules:
+      knockback-horizontal: 1.0
+      knockback-vertical: 1.0
     duration-seconds: 90
     # Horizontal speed of a shove, with a little lift so the target leaves the ground; a sprinting attacker multiplies it.
     push: 0.55
@@ -592,6 +621,9 @@ minigame:
     # A fall still counts for whoever shoved the player this recently.
     kill-credit-seconds: 6
   musical_chairs:
+    rules:
+      knockback-horizontal: 1.0
+      knockback-vertical: 1.0
     # The music of a round runs for a random time in [min, max] seconds, then stops without warning.
     music-seconds: [6, 12]
     # From the music stopping to the chairs growing out of the floor.
@@ -688,6 +720,8 @@ slime:
   world-prefix: party-
   allow-monsters: false
   allow-animals: false
+  # Keep this on: the combat games need it. Outside a match nobody can be hurt anyway, nor get hungry, break or
+  # place blocks, drop items or push each other; admins build in the fallback world in creative mode.
   pvp: true
   # Chunk distances for every party clone (lobby, board, arenas); 0 = server default, else 2-32.
   # Each step up in view distance costs every player a full ring of chunks on every world change.

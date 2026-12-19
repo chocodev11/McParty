@@ -1,0 +1,273 @@
+# McParty sound cues. Every sound of the plugin is one cue here; /partyadmin reload applies changes.
+#
+# A cue is one layer or a list of layers:
+#   sound:  any sound event key (vanilla, or mcparty:... from a resource pack)
+#   source: sound category the player's volume sliders apply to: ui, player, block, hostile, neutral,
+#           ambient, weather, record, voice, music, master (default player)
+#   volume: above 1 only widens the range of a positional sound, it does not get louder (default 1)
+#   pitch:  0.5 to 2 (default 1)
+#   spread: random pitch change either way on every play, for sounds that repeat quickly (default 0)
+#   delay:  ticks after the cue starts, for the notes of a jingle (default 0)
+#
+# House rules, so the whole game sounds like one game:
+#   - Jingles use note block instruments on the F# major pentatonic: 0.5 0.561 0.63 0.749 0.841 1.0 1.122
+#     1.26 1.498 1.682 2.0. Up the scale is good news, down is bad news.
+#   - Menus, hotbar and countdowns are ui; feedback about yourself is player; Warden atmosphere is hostile.
+#     A cue a player must notice (caught, out, red light, chase) never uses hostile, block or record, which
+#     players turn down.
+#   - At most two layers start at once; big sounds (dragon growl, toast) are kept for rare moments.
+#   - Some cues are played with a pitch scale for ramps (countdowns, streaks, coin count-up); their pitch
+#     here is the start of the ramp.
+# A key missing from this file falls back to the bundled cue; a broken cue logs a warning and stays silent.
+
+ui:
+  click: { sound: ui.button.click, source: ui, volume: 0.5, pitch: 1.122 }
+  open: { sound: ui.button.click, source: ui, volume: 0.5, pitch: 1.26 }
+  select: { sound: ui.button.click, source: ui, volume: 0.5, pitch: 1.122 }
+  back: { sound: ui.button.click, source: ui, volume: 0.5, pitch: 0.841 }
+  # Played at 0.8 (hide) or 1.2 (show)
+  toggle: { sound: ui.button.click, source: ui, volume: 0.5, pitch: 1.0 }
+  confirm:
+    - { sound: ui.button.click, source: ui, volume: 0.5, pitch: 1.26 }
+    - { sound: block.note_block.pling, source: ui, volume: 0.4, pitch: 1.498, delay: 2 }
+  ready:
+    - { sound: ui.button.click, source: ui, volume: 0.5, pitch: 1.26 }
+    - { sound: block.note_block.pling, source: ui, volume: 0.5, pitch: 1.682, delay: 2 }
+  deny:
+    - { sound: block.note_block.bass, source: ui, volume: 0.7, pitch: 0.841 }
+    - { sound: block.note_block.bass, source: ui, volume: 0.7, pitch: 0.63, delay: 2 }
+
+lobby:
+  # Played from 0.9 up to 2.0 over the party countdown
+  countdown: { sound: block.note_block.pling, source: ui, volume: 0.8, pitch: 1.0 }
+  # Played from 1.0 up to 1.4 over the last five seconds of the queue
+  queue-tick: { sound: block.note_block.hat, source: ui, volume: 0.6, pitch: 1.0 }
+  party-start:
+    - { sound: entity.player.levelup, volume: 0.8, pitch: 1.2 }
+    - { sound: block.note_block.chime, volume: 0.6, pitch: 1.498, delay: 3 }
+  warp: { sound: entity.enderman.teleport, volume: 0.6, pitch: 1.26 }
+
+parkour:
+  start: { sound: block.note_block.pling, volume: 0.8, pitch: 1.498 }
+  restart: { sound: block.note_block.hat, volume: 0.7, pitch: 1.26 }
+  launch: { sound: entity.firework_rocket.launch, volume: 0.9, pitch: 1.26 }
+  finish:
+    - { sound: block.note_block.chime, volume: 0.8, pitch: 1.0 }
+    - { sound: block.note_block.chime, volume: 0.8, pitch: 1.26, delay: 3 }
+    - { sound: block.note_block.chime, volume: 0.8, pitch: 1.498, delay: 6 }
+    - { sound: block.note_block.chime, volume: 0.9, pitch: 2.0, delay: 9 }
+
+record:
+  personal-best:
+    - { sound: block.note_block.pling, volume: 0.8, pitch: 1.26 }
+    - { sound: block.note_block.pling, volume: 0.8, pitch: 1.498, delay: 2 }
+    - { sound: block.note_block.pling, volume: 0.9, pitch: 2.0, delay: 4 }
+  server:
+    - { sound: ui.toast.challenge_complete, volume: 0.8, pitch: 1.2 }
+    - { sound: block.note_block.bell, volume: 0.8, pitch: 2.0, delay: 4 }
+
+economy:
+  # Played from 0.8 up to 1.8 while a coin gain counts up
+  coin-tick: { sound: entity.experience_orb.pickup, volume: 0.6, pitch: 1.0, spread: 0.03 }
+  coin-land: { sound: entity.player.levelup, volume: 0.6, pitch: 1.6 }
+  purchase:
+    - { sound: entity.experience_orb.pickup, volume: 0.8, pitch: 1.26 }
+    - { sound: block.note_block.chime, volume: 0.7, pitch: 1.682, delay: 2 }
+  item-use: { sound: entity.experience_orb.pickup, volume: 0.8, pitch: 1.2 }
+  steal: { sound: entity.item.pickup, volume: 0.8, pitch: 1.1 }
+  bounty-placed: { sound: event.raid.horn, volume: 0.8, pitch: 1.1 }
+
+board:
+  dice-spin: { sound: ui.button.click, source: ui, volume: 0.35, pitch: 1.4, spread: 0.08 }
+  dice-settle:
+    - { sound: entity.experience_orb.pickup, volume: 0.9, pitch: 1.498 }
+    - { sound: block.note_block.pling, volume: 0.7, pitch: 1.682 }
+  hop: { sound: entity.slime.jump, volume: 0.55, pitch: 1.35, spread: 0.06 }
+  hop-land: { sound: block.note_block.bass, volume: 0.55, pitch: 1.498, spread: 0.05 }
+  space-lucky: { sound: entity.player.levelup, volume: 0.85, pitch: 1.4 }
+  space-boost: { sound: entity.firework_rocket.launch, volume: 0.85, pitch: 1.2 }
+  space-trap-coins:
+    - { sound: block.anvil.land, volume: 0.6, pitch: 0.9 }
+    - { sound: block.note_block.bass, volume: 0.8, pitch: 0.63, delay: 3 }
+  space-trap-back: { sound: entity.creeper.primed, volume: 0.85, pitch: 1.0 }
+  event-rain: { sound: entity.player.levelup, volume: 0.85, pitch: 1.3 }
+  event-swap: { sound: entity.enderman.teleport, volume: 0.85, pitch: 1.1 }
+  event-heist: { sound: entity.pillager.celebrate, volume: 0.85, pitch: 1.2 }
+  event-gust: { sound: entity.breeze.wind_burst, volume: 0.85, pitch: 0.9 }
+  star-buy:
+    - { sound: block.note_block.chime, volume: 0.9, pitch: 1.0 }
+    - { sound: block.note_block.chime, volume: 0.9, pitch: 1.26, delay: 2 }
+    - { sound: block.note_block.chime, volume: 0.9, pitch: 1.498, delay: 4 }
+    - { sound: ui.toast.challenge_complete, volume: 0.7, pitch: 1.2, delay: 6 }
+  # Soft whoosh when the spotlight camera cuts to a landing
+  spotlight: { sound: ui.toast.in, source: ui, volume: 0.9, pitch: 1.0 }
+  # Each touch-down of the round recap, up the scale going forward and down it going back
+  recap-hop: { sound: block.note_block.hat, source: ui, volume: 0.6, pitch: 1.0, spread: 0.02 }
+  recap-gain: { sound: block.note_block.bell, source: ui, volume: 0.7, pitch: 1.498 }
+  recap-loss: { sound: block.note_block.bass, source: ui, volume: 0.8, pitch: 0.63 }
+  finale: { sound: entity.ender_dragon.growl, volume: 0.6, pitch: 1.0 }
+  podium:
+    - { sound: ui.toast.challenge_complete, volume: 0.85, pitch: 1.0 }
+    - { sound: entity.firework_rocket.launch, volume: 0.8, pitch: 1.15 }
+  # The cauldron lands on last match's loser: a clang and a sad trombone, heard around them
+  punishment:
+    - { sound: block.anvil.land, volume: 0.6, pitch: 1.26 }
+    - { sound: block.note_block.didgeridoo, volume: 0.9, pitch: 0.749, delay: 4 }
+    - { sound: block.note_block.didgeridoo, volume: 0.9, pitch: 0.63, delay: 9 }
+    - { sound: block.note_block.didgeridoo, volume: 0.9, pitch: 0.5, delay: 14 }
+
+minigame:
+  reveal-tick: { sound: block.note_block.hat, source: ui, volume: 0.55, pitch: 1.0 }
+  reveal:
+    - { sound: entity.player.levelup, volume: 0.9, pitch: 1.3 }
+    - { sound: block.note_block.chime, volume: 0.9, pitch: 1.498 }
+  # Intro, the last three seconds before GO: played at 1.0, 1.122 and 1.26
+  countdown: { sound: block.note_block.hat, source: ui, volume: 1.0, pitch: 1.0 }
+  go:
+    - { sound: block.note_block.pling, volume: 1.0, pitch: 1.498 }
+    - { sound: block.note_block.bell, volume: 0.9, pitch: 2.0, delay: 2 }
+  # Every second of the last ten, louder for the last three
+  clock: { sound: block.note_block.hat, source: ui, volume: 0.6, pitch: 1.682 }
+  clock-last:
+    - { sound: block.note_block.hat, source: ui, volume: 0.8, pitch: 2.0 }
+    - { sound: block.note_block.pling, source: ui, volume: 0.5, pitch: 1.498 }
+  hold-over: { sound: block.note_block.pling, source: ui, volume: 0.8, pitch: 1.682 }
+  respawn: { sound: entity.enderman.teleport, volume: 0.6, pitch: 0.8 }
+  eliminated:
+    - { sound: block.beacon.deactivate, volume: 0.7, pitch: 1.2 }
+    - { sound: block.note_block.bass, volume: 0.9, pitch: 0.749 }
+    - { sound: block.note_block.bass, volume: 0.9, pitch: 0.5, delay: 4 }
+  place-first:
+    - { sound: block.note_block.bell, volume: 0.8, pitch: 1.0 }
+    - { sound: block.note_block.bell, volume: 0.8, pitch: 1.26, delay: 3 }
+    - { sound: block.note_block.bell, volume: 0.8, pitch: 1.498, delay: 6 }
+    - { sound: block.note_block.bell, volume: 0.9, pitch: 2.0, delay: 9 }
+    - { sound: entity.player.levelup, volume: 0.6, pitch: 1.0, delay: 9 }
+  place-podium:
+    - { sound: block.note_block.chime, volume: 0.8, pitch: 1.0 }
+    - { sound: block.note_block.chime, volume: 0.8, pitch: 1.26, delay: 3 }
+    - { sound: block.note_block.chime, volume: 0.8, pitch: 1.498, delay: 6 }
+  place-other:
+    - { sound: block.note_block.chime, volume: 0.7, pitch: 0.749 }
+    - { sound: block.note_block.chime, volume: 0.7, pitch: 1.0, delay: 3 }
+  checkpoint: { sound: block.note_block.pling, volume: 0.8, pitch: 1.682 }
+  finish: { sound: entity.firework_rocket.twinkle, volume: 1.0, pitch: 1.0 }
+  coin: { sound: entity.experience_orb.pickup, volume: 0.7, pitch: 1.682, spread: 0.05 }
+  powerup: { sound: entity.player.levelup, volume: 0.7, pitch: 1.8 }
+  powerup-spawn: { sound: block.note_block.chime, volume: 1.0, pitch: 1.682 }
+  tnt: { sound: entity.tnt.primed, volume: 1.0, pitch: 1.1 }
+
+combat:
+  shove: { sound: entity.player.attack.knockback, volume: 0.9, pitch: 1.0, spread: 0.06 }
+  # Played higher with every hit of a streak
+  hit-confirm: { sound: entity.arrow.hit_player, volume: 0.8, pitch: 1.0, spread: 0.04 }
+  kill:
+    - { sound: entity.arrow.hit_player, volume: 0.8, pitch: 1.0 }
+    - { sound: block.note_block.bell, volume: 0.8, pitch: 1.498, delay: 2 }
+  death: { sound: entity.player.death, volume: 0.8, pitch: 1.2, spread: 0.05 }
+
+game:
+  elytra:
+    launch: { sound: entity.breeze.wind_burst, volume: 0.7, pitch: 1.2 }
+    ring:
+      - { sound: block.note_block.pling, volume: 0.8, pitch: 1.498 }
+      - { sound: entity.breeze.wind_burst, volume: 0.5, pitch: 1.2 }
+    ring-center:
+      - { sound: block.note_block.pling, volume: 0.8, pitch: 2.0 }
+      - { sound: entity.breeze.wind_burst, volume: 0.5, pitch: 1.5 }
+  hot-potato:
+    # Played from 0.8 up to 2.0 as the fuse burns down
+    fuse: { sound: block.note_block.hat, volume: 1.6, pitch: 1.0 }
+    explode:
+      - { sound: entity.generic.explode, volume: 2.0, pitch: 0.8 }
+      - { sound: entity.dragon_fireball.explode, volume: 1.5, pitch: 0.9 }
+    caught: { sound: entity.blaze.hurt, volume: 0.7, pitch: 1.4 }
+    passed: { sound: entity.experience_orb.pickup, volume: 0.8, pitch: 1.6 }
+    tea: { sound: entity.generic.drink, volume: 1.0, pitch: 1.2 }
+    throw: { sound: entity.snowball.throw, volume: 1.0, pitch: 0.7 }
+  laser-tag:
+    frenzy: { sound: entity.ender_dragon.growl, volume: 0.5, pitch: 1.6 }
+    shot:
+      - { sound: block.amethyst_block.resonate, volume: 0.8, pitch: 2.0, spread: 0.04 }
+      - { sound: entity.firework_rocket.blast, volume: 0.6, pitch: 1.8, spread: 0.04 }
+    zap: { sound: entity.firework_rocket.large_blast, volume: 1.0, pitch: 1.3 }
+    tagged: { sound: block.beacon.deactivate, volume: 1.0, pitch: 1.8 }
+    smoke:
+      - { sound: block.fire.extinguish, volume: 1.0, pitch: 0.6 }
+      - { sound: block.sand.break, volume: 0.6, pitch: 0.5 }
+    smoke-hiss: { sound: block.fire.extinguish, volume: 0.25, pitch: 0.5, spread: 0.05 }
+    jump-pad: { sound: block.piston.extend, volume: 0.8, pitch: 1.4 }
+  color-chaos:
+    repaint: { sound: block.wool.place, volume: 1.0, pitch: 1.0 }
+    call: { sound: block.note_block.pling, volume: 1.0, pitch: 1.26 }
+    drop: { sound: block.glass.break, volume: 1.0, pitch: 0.8 }
+    glide:
+      - { sound: entity.chicken.ambient, volume: 1.0, pitch: 1.0 }
+      - { sound: entity.phantom.flap, volume: 0.6, pitch: 1.4 }
+    splash: { sound: entity.slime.squish, volume: 1.0, pitch: 1.0 }
+  spleef:
+    creeper: { sound: entity.creeper.primed, volume: 0.8, pitch: 1.4 }
+    sugar:
+      - { sound: entity.generic.eat, volume: 1.0, pitch: 1.4 }
+      - { sound: entity.experience_orb.pickup, volume: 0.5, pitch: 1.6 }
+  antwar:
+    reveal: { sound: entity.ender_dragon.growl, volume: 0.5, pitch: 1.4 }
+    ore: { sound: entity.experience_orb.pickup, volume: 0.7, pitch: 1.4, spread: 0.05 }
+    queen-hit: { sound: block.respawn_anchor.deplete, volume: 1.0, pitch: 1.2 }
+    queen-alarm: { sound: block.bell.use, volume: 1.0, pitch: 0.7 }
+    scout: { sound: block.amethyst_block.resonate, volume: 1.0, pitch: 1.4 }
+  hopper:
+    # Played from 0.8 up to 1.6 along the course
+    step: { sound: block.note_block.pling, volume: 0.7, pitch: 1.0 }
+    block: { sound: block.amethyst_block.place, volume: 0.5, pitch: 1.4 }
+    hat: { sound: item.armor.equip_leather, volume: 1.0, pitch: 1.6 }
+    flag:
+      - { sound: item.armor.equip_leather, volume: 1.0, pitch: 1.2 }
+      - { sound: block.note_block.chime, volume: 0.5, pitch: 1.26 }
+  chairs:
+    music-stop: { sound: block.anvil.place, volume: 0.8, pitch: 1.4 }
+    seats: { sound: block.note_block.pling, volume: 1.0, pitch: 1.682 }
+    left-seat: { sound: block.wooden_trapdoor.open, volume: 0.8, pitch: 1.0 }
+    sit: { sound: entity.experience_orb.pickup, volume: 0.8, pitch: 1.5 }
+    seat-taken: { sound: block.wood.place, volume: 0.8, pitch: 1.2 }
+    seat-up: { sound: block.wood.place, volume: 0.6, pitch: 0.9 }
+    round-end: { sound: entity.player.levelup, volume: 0.6, pitch: 1.2 }
+  koth:
+    # Played from 0.8 up to 1.8 as the capture fills
+    capture: { sound: block.note_block.bit, volume: 1.0, pitch: 1.0 }
+  shooting-range:
+    golden: { sound: block.note_block.bell, volume: 1.0, pitch: 1.498 }
+    hit: { sound: entity.experience_orb.pickup, volume: 0.8, pitch: 1.4, spread: 0.06 }
+    hit-golden: { sound: entity.player.levelup, volume: 0.8, pitch: 1.6 }
+    hit-penalty: { sound: entity.villager.no, volume: 1.0, pitch: 1.0 }
+  skywars:
+    cage: { sound: block.glass.break, source: block, volume: 1.0, pitch: 1.0 }
+    pvp: { sound: entity.ender_dragon.growl, volume: 0.5, pitch: 1.4 }
+  speed-race:
+    pad: { sound: block.slime_block.fall, volume: 1.0, pitch: 1.2 }
+  red-light:
+    green: { sound: block.note_block.pling, volume: 0.8, pitch: 2.0 }
+    amber: { sound: block.note_block.bell, volume: 0.8, pitch: 1.26 }
+    red:
+      - { sound: block.note_block.bass, volume: 1.0, pitch: 0.63 }
+      - { sound: block.note_block.basedrum, volume: 1.0, pitch: 0.749 }
+  sumo:
+    shrink-start: { sound: entity.ender_dragon.growl, volume: 0.5, pitch: 1.6 }
+    shrink-warn: { sound: block.note_block.bass, volume: 1.0, pitch: 0.63 }
+    shrink: { sound: block.gravel.break, source: block, volume: 2.0, pitch: 0.6 }
+  warden:
+    # Played at 1.3 when the Warden is right behind
+    heartbeat: { sound: entity.warden.heartbeat, volume: 1.0, pitch: 1.0 }
+    emerge: { sound: entity.warden.emerge, source: hostile, volume: 4.0, pitch: 0.7 }
+    roar: { sound: entity.warden.roar, volume: 6.0, pitch: 0.8 }
+    step:
+      - { sound: entity.warden.step, source: hostile, volume: 3.0, pitch: 0.6 }
+      - { sound: block.deepslate.break, source: block, volume: 3.0, pitch: 0.6 }
+    tear:
+      - { sound: entity.zombie.break_wooden_door, source: block, volume: 3.0, pitch: 0.5 }
+      - { sound: block.deepslate_bricks.break, source: block, volume: 3.0, pitch: 0.5 }
+    flinch: { sound: entity.warden.hurt, source: hostile, volume: 3.0, pitch: 0.8 }
+    strike: { sound: entity.warden.attack_impact, volume: 2.0, pitch: 0.8 }
+    shriek: { sound: block.sculk_shrieker.shriek, volume: 2.0, pitch: 1.0 }
+    firecracker: { sound: entity.firework_rocket.blast, volume: 1.5, pitch: 1.4 }
+    boost: { sound: entity.breeze.wind_burst, volume: 0.8, pitch: 1.3 }

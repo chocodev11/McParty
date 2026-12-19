@@ -37,7 +37,7 @@ permissions:
     description: Add and remove bot players in a party
     default: op
   mcparty.admin.bypass:
-    description: Bypass slot boundary
+    description: Bypass the slot boundary, and in creative mode the world protection outside matches
     default: op
   mcparty.admin.hologram:
     description: Manage McParty packet holograms

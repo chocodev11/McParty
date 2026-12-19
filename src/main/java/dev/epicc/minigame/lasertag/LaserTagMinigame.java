@@ -8,6 +8,7 @@ import dev.epicc.minigame.ArenaSpawns;
 import dev.epicc.minigame.IntroSequence;
 import dev.epicc.minigame.MatchHud;
 import dev.epicc.minigame.MatchListener;
+import dev.epicc.minigame.MatchRules;
 import dev.epicc.minigame.MatchScope;
 import dev.epicc.minigame.Minigame;
 import dev.epicc.minigame.MinigameArenaSpec;
@@ -18,6 +19,7 @@ import dev.epicc.minigame.RankedResult;
 import dev.epicc.minigame.ScoreTracker;
 import dev.epicc.minigame.greybox.Marker;
 import dev.epicc.party.PartyPlayArea;
+import dev.epicc.sound.Sfx;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Color;
@@ -27,14 +29,16 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.World;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.BlockDisplay;
+import org.bukkit.entity.Display;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Snowball;
+import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
-import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.inventory.EquipmentSlot;
@@ -43,7 +47,10 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.RayTraceResult;
+import org.bukkit.util.Transformation;
 import org.bukkit.util.Vector;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -53,6 +60,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
 
 /**
@@ -64,9 +72,21 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
     public static final String ID = "laser_tag";
     private static final NamespacedKey BLASTER_MODEL = new NamespacedKey("mcparty", "laser_gun");
     private static final NamespacedKey SMOKE_MODEL = new NamespacedKey("mcparty", "smoke_grenade");
-    private static final Particle.DustOptions SMOKE = new Particle.DustOptions(Color.fromRGB(196, 198, 206), 4.0f);
+    private static final MatchRules RULES = MatchRules.builder().inventoryLocked().noCollision().noNameTags().build();
     private static final int SMOKE_SLOT = 1;
-    private static final Particle.DustOptions BEAM = new Particle.DustOptions(Color.AQUA, 0.9f);
+    /** Billboard quads per cloud: enough to hide a player from every side, few enough for many clouds at once. */
+    private static final int SMOKE_PUFFS = 12;
+    private static final int SMOKE_GROW_TICKS = 8;
+    private static final int SMOKE_FADE_TICKS = 20;
+    private static final int SMOKE_HISS_TICKS = 30;
+    /** Whoever stands in a cloud cannot see out of it either; refreshed while they stay. */
+    private static final int SMOKE_BLIND_TICKS = 30;
+    /** A {@code " "} text display draws a 5 x 10 px background, 1/40 block per px: scale (8, 4) makes it 1 block square. */
+    private static final float PUFF_SCALE_X = 8.0f;
+    private static final float PUFF_SCALE_Y = 4.0f;
+    private static final float BEAM_WIDTH = 0.06f;
+    private static final int BEAM_TICKS = 3;
+    private static final BlockData BEAM_BLOCK = Material.LIGHT_BLUE_CONCRETE.createBlockData();
     private static final Title.Times HIT_TIMES =
             Title.Times.times(Duration.ZERO, Duration.ofMillis(400), Duration.ofMillis(200));
     private static final Title.Times FRENZY_TIMES =
@@ -87,6 +107,7 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
     private final Map<UUID, Long> protectedUntil = new HashMap<>();
     private final Map<UUID, Long> padLockedUntil = new HashMap<>();
     private final List<Smoke> smokes = new ArrayList<>();
+    private final List<Beam> beams = new ArrayList<>();
 
     private MessageService messages;
     private MatchScope scope;
@@ -98,7 +119,21 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
     private long tick;
     private int ticksLeft;
 
-    private record Smoke(Vector center, long until) {
+    /** A cloud and the display quads that draw it; {@code fading} once the quads are on their way out. */
+    private static final class Smoke {
+        private final Vector center;
+        private final long until;
+        private final List<TextDisplay> puffs;
+        private boolean fading;
+
+        private Smoke(Vector center, long until, List<TextDisplay> puffs) {
+            this.center = center;
+            this.until = until;
+            this.puffs = puffs;
+        }
+    }
+
+    private record Beam(BlockDisplay display, long until) {
     }
 
     public LaserTagMinigame(LaserTagSettings settings, ArenaMap map, LaserTagLayout layout, List<Integer> coinRewards) {
@@ -131,7 +166,7 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
     @Override
     public void start(MinigameContext context, Consumer<MinigameResult> done) {
         messages = context.messages();
-        scope = MatchScope.open(context, this, done);
+        scope = MatchScope.open(context, this, RULES, done);
         scores = new ScoreTracker(scope.playerIds());
         if (context.arena().isEmpty()) {
             scope.finish(new MinigameResult());
@@ -142,11 +177,13 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
         boundary = area.boundary();
         blasterKey = new NamespacedKey(context.plugin(), "laser_blaster");
 
-        scope.protectFromDamage();
-        scope.lockInventory();
+        scope.onClose(() -> {
+            smokes.forEach(smoke -> smoke.puffs.forEach(TextDisplay::remove));
+            beams.forEach(beam -> beam.display().remove());
+        });
         world.setTime(18000L);
         placePlayers();
-        hud = MatchHud.attach(scope, displayName(), false);
+        hud = MatchHud.attach(scope, displayName());
         hud.rows(scores);
         IntroSequence.run(scope, displayName(), this::go, "minigame.laser-tag-rules",
                 MessageService.ph("frenzy", settings.frenzySeconds()));
@@ -159,7 +196,6 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
         for (int i = 0; i < players.size(); i++) {
             Player player = players.get(i);
             player.teleport(location(layout.spawns().get(i % layout.spawns().size())));
-            player.setGameMode(GameMode.ADVENTURE);
             if (settings.nightVision()) {
                 player.addPotionEffect(new PotionEffect(PotionEffectType.NIGHT_VISION,
                         PotionEffect.INFINITE_DURATION, 0, false, false, false));
@@ -181,7 +217,8 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
     private void go() {
         ticksLeft = settings.durationSeconds() * 20;
         scope.repeating(1L, 1L, this::tick);
-        scope.drive(() -> new LaserTagBot(scope, this::taggable, settings.range(), BotRoamer.within(boundary)));
+        scope.drive(() -> new LaserTagBot(scope, this::taggable, this::clearOfSmoke, settings.range(),
+                BotRoamer.within(boundary)));
     }
 
     private void tick() {
@@ -191,8 +228,17 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
         if (ticksLeft == settings.frenzySeconds() * 20) {
             startFrenzy();
         }
-        if (tick % 4 == 0) {
-            puffSmoke();
+        if (!beams.isEmpty()) {
+            beams.removeIf(beam -> {
+                if (beam.until() > tick) {
+                    return false;
+                }
+                beam.display().remove();
+                return true;
+            });
+        }
+        if (!smokes.isEmpty()) {
+            tickSmoke();
         }
         for (Player player : scope.onlinePlayers()) {
             UUID id = player.getUniqueId();
@@ -202,7 +248,8 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
                 player.setExp(left <= 0 ? 1.0f : Math.clamp(1.0f - (float) left / length, 0.0f, 1.0f));
             }
             if (tick % 4 == 0 && isProtected(id)) {
-                world.spawnParticle(Particle.END_ROD, player.getLocation().add(0.0, 1.0, 0.0), 3, 0.35, 0.5, 0.35, 0.0);
+                world.spawnParticle(Particle.END_ROD, player.getLocation().add(0.0, 1.0, 0.0), 3, 0.35, 0.5, 0.35, 0.0,
+                        null, true);
             }
         }
         if (ticksLeft <= 0) {
@@ -216,7 +263,7 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
                 messages.get("minigame.laser-tag-frenzy-subtitle"), FRENZY_TIMES);
         for (Player player : scope.onlinePlayers()) {
             player.showTitle(title);
-            player.playSound(player, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.5f, 1.6f);
+            scope.sounds().play(player, Sfx.GAME_LASER_TAG_FRENZY);
         }
     }
 
@@ -247,8 +294,7 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
             hit = null;
         }
         drawBeam(origin, origin.clone().add(direction.clone().multiply(clear)));
-        world.playSound(eye, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 0.8f, 2.0f);
-        world.playSound(eye, Sound.ENTITY_FIREWORK_ROCKET_BLAST, 0.6f, 1.8f);
+        scope.sounds().playAt(eye, Sfx.GAME_LASER_TAG_SHOT);
 
         // The arena box clips the ray: a player pinned on its edge cannot be tagged from outside
         if (hit != null && hit.getHitEntity() instanceof Player victim && boundary.isInside(victim.getLocation())) {
@@ -264,7 +310,7 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
         double radius2 = settings.smokeRadius() * settings.smokeRadius();
         double clear = reach;
         for (Smoke smoke : smokes) {
-            Vector toCenter = smoke.center().clone().subtract(origin);
+            Vector toCenter = smoke.center.clone().subtract(origin);
             double along = toCenter.dot(direction);
             double miss2 = toCenter.lengthSquared() - along * along;
             if (miss2 > radius2) {
@@ -279,12 +325,47 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
         return clear;
     }
 
-    private void puffSmoke() {
-        smokes.removeIf(smoke -> smoke.until() <= tick);
-        double spread = settings.smokeRadius() * 0.45;
+    /** Whether a beam from one player's eyes to the other's would get through every cloud. */
+    private boolean clearOfSmoke(Player from, Player to) {
+        Vector origin = from.getEyeLocation().toVector();
+        Vector line = to.getEyeLocation().toVector().subtract(origin);
+        double reach = line.length();
+        return reach < 0.01 || clearDistance(origin, line.multiply(1.0 / reach), reach) >= reach;
+    }
+
+    private void tickSmoke() {
+        smokes.removeIf(smoke -> {
+            if (smoke.until > tick) {
+                return false;
+            }
+            smoke.puffs.forEach(TextDisplay::remove);
+            return true;
+        });
+        double radius2 = settings.smokeRadius() * settings.smokeRadius();
         for (Smoke smoke : smokes) {
-            Vector at = smoke.center();
-            world.spawnParticle(Particle.DUST, at.getX(), at.getY(), at.getZ(), 14, spread, spread, spread, 0.0, SMOKE);
+            long left = smoke.until - tick;
+            if (!smoke.fading && left <= SMOKE_FADE_TICKS) {
+                smoke.fading = true;
+                for (TextDisplay puff : smoke.puffs) {
+                    puff.setInterpolationDelay(0);
+                    puff.setInterpolationDuration(SMOKE_FADE_TICKS);
+                    puff.setBackgroundColor(puff.getBackgroundColor().setAlpha(0));
+                }
+            }
+            Location center = smoke.center.toLocation(world);
+            if (left % SMOKE_HISS_TICKS == 0) {
+                scope.sounds().playAt(center, Sfx.GAME_LASER_TAG_SMOKE_HISS);
+            }
+            if (tick % 10 == 0) {
+                world.spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, center, 2, 1.0, 0.6, 1.0, 0.01);
+                for (Player player : scope.onlinePlayers()) {
+                    if (scores.isActive(player.getUniqueId())
+                            && player.getEyeLocation().toVector().distanceSquared(smoke.center) <= radius2) {
+                        player.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, SMOKE_BLIND_TICKS, 0,
+                                false, false, false));
+                    }
+                }
+            }
         }
     }
 
@@ -294,23 +375,82 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
             return;
         }
         Location at = grenade.getLocation();
-        smokes.add(new Smoke(at.toVector(), tick + settings.smokeTicks()));
-        world.playSound(at, Sound.BLOCK_FIRE_EXTINGUISH, 1.0f, 0.6f);
+        smokes.add(new Smoke(at.toVector(), tick + settings.smokeTicks(), spawnPuffs(at)));
+        scope.sounds().playAt(at, Sfx.GAME_LASER_TAG_SMOKE);
     }
 
+    /**
+     * Grey billboard quads spread through the cloud, opaque enough to hide whoever stands behind or in it. Unlike
+     * particles they show on every client setting and at any distance. They grow in, then fade out at the end.
+     */
+    private List<TextDisplay> spawnPuffs(Location center) {
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        double radius = settings.smokeRadius();
+        List<TextDisplay> puffs = new ArrayList<>(SMOKE_PUFFS);
+        float[] sizes = new float[SMOKE_PUFFS];
+        for (int i = 0; i < SMOKE_PUFFS; i++) {
+            Vector offset = new Vector(random.nextDouble(-1.0, 1.0), random.nextDouble(-0.6, 0.8),
+                    random.nextDouble(-1.0, 1.0)).multiply(radius * 0.55);
+            float size = (float) (radius * random.nextDouble(0.8, 1.2));
+            sizes[i] = size;
+            int tone = random.nextInt(-12, 13);
+            puffs.add(world.spawn(center.clone().add(offset), TextDisplay.class, puff -> {
+                puff.text(Component.text(" "));
+                puff.setBillboard(Display.Billboard.CENTER);
+                puff.setDefaultBackground(false);
+                puff.setBackgroundColor(Color.fromARGB(230, 128 + tone, 130 + tone, 138 + tone));
+                puff.setShadowed(false);
+                puff.setSeeThrough(false);
+                puff.setBrightness(new Display.Brightness(15, 15));
+                puff.setTransformation(puffShape(size * 0.2f));
+                puff.setPersistent(false);
+            }));
+        }
+        // Changed a tick after the spawn, so the client grows them instead of jumping to the full size
+        scope.later(2L, () -> {
+            for (int i = 0; i < puffs.size(); i++) {
+                TextDisplay puff = puffs.get(i);
+                if (puff.isValid()) {
+                    puff.setInterpolationDelay(0);
+                    puff.setInterpolationDuration(SMOKE_GROW_TICKS);
+                    puff.setTransformation(puffShape(sizes[i]));
+                }
+            }
+        });
+        return puffs;
+    }
+
+    /** A {@code size} block square, centred on the display (the text background hangs above its pivot). */
+    private static Transformation puffShape(float size) {
+        return new Transformation(new Vector3f(0.0f, -size / 2.0f, 0.0f), new Quaternionf(),
+                new Vector3f(PUFF_SCALE_X * size, PUFF_SCALE_Y * size, 1.0f), new Quaternionf());
+    }
+
+    /**
+     * One thin glowing bar from just ahead of the muzzle to where the beam stopped, for a few ticks: a single entity
+     * instead of a particle every half block, and seen on every client setting.
+     */
     private void drawBeam(Vector from, Vector to) {
-        Vector step = to.clone().subtract(from);
-        double length = step.length();
+        Vector line = to.clone().subtract(from);
+        double length = line.length() - 0.75;
         if (length < 0.01) {
             return;
         }
-        step.multiply(0.5 / length);
-        Vector at = from.clone().add(step.clone().multiply(1.5));
-        for (double travelled = 0.75; travelled < length; travelled += 0.5) {
-            world.spawnParticle(Particle.DUST, at.getX(), at.getY(), at.getZ(), 1, 0.0, 0.0, 0.0, 0.0, BEAM);
-            at.add(step);
-        }
-        world.spawnParticle(Particle.ELECTRIC_SPARK, to.getX(), to.getY(), to.getZ(), 6, 0.1, 0.1, 0.1, 0.2);
+        Vector direction = line.multiply(1.0 / (length + 0.75));
+        Location start = from.clone().add(direction.clone().multiply(0.75)).toLocation(world);
+        Quaternionf rotation = new Quaternionf().rotationTo(0.0f, 0.0f, 1.0f,
+                (float) direction.getX(), (float) direction.getY(), (float) direction.getZ());
+        // The block model spans 0..1 on each axis: shift it so the bar runs along the beam's centre line
+        Vector3f centre = rotation.transform(new Vector3f(-BEAM_WIDTH / 2.0f, -BEAM_WIDTH / 2.0f, 0.0f));
+        BlockDisplay bar = world.spawn(start, BlockDisplay.class, display -> {
+            display.setBlock(BEAM_BLOCK);
+            display.setBrightness(new Display.Brightness(15, 15));
+            display.setTransformation(new Transformation(centre, rotation,
+                    new Vector3f(BEAM_WIDTH, BEAM_WIDTH, (float) length), new Quaternionf()));
+            display.setPersistent(false);
+        });
+        beams.add(new Beam(bar, tick + BEAM_TICKS));
+        world.spawnParticle(Particle.ELECTRIC_SPARK, to.getX(), to.getY(), to.getZ(), 6, 0.1, 0.1, 0.1, 0.2, null, true);
     }
 
     private void cooldown(Player shooter, int ticks) {
@@ -341,15 +481,15 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
         shooter.showTitle(Title.title(Component.empty(), messages.get("minigame.laser-tag-points",
                 "points", Integer.toString(points), "player", victim.getName()), HIT_TIMES));
         // one note higher for every tag of the streak
-        shooter.playSound(shooter, Sound.ENTITY_ARROW_HIT_PLAYER, 0.8f, Math.min(2.0f, 1.0f + streak * 0.1f));
+        scope.sounds().play(shooter, Sfx.COMBAT_HIT_CONFIRM, Math.min(2.0f, 1.0f + streak * 0.1f));
 
         protectedUntil.put(victimId, tick + settings.respawnDelayTicks() + settings.spawnProtectionTicks());
         Location middle = victim.getLocation().add(0.0, 1.0, 0.0);
-        world.spawnParticle(Particle.DUST, middle, 40, 0.4, 0.6, 0.4, 0.0, ZAP);
+        world.spawnParticle(Particle.DUST, middle, 40, 0.4, 0.6, 0.4, 0.0, ZAP, true);
         world.spawnParticle(Particle.FIREWORK, middle, 25, 0.1, 0.3, 0.1, 0.2);
-        world.playSound(middle, Sound.ENTITY_FIREWORK_ROCKET_LARGE_BLAST, 1.0f, 1.3f);
+        scope.sounds().playAt(middle, Sfx.GAME_LASER_TAG_ZAP);
         victim.playHurtAnimation(0.0f);
-        victim.playSound(victim, Sound.BLOCK_BEACON_DEACTIVATE, 1.0f, 1.8f);
+        scope.sounds().play(victim, Sfx.GAME_LASER_TAG_TAGGED);
         victim.sendActionBar(messages.get("minigame.laser-tag-tagged", "player", shooter.getName()));
         scope.later(settings.respawnDelayTicks(), () -> respawn(victimId));
         hud.rows(scores);
@@ -414,13 +554,8 @@ public final class LaserTagMinigame implements Minigame, MinigameSession, MatchL
         double yaw = Math.toRadians(pad.yaw());
         player.setVelocity(new Vector(-Math.sin(yaw) * settings.jumpPadForward(), settings.jumpPadUp(),
                 Math.cos(yaw) * settings.jumpPadForward()));
-        world.playSound(player.getLocation(), Sound.BLOCK_PISTON_EXTEND, 0.8f, 1.4f);
+        scope.sounds().playAt(player.getLocation(), Sfx.GAME_LASER_TAG_JUMP_PAD);
         world.spawnParticle(Particle.CLOUD, player.getLocation(), 8, 0.4, 0.1, 0.4, 0.02);
-    }
-
-    @Override
-    public void onDropItem(PlayerDropItemEvent event) {
-        event.setCancelled(true);
     }
 
     @Override

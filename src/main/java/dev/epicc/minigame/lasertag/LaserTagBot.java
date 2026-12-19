@@ -8,6 +8,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
 /**
@@ -33,6 +34,8 @@ final class LaserTagBot implements BotBrain {
 
     private final MatchScope scope;
     private final Predicate<Player> taggable;
+    /** No smoke cloud between the two players. */
+    private final BiPredicate<Player, Player> clearOfSmoke;
     private final double range;
     private final BotRoamer roamer;
     private Player target;
@@ -46,9 +49,11 @@ final class LaserTagBot implements BotBrain {
     private int strafeTicks;
     private int strafe;
 
-    LaserTagBot(MatchScope scope, Predicate<Player> taggable, double range, BotRoamer roamer) {
+    LaserTagBot(MatchScope scope, Predicate<Player> taggable, BiPredicate<Player, Player> clearOfSmoke, double range,
+                BotRoamer roamer) {
         this.scope = scope;
         this.taggable = taggable;
+        this.clearOfSmoke = clearOfSmoke;
         this.range = range;
         this.roamer = roamer;
     }
@@ -83,11 +88,15 @@ final class LaserTagBot implements BotBrain {
         }
     }
 
+    private boolean sees(Player me, Player other) {
+        return me.hasLineOfSight(other) && clearOfSmoke.test(me, other);
+    }
+
     /** Sticks with a target while it stays in sight; only then looks for the nearest other one. */
     private void lookAround(BotBody body) {
         Player me = body.player();
         if (target != null && target.isValid() && taggable.test(target)
-                && target.getLocation().distanceSquared(me.getLocation()) < range * range && me.hasLineOfSight(target)) {
+                && target.getLocation().distanceSquared(me.getLocation()) < range * range && sees(me, target)) {
             unseen = 0;
             return;
         }
@@ -95,7 +104,7 @@ final class LaserTagBot implements BotBrain {
         double best = range * range;
         for (Player player : scope.onlinePlayers()) {
             double distance = player.getLocation().distanceSquared(me.getLocation());
-            if (!player.equals(me) && distance < best && taggable.test(player) && me.hasLineOfSight(player)) {
+            if (!player.equals(me) && distance < best && taggable.test(player) && sees(me, player)) {
                 best = distance;
                 seen = player;
             }

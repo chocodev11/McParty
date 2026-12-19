@@ -4,18 +4,18 @@ import dev.epicc.bot.BotRoamer;
 import dev.epicc.config.MessageService;
 import dev.epicc.containment.SlotBoundary;
 import dev.epicc.minigame.greybox.Marker;
+import dev.epicc.sound.Sfx;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.title.Title;
+import net.kyori.adventure.util.TriState;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.WorldBorder;
 import org.bukkit.entity.Player;
@@ -28,7 +28,6 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
-import org.bukkit.util.Vector;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -48,7 +47,10 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
 
     public static final String ID = "hot_potato";
     /** A fresh holder has to run a moment before passing it on, so a punch cannot bounce straight back. */
+    private static final MatchRules RULES = MatchRules.builder().inventoryLocked().build();
     private static final int PASS_DELAY_TICKS = 10;
+    /** The fuse's last seconds, when the holder burns brighter. */
+    private static final int LAST_SECONDS_TICKS = 60;
     private static final int TEA_SLOT = 1;
     private static final NamespacedKey TEA_MODEL = new NamespacedKey("mcparty", "milk_tea");
     private static final double BLAST_RADIUS = 7.0;
@@ -82,6 +84,8 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
     private int fuseLeft;
     private int fuseTicks;
     private int breakLeft;
+    /** Holders show visual fire to the others (needs PacketEvents, see {@link MatchScope#hideOwnFire()}). */
+    private boolean burning;
 
     public HotPotatoMinigame(HotPotatoSettings settings, MinigameArenaSpec arena, List<Marker> spawns,
                              List<Integer> coinRewards) {
@@ -114,26 +118,24 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
     @Override
     public void start(MinigameContext context, Consumer<MinigameResult> done) {
         messages = context.messages();
-        scope = MatchScope.open(context, this, done);
+        scope = MatchScope.open(context, this, RULES, done);
         elimination = new EliminationTracker(scope.playerIds(), coinRewards);
         if (elimination.aliveCount() < 2 || context.arena().isEmpty()) {
             scope.finish(elimination.result());
             return;
         }
 
-        scope.protectFromDamage();
-        scope.lockInventory();
+        burning = scope.hideOwnFire();
         boundary = context.arena().get().playArea().boundary();
         place(context.arena().get().playArea().spawn());
         scope.onlinePlayers().forEach(player -> {
-            player.setGameMode(GameMode.ADVENTURE);
             speed(player, settings.runnerSpeedAmplifier());
             teas.put(player.getUniqueId(), settings.milkTeas());
             serveTea(player);
         });
         scope.onDetach(player -> player.setWorldBorder(null));
         scope.onClose(() -> scope.onlinePlayers().forEach(player -> player.setWorldBorder(null)));
-        hud = MatchHud.attach(scope, displayName(), true);
+        hud = MatchHud.attach(scope, displayName());
         hud.rows(elimination);
         IntroSequence.run(scope, displayName(), this::go, "minigame.hot-potato-started");
     }
@@ -194,10 +196,15 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
             if (at == null) {
                 continue;
             }
-            at.getWorld().spawnParticle(Particle.FLAME, at, 3, 0.2, 0.3, 0.2, 0.02);
-            at.getWorld().spawnParticle(Particle.SMOKE, at, 2, 0.2, 0.3, 0.2, 0.01);
+            // Forced: it marks who to run from, so a client on minimal particles must see it too
+            boolean last = fuseLeft <= LAST_SECONDS_TICKS;
+            at.getWorld().spawnParticle(Particle.FLAME, at, last ? 6 : 3, 0.2, 0.3, 0.2, 0.02, null, true);
+            at.getWorld().spawnParticle(Particle.SMOKE, at, 2, 0.2, 0.3, 0.2, 0.01, null, true);
+            if (last && fuseLeft % 4 == 0) {
+                at.getWorld().spawnParticle(Particle.LAVA, at, 1, 0.2, 0.2, 0.2, 0.0, null, true);
+            }
             if (beep) {
-                at.getWorld().playSound(at, Sound.BLOCK_NOTE_BLOCK_HAT, 1.6f, 2.0f - 1.2f * fuseLeft / fuseTicks);
+                scope.sounds().playAt(at, Sfx.GAME_HOT_POTATO_FUSE, 2.0f - 1.2f * fuseLeft / fuseTicks);
             }
         }
         if (fuseLeft <= 0) {
@@ -241,22 +248,13 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
         world.spawnParticle(Particle.FLASH, at, 3, 0.5, 0.5, 0.5, 0.0, Color.WHITE);
         world.spawnParticle(Particle.LAVA, at, 30, 0.8, 0.8, 0.8, 0.1);
         world.spawnParticle(Particle.CAMPFIRE_COSY_SMOKE, at, 20, 0.8, 0.8, 0.8, 0.05);
-        world.playSound(at, Sound.ENTITY_GENERIC_EXPLODE, 2.0f, 0.8f);
-        world.playSound(at, Sound.ENTITY_DRAGON_FIREBALL_EXPLODE, 1.5f, 0.9f);
+        scope.sounds().playAt(at, Sfx.GAME_HOT_POTATO_EXPLODE);
         for (UUID id : elimination.alive()) {
             Player player = Bukkit.getPlayer(id);
             if (player != null && player.getLocation().distanceSquared(at) < BLAST_RADIUS * BLAST_RADIUS) {
-                push(player, at, 1.1, 0.55);
+                Shove.push(scope, player, at, 1.1, 0.55);
             }
         }
-    }
-
-    private static void push(Player player, Location from, double away, double up) {
-        Vector push = player.getLocation().toVector().subtract(from.toVector()).setY(0.0);
-        if (push.lengthSquared() < 1.0E-4) {
-            push = new Vector(1.0, 0.0, 0.0);
-        }
-        player.setVelocity(push.normalize().multiply(away).setY(up));
     }
 
     private void give(Potato potato, UUID id) {
@@ -270,11 +268,14 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
         player.getInventory().setItem(0, potatoItem("hot_potato"));
         player.getInventory().setHeldItemSlot(0);
         player.setGlowing(true);
+        if (burning) {
+            player.setVisualFire(TriState.TRUE);
+        }
         player.setWorldBorder(redScreen(player));
         hud.mark(player, true);
         speed(player, settings.holderSpeedAmplifier());
         player.showTitle(Title.title(Component.empty(), messages.get("minigame.hot-potato-caught"), CAUGHT_TIMES));
-        player.playSound(player, Sound.ENTITY_BLAZE_HURT, 0.7f, 1.4f);
+        scope.sounds().play(player, Sfx.GAME_HOT_POTATO_CAUGHT);
     }
 
     /** Ends the flight, if any. */
@@ -289,6 +290,7 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
     private void release(Player player) {
         player.getInventory().setItem(0, null);
         player.setGlowing(false);
+        player.setVisualFire(TriState.NOT_SET);
         player.setWorldBorder(null);
         hud.mark(player, false);
         speed(player, settings.runnerSpeedAmplifier());
@@ -360,7 +362,7 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
         // Stronger and shorter than the running speed, so vanilla hands that back once the tea wears off
         player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, settings.milkTeaTicks(),
                 settings.milkTeaAmplifier(), false, false, true));
-        player.getWorld().playSound(player.getLocation(), Sound.ENTITY_GENERIC_DRINK, 1.0f, 1.2f);
+        scope.sounds().playAt(player.getLocation(), Sfx.GAME_HOT_POTATO_TEA);
     }
 
     private void serveTea(Player player) {
@@ -379,7 +381,6 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
 
     @Override
     public void onDropItem(PlayerDropItemEvent event) {
-        event.setCancelled(true);
         throwPotato(event.getPlayer());
     }
 
@@ -396,7 +397,7 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
             snowball.setVelocity(eye.getDirection().multiply(settings.throwVelocity()));
             snowball.setPersistent(false);
         }));
-        eye.getWorld().playSound(eye, Sound.ENTITY_SNOWBALL_THROW, 1.0f, 0.7f);
+        scope.sounds().playAt(eye, Sfx.GAME_HOT_POTATO_THROW);
     }
 
     @Override
@@ -428,11 +429,11 @@ public final class HotPotatoMinigame implements Minigame, MinigameSession, Match
     private void pass(Potato potato, Player from, Player to) {
         release(from);
         give(potato, to.getUniqueId());
-        push(to, from.getLocation(), 0.5, 0.35);
+        Shove.push(scope, to, from.getLocation(), 0.5, 0.35);
         Location at = to.getLocation().add(0.0, 1.0, 0.0);
         at.getWorld().spawnParticle(Particle.CRIT, at, 20, 0.3, 0.5, 0.3, 0.3);
-        at.getWorld().playSound(at, Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1.0f, 1.0f);
-        from.playSound(from, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.6f);
+        scope.sounds().playAt(at, Sfx.COMBAT_SHOVE);
+        scope.sounds().play(from, Sfx.GAME_HOT_POTATO_PASSED);
     }
 
     @Override

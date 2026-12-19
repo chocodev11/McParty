@@ -7,6 +7,7 @@ import dev.epicc.minigame.CoinPickups;
 import dev.epicc.minigame.IntroSequence;
 import dev.epicc.minigame.MatchHud;
 import dev.epicc.minigame.MatchListener;
+import dev.epicc.minigame.MatchRules;
 import dev.epicc.minigame.MatchScope;
 import dev.epicc.minigame.Minigame;
 import dev.epicc.minigame.MinigameArenaSpec;
@@ -21,15 +22,13 @@ import dev.epicc.minigame.TrackProgress;
 import dev.epicc.minigame.greybox.Marker;
 import dev.epicc.minigame.speedrace.SpeedRaceLayout.Fan;
 import dev.epicc.minigame.speedrace.SpeedRaceLayout.Pad;
-import org.bukkit.GameMode;
+import dev.epicc.sound.Sfx;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
-import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.inventory.ItemStack;
@@ -56,6 +55,7 @@ import java.util.function.Consumer;
 public final class SpeedRaceMinigame implements Minigame, MinigameSession, MatchListener {
 
     public static final String ID = "speed_race";
+    private static final MatchRules RULES = MatchRules.builder().inventoryLocked().noCollision().build();
     private static final int LAUNCH_LOCK_TICKS = 10;
     private static final NamespacedKey COIN_MODEL = new NamespacedKey("mcparty", "coin");
     /** No checkpoint for this long: point out the reset item. */
@@ -120,7 +120,7 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
     @Override
     public void start(MinigameContext context, Consumer<MinigameResult> done) {
         messages = context.messages();
-        scope = MatchScope.open(context, this, done);
+        scope = MatchScope.open(context, this, RULES, done);
         race = new RaceTracker(scope.playerIds());
         if (context.arena().isEmpty()) {
             scope.finish(new MinigameResult());
@@ -128,8 +128,6 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
         }
         world = context.arena().get().playArea().world();
 
-        scope.protectFromDamage();
-        scope.lockInventory();
         kit = new RaceKit(scope, context, settings.resetCooldownTicks());
         // Faded first: the visibility switch handed out with the kit starts from the faded look
         if (settings.invisibleRacers() && light == null) {
@@ -139,7 +137,7 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
         ItemStack coin = new ItemStack(Material.GOLD_NUGGET);
         coin.editMeta(meta -> meta.setItemModel(COIN_MODEL));
         CoinPickups.spawn(scope, context.plugin(), world, layout.coins(), coin, this::collectCoin);
-        hud = MatchHud.attach(scope, displayName(), false);
+        hud = MatchHud.attach(scope, displayName());
         if (light != null) {
             run = new LightRun(light, scope, hud, messages, race, world, this::respawn);
         }
@@ -156,7 +154,6 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
             Marker spawn = layout.spawns().get(i % layout.spawns().size());
             grid.put(player.getUniqueId(), spawn);
             player.teleport(location(spawn));
-            player.setGameMode(GameMode.ADVENTURE);
             player.addPotionEffect(effect(PotionEffectType.SPEED, PotionEffect.INFINITE_DURATION,
                     settings.baseSpeedAmplifier()));
             kit.giveReset(player, 0);
@@ -198,7 +195,8 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
         }
         if (tick % 4 == 0) {
             for (Fan fan : layout.fans()) {
-                world.spawnParticle(Particle.CLOUD, fan.x(), fan.bottom() + 0.5, fan.z(), 0, 0.0, 1.0, 0.0, 0.5);
+                world.spawnParticle(Particle.CLOUD, fan.x(), fan.bottom() + 0.5, fan.z(), 0, 0.0, 1.0, 0.0, 0.5,
+                        null, true);
             }
         }
         if (tick % 10 == 0) {
@@ -288,7 +286,7 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
             return;
         }
         race.step(id, passed, tick);
-        player.playSound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.6f);
+        scope.sounds().play(player, Sfx.MINIGAME_CHECKPOINT);
     }
 
     private void cross(Player player) {
@@ -317,7 +315,7 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
         launchLockedUntil.put(id, tick + LAUNCH_LOCK_TICKS);
         player.setVelocity(new Vector(pad.dirX() * settings.trampolineForward(), settings.trampolineUp(),
                 pad.dirZ() * settings.trampolineForward()));
-        world.playSound(player.getLocation(), Sound.BLOCK_SLIME_BLOCK_FALL, 1.0f, 1.2f);
+        scope.sounds().playAt(player.getLocation(), Sfx.GAME_SPEED_RACE_PAD);
     }
 
     private void collectCoin(Player player) {
@@ -341,7 +339,7 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
         player.teleport(location(passed == 0 ? grid.get(id) : layout.poses().get(passed - 1)));
         scope.hold(player, settings.resetPenaltyTicks());
         player.setFireTicks(0);
-        player.playSound(player, Sound.ENTITY_ENDERMAN_TELEPORT, 0.6f, 0.8f);
+        scope.sounds().play(player, Sfx.MINIGAME_RESPAWN);
         if (run != null) {
             run.rebase(id);
         }
@@ -354,11 +352,6 @@ public final class SpeedRaceMinigame implements Minigame, MinigameSession, Match
                 respawn(player);
             }
         });
-    }
-
-    @Override
-    public void onDropItem(PlayerDropItemEvent event) {
-        event.setCancelled(true);
     }
 
     @Override

@@ -14,10 +14,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.logging.Level;
 
 /** Owns one party's reveal animation and mutable minigame session. */
 public final class MinigameRunner {
@@ -73,7 +75,7 @@ public final class MinigameRunner {
                 transitions, complete)) {
             return; // arena unusable — done already accepted, must not also start the reveal
         }
-        reveal = new MinigameRevealAnimator(manager.plugin(), manager.messages());
+        reveal = new MinigameRevealAnimator(manager.plugin(), manager.messages(), manager.sounds());
         reveal.start(online, definition, manager.registry().realGames(), () -> {
             if (!isCurrent(runGeneration)) return;
             reveal = null;
@@ -131,6 +133,14 @@ public final class MinigameRunner {
             arenaReady.set(true);
             slime.keepInViewLoaded(arenaWorld, List.of(new Location(arenaWorld, spec.spawnX(), spec.spawnY(), spec.spawnZ())));
             if (revealFinished.get()) startIfCurrent(definition, instance, runGeneration, online, transitions, done);
+        }).exceptionally(error -> {
+            // This stage runs inside the load queue's completion, where an exception would vanish without a trace
+            if (error.getCause() instanceof CancellationException || !isCurrent(runGeneration)) return null;
+            manager.plugin().getLogger().log(Level.SEVERE,
+                    "Could not open the arena of '" + definition.mapKey() + "'", error);
+            arenaFailed.set(true);
+            if (revealFinished.get()) finish(runGeneration, transitions, done, new MinigameResult());
+            return null;
         });
         return true;
     }
@@ -159,18 +169,28 @@ public final class MinigameRunner {
         MinigameSession session = definition.createSession();
         active = session;
         MinigameContext context = new MinigameContext(
-                manager.plugin(), manager.messages(), manager.events(), manager.bots(), instance, stillOnline, arena,
-                manager.introSeconds(), manager.endSeconds(), definition.id()
+                manager.plugin(), manager.messages(), manager.sounds(), manager.events(), manager.bots(), instance,
+                stillOnline, arena, manager.introSeconds(), manager.endSeconds(), definition.id(),
+                manager.rules(definition.id())
         );
-        session.start(context, result -> {
+        try {
+            session.start(context, result -> {
+                if (!isCurrent(runGeneration) || active != session) return;
+                active = null;
+                finish(runGeneration, transitions, done, result);
+                // Admin test runs (no party) never set records; saved after finish so a failure cannot hold the party
+                if (instance != null) {
+                    manager.stats().submitRecords(definition.mapKey(), result, stillOnline, manager.bots()::isBot);
+                }
+            });
+        } catch (RuntimeException exception) {
+            manager.plugin().getLogger().log(Level.SEVERE,
+                    "Minigame '" + definition.mapKey() + "' failed to start", exception);
             if (!isCurrent(runGeneration) || active != session) return;
             active = null;
-            // Admin test runs (no party) never set records
-            if (instance != null) {
-                manager.stats().submitRecords(definition.mapKey(), result, stillOnline, manager.bots()::isBot);
-            }
-            finish(runGeneration, transitions, done, result);
-        });
+            session.cancel();
+            finish(runGeneration, transitions, done, new MinigameResult());
+        }
     }
 
     private MinigameArena createArena(MinigameArenaSpec spec) {

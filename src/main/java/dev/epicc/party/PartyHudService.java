@@ -15,6 +15,7 @@ import org.bukkit.scoreboard.DisplaySlot;
 import org.bukkit.scoreboard.Objective;
 import org.bukkit.scoreboard.Score;
 import org.bukkit.scoreboard.Scoreboard;
+import org.bukkit.scoreboard.Team;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -197,6 +198,12 @@ public final class PartyHudService {
             return;
         }
         sidebar.lastView = view;
+        // Everyone, not just the viewer: the client sorts the tab list by team
+        for (PartyPlayer member : instance.players()) {
+            if (!sidebar.team.hasEntry(member.name())) {
+                sidebar.team.addEntry(member.name());
+            }
+        }
         List<Component> lines = switch (view) {
             case LobbyView lobby -> lobbyLines(lobby);
             case BoardView board -> boardLines(board);
@@ -209,7 +216,11 @@ public final class PartyHudService {
         Objective objective = board.registerNewObjective("mcparty_hud", Criteria.DUMMY, messages.get("hud.title"));
         objective.setDisplaySlot(DisplaySlot.SIDEBAR);
         objective.numberFormat(NumberFormat.blank());
-        return new ViewerSidebar(board, objective);
+        // The client predicts pushing from its own scoreboard: nobody shoves a runner off the parkour or the board
+        Team team = board.registerNewTeam("party");
+        team.setOption(Team.Option.COLLISION_RULE, Team.OptionStatus.NEVER);
+        team.setCanSeeFriendlyInvisibles(false);
+        return new ViewerSidebar(board, objective, team);
     }
 
     /** Puts a rule as wide as the widest line (or the title) on top. */
@@ -383,12 +394,14 @@ public final class PartyHudService {
     private static final class ViewerSidebar {
         private final Scoreboard board;
         private final Objective objective;
+        private final Team team;
         private final List<Component> shown = new ArrayList<>();
         private View lastView;
 
-        private ViewerSidebar(Scoreboard board, Objective objective) {
+        private ViewerSidebar(Scoreboard board, Objective objective, Team team) {
             this.board = board;
             this.objective = objective;
+            this.team = team;
         }
     }
 }

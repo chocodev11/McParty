@@ -1,12 +1,13 @@
 package dev.epicc.minigame;
 
 import dev.epicc.config.MessageService;
+import dev.epicc.sound.Sfx;
+import dev.epicc.sound.SoundService;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.title.Title;
-import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -48,15 +49,17 @@ final class MinigameRevealAnimator {
 
     private final JavaPlugin plugin;
     private final MessageService messages;
+    private final SoundService sounds;
 
     private BukkitTask task;
     private boolean stopped;
 
     private enum Phase { SPIN, EXPAND, COLOR }
 
-    MinigameRevealAnimator(JavaPlugin plugin, MessageService messages) {
+    MinigameRevealAnimator(JavaPlugin plugin, MessageService messages, SoundService sounds) {
         this.plugin = plugin;
         this.messages = messages;
+        this.sounds = sounds;
     }
 
     void start(List<Player> players, Minigame picked, List<Minigame> pool, Runnable onDone) {
@@ -232,7 +235,7 @@ final class MinigameRevealAnimator {
         for (Player player : players) {
             if (player.isOnline()) {
                 player.showTitle(frame);
-                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.55f, pitch);
+                sounds.play(player, Sfx.MINIGAME_REVEAL_TICK, pitch);
             }
         }
     }
@@ -268,8 +271,7 @@ final class MinigameRevealAnimator {
         for (Player player : players) {
             if (player.isOnline()) {
                 player.showTitle(title);
-                player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.9f, 1.3f);
-                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.9f, 1.5f);
+                sounds.play(player, Sfx.MINIGAME_REVEAL);
                 if (picked.mapName().isEmpty()) {
                     messages.send(player, "minigame.selected", "name", picked.displayName());
                 } else {

@@ -3,6 +3,8 @@ package dev.epicc.board.spotlight;
 import com.destroystokyo.paper.ClientOption;
 import dev.epicc.board.PathHopMover;
 import dev.epicc.bot.BotService;
+import dev.epicc.sound.Sfx;
+import dev.epicc.sound.SoundService;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
@@ -34,10 +36,11 @@ public final class SpotlightDirector {
     private static final double SIGHT_HEIGHT = 1.1;
 
     private final JavaPlugin plugin;
+    private final SoundService sounds;
     private final BotService bots;
     private final PathHopMover hops;
     private final boolean cameraEnabled;
-    private final SpotlightCamera camera = new SpotlightCamera();
+    private final SpotlightCamera camera;
 
     private BukkitTask task;
     private Shot shot;
@@ -52,8 +55,11 @@ public final class SpotlightDirector {
     private Mannequin standIn;
     private Player standInFor;
 
-    public SpotlightDirector(JavaPlugin plugin, BotService bots, PathHopMover hops, boolean cameraEnabled) {
+    public SpotlightDirector(JavaPlugin plugin, SoundService sounds, BotService bots, PathHopMover hops,
+                             boolean cameraEnabled) {
         this.plugin = plugin;
+        this.sounds = sounds;
+        this.camera = new SpotlightCamera(sounds);
         this.bots = bots;
         this.hops = hops;
         this.cameraEnabled = cameraEnabled;
@@ -104,7 +110,8 @@ public final class SpotlightDirector {
     public void beat(Collection<Player> audience, Player actor, int ticks, Runnable cue, Runnable done) {
         Location at = actor.getLocation();
         double angle = clearAngle(at, at.getYaw() + 25.0);
-        if (shot == null || !shot.continues()) {
+        boolean cut = shot == null || !shot.continues();
+        if (cut) {
             snapFocus(at);
         }
         int length = Math.max(1, ticks);
@@ -116,6 +123,9 @@ public final class SpotlightDirector {
             }
         });
         watch(audience, null);
+        if (cut && cameraEnabled) {
+            sounds.play(audience, Sfx.BOARD_SPOTLIGHT);
+        }
         standIn(actor);
     }
 

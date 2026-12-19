@@ -13,7 +13,6 @@ import dev.epicc.board.economy.ShopMenu;
 import dev.epicc.board.economy.TargetMenu;
 import dev.epicc.config.MessageService;
 import dev.epicc.config.PluginConfig;
-import dev.epicc.containment.PacketBarrierService;
 import dev.epicc.hologram.HologramService;
 import dev.epicc.minigame.MinigameManager;
 import dev.epicc.minigame.ArenaTransitions;
@@ -24,6 +23,8 @@ import dev.epicc.resourcepack.ResourcePackService;
 import dev.epicc.lobby.parkour.LobbyParkourService;
 import dev.epicc.seamless.SeamlessWorldChangeService;
 import dev.epicc.slime.SlimeWorldService;
+import dev.epicc.sound.Sfx;
+import dev.epicc.sound.SoundService;
 import dev.epicc.stats.StatsService;
 import dev.epicc.store.InstanceStore;
 import net.kyori.adventure.text.Component;
@@ -33,8 +34,8 @@ import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.FireworkEffect;
+import org.bukkit.GameMode;
 import org.bukkit.Location;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Firework;
 import org.bukkit.entity.Player;
@@ -50,7 +51,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
 
 public final class PartyManager {
 
@@ -61,6 +64,7 @@ public final class PartyManager {
     private final JavaPlugin plugin;
     private final PluginConfig config;
     private final MessageService messages;
+    private final SoundService sounds;
     private final InstanceStore store;
     private final PlayerSessionService sessions;
     private final BoardSlotRegistry slots;
@@ -69,7 +73,6 @@ public final class PartyManager {
     private final DicePresenter dicePresenter;
     private final DiceHatService diceHats;
     private final PathHopMover pathHopMover;
-    private final PacketBarrierService packetBarriers;
     private final ResourcePackService resourcePacks;
     private final HologramService holograms;
     private final PartyTransitionService transitions;
@@ -89,6 +92,7 @@ public final class PartyManager {
             JavaPlugin plugin,
             PluginConfig config,
             MessageService messages,
+            SoundService sounds,
             InstanceStore store,
             PlayerSessionService sessions,
             BoardSlotRegistry slots,
@@ -98,7 +102,6 @@ public final class PartyManager {
             DicePresenter dicePresenter,
             DiceHatService diceHats,
             PathHopMover pathHopMover,
-            PacketBarrierService packetBarriers,
             ResourcePackService resourcePacks,
             HologramService holograms,
             BotService bots
@@ -106,6 +109,7 @@ public final class PartyManager {
         this.plugin = plugin;
         this.config = config;
         this.messages = messages;
+        this.sounds = sounds;
         this.store = store;
         this.sessions = sessions;
         this.slots = slots;
@@ -114,12 +118,11 @@ public final class PartyManager {
         this.dicePresenter = dicePresenter;
         this.diceHats = diceHats;
         this.pathHopMover = pathHopMover;
-        this.packetBarriers = packetBarriers;
         this.resourcePacks = resourcePacks;
         this.holograms = holograms;
         this.bots = bots;
         this.transitions = new PartyTransitionService(plugin, seamless);
-        this.waitingQueues = new WaitingQueueTracker(plugin, config, messages, bots);
+        this.waitingQueues = new WaitingQueueTracker(plugin, config, messages, sounds, bots);
     }
 
     public JavaPlugin plugin() {
@@ -164,6 +167,14 @@ public final class PartyManager {
 
     public boolean awaitingTransition(Player player) {
         return transitions.isQueued(player.getUniqueId());
+    }
+
+    /** Whether the player stands in the world their party is using now: its lobby, board or arena. */
+    public boolean inPlayArea(Player player) {
+        return instanceOf(player.getUniqueId())
+                .map(PartyInstance::activePlayArea)
+                .filter(area -> area.world().equals(player.getWorld()))
+                .isPresent();
     }
 
     public void leaveLobbyParkour(Player player) {
@@ -374,7 +385,6 @@ public final class PartyManager {
         dicePresenter.trySettle(player);
         pathHopMover.release(playerId);
         diceHats.clear(playerId);
-        packetBarriers.clear(playerId);
 
         if (player.isOnline() && (instance.state() != PartyState.WAITING
                 || slime.isInstanceWorld(player.getWorld()))) {
@@ -494,10 +504,7 @@ public final class PartyManager {
 
             if (boardWorldOpt.isEmpty()) {
                 instance.broadcast(messages.get("party.slime-load-failed"));
-                instance.failStart(token);
-                slots.release(instance.id(), templateSlot.id());
-                instance.setSlot(null);
-                instance.cancelPendingTasks();
+                failBoardLoad(instance, templateSlot, token);
                 return;
             }
 
@@ -510,7 +517,29 @@ public final class PartyManager {
             instance.setSlot(runtime);
             beginPlaying(instance, token);
             slime.keepInViewLoaded(runtime.world(), runtime.path().points());
+        }).exceptionally(error -> {
+            // This stage runs inside the load queue's completion, where an exception would vanish without a trace
+            if (error.getCause() instanceof CancellationException) return null;
+            plugin.getLogger().log(Level.SEVERE, "Party " + instance.shortId() + " could not open its board", error);
+            if (instance.isStarting(token)) {
+                instance.broadcast(messages.get("party.slime-register-failed"));
+                failBoardLoad(instance, templateSlot, token);
+                slime.getLoadedWorld(instanceId, boardTemplate)
+                        .ifPresent(world -> slime.unloadWorldForInstance(instanceId, world));
+            } else if (instance.state() == PartyState.PLAYING) {
+                // A half-run beginPlaying never starts the turns
+                instance.broadcast(messages.get("party.slime-register-failed"));
+                cleanup(instance);
+            }
+            return null;
         });
+    }
+
+    private void failBoardLoad(PartyInstance instance, BoardSlot templateSlot, long token) {
+        instance.failStart(token);
+        slots.release(instance.id(), templateSlot.id());
+        instance.setSlot(null);
+        instance.cancelPendingTasks();
     }
 
     private void beginCountdown(PartyInstance instance, BoardSlot templateSlot, long token) {
@@ -545,7 +574,7 @@ public final class PartyManager {
                     if (p != null && p.isOnline()) {
                         p.showTitle(title);
                         float pitch = Math.min(2.0f, 0.9f + (Math.max(1, countdown) - left) * 0.15f);
-                        p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, pitch);
+                        sounds.play(p, Sfx.LOBBY_COUNTDOWN, pitch);
                     }
                 }
                 left--;
@@ -627,7 +656,6 @@ public final class PartyManager {
         pathHopMover.cancelAll();
         sessions.clearAll();
         slots.releaseAll();
-        packetBarriers.clearAll();
         transitions.flushPendingTeleports();
         slime.unloadAll();
     }
@@ -661,17 +689,13 @@ public final class PartyManager {
                     lobbyHotbar.clearHotbar(p);
                 }
                 PlayerStateSnapshot.preparePhase(p);
+                p.setGameMode(GameMode.ADVENTURE);
                 online.add(p);
                 p.showTitle(startTitle);
-                p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.9f, 1.2f);
+                sounds.play(p, Sfx.LOBBY_PARTY_START);
             }
         }
-        transitions.transitionSeamlessly(online, boardArea, player -> {
-            if (instance.state() == PartyState.PLAYING && instance.activePlayArea() == boardArea
-                    && !bots.isBot(player)) {
-                packetBarriers.show(player, slot);
-            }
-        });
+        transitions.transitionSeamlessly(online, boardArea);
 
         plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
             Optional<World> lobbyOpt = slime.getLoadedWorld(instance.id(), config.lobbySlimeTemplate());
@@ -684,6 +708,7 @@ public final class PartyManager {
         BoardTurnController controller = new BoardTurnController(
                 plugin,
                 messages,
+                sounds,
                 minigames,
                 new Dice(instance.settings().diceMin(), instance.settings().diceMax()),
                 dicePresenter,
@@ -827,6 +852,7 @@ public final class PartyManager {
             if (player != null && player.isOnline() && instance.player(id).isPresent()
                     && PunishmentHat.equip(plugin, messages, player)) {
                 instance.broadcast(messages.get("punishment.worn", "player", player.getName()));
+                sounds.playAt(player.getLocation(), Sfx.BOARD_PUNISHMENT);
             }
         }
     }
@@ -918,8 +944,7 @@ public final class PartyManager {
                         ),
                         Title.Times.times(Duration.ofMillis(250), Duration.ofMillis(3800), Duration.ofMillis(500))
                 ));
-                player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.85f, 1.0f);
-                player.playSound(player.getLocation(), Sound.ENTITY_FIREWORK_ROCKET_LAUNCH, 0.8f, 1.15f);
+                sounds.play(player, Sfx.BOARD_PODIUM);
             }
         }
         if (celebrate) {
@@ -993,7 +1018,6 @@ public final class PartyManager {
             dicePresenter.cancel(pp.uuid());
             diceHats.clear(pp.uuid());
             pathHopMover.cancel(pp.uuid());
-            packetBarriers.clear(pp.uuid());
             transitions.clear(pp.uuid());
             Player player = plugin.getServer().getPlayer(pp.uuid());
             if (player != null && player.isOnline() && !bots.isBot(player)) {
@@ -1063,8 +1087,7 @@ public final class PartyManager {
         }
         PartyPlayArea area = arena.playArea();
         instance.setActivePlayArea(area);
-        // The client drops the whole board world here, so its fake barriers need no restoring
-        transitions.transitionPaced(online, player -> area.spawn(), player -> stillIn(instance, area, player), null, entered);
+        transitions.transitionPaced(online, player -> area.spawn(), player -> stillIn(instance, area, player), entered);
     }
 
     private void exitArena(PartyInstance instance, Runnable left) {
@@ -1091,12 +1114,7 @@ public final class PartyManager {
             // Path setup stores the administrator's pitch; board returns should stay level.
             destination.setPitch(0f);
             return destination;
-        }, player -> stillIn(instance, board, player), arrived -> {
-            BoardSlot currentSlot = instance.slot();
-            if (currentSlot != null && !bots.isBot(arrived)) {
-                packetBarriers.show(arrived, currentSlot);
-            }
-        }, left);
+        }, player -> stillIn(instance, board, player), left);
     }
 
     /** A paced turn still applies: the match runs in the same area and the player has not left. */

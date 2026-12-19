@@ -35,6 +35,7 @@ import dev.epicc.minigame.greybox.VoxelPainter;
 import dev.epicc.party.PartyInstance;
 import dev.epicc.party.PartyManager;
 import dev.epicc.slime.SlimeWorldService;
+import dev.epicc.sound.SoundService;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.object.ObjectContents;
@@ -67,6 +68,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
     private final BoardSlotRegistry slots;
     private final PathSetupService pathSetup;
     private final MessageService messages;
+    private final SoundService sounds;
     private final SlimeWorldService slime;
     private final MinigameManager minigames;
     private final PluginConfig config;
@@ -87,6 +89,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
             BoardSlotRegistry slots,
             PathSetupService pathSetup,
             MessageService messages,
+            SoundService sounds,
             SlimeWorldService slime,
             MinigameManager minigames,
             PluginConfig config,
@@ -100,6 +103,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
         this.slots = slots;
         this.pathSetup = pathSetup;
         this.messages = messages;
+        this.sounds = sounds;
         this.slime = slime;
         this.minigames = minigames;
         this.config = config;
@@ -756,7 +760,7 @@ public final class PartyAdminCommand implements CommandExecutor, TabCompleter {
             running.cancel();
         }
         UUID id = player.getUniqueId();
-        recaps.put(id, RecapScene.play(plugin, messages, List.of(player), spaces, star, tokens,
+        recaps.put(id, RecapScene.play(plugin, messages, sounds, List.of(player), spaces, star, tokens,
                 messages.get("board.recap-round", "round", "1"), () -> recaps.remove(id)));
         messages.send(player, "admin.recap-started", "board", slot.id(), "count", Integer.toString(count));
     }

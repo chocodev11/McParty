@@ -1,6 +1,7 @@
 package dev.epicc.minigame;
 
 import dev.epicc.config.MessageService;
+import dev.epicc.sound.Sfx;
 import io.papermc.paper.scoreboard.numbers.NumberFormat;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
@@ -84,10 +85,9 @@ public final class MatchHud {
         this.displayName = displayName;
     }
 
-    /**
-     * @param playerCollision false lets players walk through each other (races)
-     */
-    public static MatchHud attach(MatchScope scope, String displayName, boolean playerCollision) {
+    /** Sidebar, boss bar and teams; collision and name tags follow the scope's {@link MatchRules}. */
+    public static MatchHud attach(MatchScope scope, String displayName) {
+        MatchRules rules = scope.rules();
         MatchHud hud = new MatchHud(scope, displayName);
         Component title = hud.messages.get("minigame.side-title");
         hud.titleWidth = hud.messages.width(title);
@@ -101,13 +101,20 @@ public final class MatchHud {
             // The client also predicts pushing from the teams on its own scoreboard
             Team team = board.registerNewTeam("match");
             team.setCanSeeFriendlyInvisibles(true);
-            if (!playerCollision) {
-                team.setOption(Team.Option.COLLISION_RULE, Team.OptionStatus.NEVER);
-            }
             for (Player member : players) {
                 team.addEntry(member.getName());
             }
-            board.registerNewTeam("marked").color(NamedTextColor.RED);
+            Team marked = board.registerNewTeam("marked");
+            marked.color(NamedTextColor.RED);
+            // A marked player moves teams, so both carry the match's options
+            for (Team each : List.of(team, marked)) {
+                if (!rules.collision()) {
+                    each.setOption(Team.Option.COLLISION_RULE, Team.OptionStatus.NEVER);
+                }
+                if (!rules.nameTags()) {
+                    each.setOption(Team.Option.NAME_TAG_VISIBILITY, Team.OptionStatus.NEVER);
+                }
+            }
             hud.sidebars.put(
                     player.getUniqueId(),
                     new Sidebar(player.getScoreboard(), board, objective, new ArrayList<>())
@@ -133,6 +140,9 @@ public final class MatchHud {
         if (seconds != shownSeconds) {
             shownSeconds = seconds;
             render();
+            if (seconds > 0 && seconds <= LOW_SECONDS) {
+                scope.sounds().play(scope.onlinePlayers(), seconds <= 3 ? Sfx.MINIGAME_CLOCK_LAST : Sfx.MINIGAME_CLOCK);
+            }
         }
     }
 

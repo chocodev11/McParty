@@ -5,6 +5,7 @@ import dev.epicc.minigame.ArenaMap;
 import dev.epicc.minigame.IntroSequence;
 import dev.epicc.minigame.MatchHud;
 import dev.epicc.minigame.MatchListener;
+import dev.epicc.minigame.MatchRules;
 import dev.epicc.minigame.MatchScope;
 import dev.epicc.minigame.Minigame;
 import dev.epicc.minigame.MinigameArenaSpec;
@@ -18,15 +19,14 @@ import dev.epicc.minigame.ScoreTracker;
 import dev.epicc.minigame.greybox.Marker;
 import dev.epicc.minigame.shootingrange.ShootingRangeLayout.Band;
 import dev.epicc.minigame.shootingrange.ShootingRangeLayout.Rail;
+import dev.epicc.sound.Sfx;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.JoinConfiguration;
 import org.bukkit.DyeColor;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.AbstractArrow;
@@ -51,7 +51,6 @@ import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityShootBowEvent;
 import org.bukkit.event.entity.EntityTargetEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
-import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.inventory.EntityEquipment;
 import org.bukkit.inventory.ItemFlag;
@@ -77,6 +76,7 @@ import java.util.function.Consumer;
 public final class ShootingRangeMinigame implements Minigame, MinigameSession, MatchListener {
 
     public static final String ID = "shooting_range";
+    private static final MatchRules RULES = MatchRules.builder().inventoryLocked().noCollision().build();
     private static final int PEN_CAPACITY = 2;
     /** Pen animals spawn this far either way of their spot; a cow is 0.9 wide and must clear the fence. */
     static final double PEN_SPREAD = 1.0;
@@ -172,7 +172,7 @@ public final class ShootingRangeMinigame implements Minigame, MinigameSession, M
     @Override
     public void start(MinigameContext context, Consumer<MinigameResult> done) {
         messages = context.messages();
-        scope = MatchScope.open(context, this, done);
+        scope = MatchScope.open(context, this, RULES, done);
         scores = new ScoreTracker(scope.playerIds());
         if (context.arena().isEmpty()) {
             scope.finish(new MinigameResult());
@@ -180,10 +180,8 @@ public final class ShootingRangeMinigame implements Minigame, MinigameSession, M
         }
         world = context.arena().get().playArea().world();
 
-        scope.protectFromDamage();
-        scope.lockInventory();
         placePlayers();
-        hud = MatchHud.attach(scope, displayName(), false);
+        hud = MatchHud.attach(scope, displayName());
         hud.rows(scores);
         // The field fills before the countdown and stands still until GO
         refill();
@@ -200,7 +198,6 @@ public final class ShootingRangeMinigame implements Minigame, MinigameSession, M
             Marker home = layout.spawns().get(i % layout.spawns().size());
             homes.put(player.getUniqueId(), home);
             player.teleport(location(home));
-            player.setGameMode(GameMode.ADVENTURE);
             player.getInventory().setItem(0, bow.clone());
             player.getInventory().setItem(9, new ItemStack(Material.ARROW));
             player.getInventory().setHeldItemSlot(0);
@@ -354,9 +351,7 @@ public final class ShootingRangeMinigame implements Minigame, MinigameSession, M
                 tick + settings.goldenLifetimeSeconds() * 20L);
         add(target);
         world.spawnParticle(Particle.WAX_ON, target.mob.getLocation().add(0.0, 1.0, 0.0), 20, 0.4, 0.8, 0.4, 0.0);
-        for (Player player : scope.onlinePlayers()) {
-            player.playSound(player, Sound.BLOCK_NOTE_BLOCK_BELL, 1.0f, 1.5f);
-        }
+        scope.sounds().play(scope.onlinePlayers(), Sfx.GAME_SHOOTING_RANGE_GOLDEN);
     }
 
     private void add(Target target) {
@@ -469,11 +464,11 @@ public final class ShootingRangeMinigame implements Minigame, MinigameSession, M
         if (target.kind == TargetKind.GOLDEN_ZOMBIE) {
             bonus.merge(id, settings.goldenCoins(), Integer::sum);
             messages.send(shooter, "minigame.shooting-range-golden-hit", "coins", Integer.toString(settings.goldenCoins()));
-            shooter.playSound(shooter, Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.6f);
+            scope.sounds().play(shooter, Sfx.GAME_SHOOTING_RANGE_HIT_GOLDEN);
         } else if (points < 0) {
-            shooter.playSound(shooter, Sound.ENTITY_VILLAGER_NO, 1.0f, 1.0f);
+            scope.sounds().play(shooter, Sfx.GAME_SHOOTING_RANGE_HIT_PENALTY);
         } else {
-            shooter.playSound(shooter, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.8f, 1.4f);
+            scope.sounds().play(shooter, Sfx.GAME_SHOOTING_RANGE_HIT);
         }
         hud.rows(scores);
     }
@@ -509,7 +504,7 @@ public final class ShootingRangeMinigame implements Minigame, MinigameSession, M
         Marker pad = free.get(ThreadLocalRandom.current().nextInt(free.size()));
         Location center = location(pad).add(0.0, 0.8, 0.0);
         pads.put(pad, PowerUpBox.spawn(scope, center, POWERUP_SCALE, 0L, this::collect));
-        world.playSound(center, Sound.BLOCK_NOTE_BLOCK_CHIME, 1.0f, 1.6f);
+        scope.sounds().playAt(center, Sfx.MINIGAME_POWERUP_SPAWN);
     }
 
     /** Power-ups work the moment they are touched. */
@@ -524,7 +519,7 @@ public final class ShootingRangeMinigame implements Minigame, MinigameSession, M
             messages.send(player, "minigame.shooting-range-rapid-fire",
                     "seconds", Integer.toString(settings.rapidFireSeconds()));
         }
-        world.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.8f);
+        scope.sounds().playAt(player.getLocation(), Sfx.MINIGAME_POWERUP);
     }
 
     /** Only running power-ups; the score is in the sidebar. */
@@ -575,11 +570,6 @@ public final class ShootingRangeMinigame implements Minigame, MinigameSession, M
 
     @Override
     public void onTrackedCombust(EntityCombustEvent event) {
-        event.setCancelled(true);
-    }
-
-    @Override
-    public void onDropItem(PlayerDropItemEvent event) {
         event.setCancelled(true);
     }
 

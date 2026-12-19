@@ -297,7 +297,7 @@ public final class SlimeWorldService {
         }
         String worldName = world.getName();
         if (!world.getPlayers().isEmpty() || !unloadWorld(worldName)) {
-            if (!closed && instanceId != null) {
+            if (plugin.isEnabled() && instanceId != null) {
                 pendingUnloads.put(worldName, instanceId);
                 if (unloadTask == null) {
                     unloadTask = plugin.getServer().getScheduler().runTaskTimer(plugin, this::retryUnloads, 20L, 20L);

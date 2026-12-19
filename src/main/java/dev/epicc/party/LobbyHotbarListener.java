@@ -1,6 +1,7 @@
 package dev.epicc.party;
 
-import org.bukkit.Sound;
+import dev.epicc.sound.Sfx;
+import dev.epicc.sound.SoundService;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -26,10 +27,12 @@ public final class LobbyHotbarListener implements Listener {
 
     private final LobbyHotbarService hotbar;
     private final PartyManager partyManager;
+    private final SoundService sounds;
 
-    public LobbyHotbarListener(LobbyHotbarService hotbar, PartyManager partyManager) {
+    public LobbyHotbarListener(LobbyHotbarService hotbar, PartyManager partyManager, SoundService sounds) {
         this.hotbar = hotbar;
         this.partyManager = partyManager;
+        this.sounds = sounds;
     }
 
     @EventHandler
@@ -74,7 +77,7 @@ public final class LobbyHotbarListener implements Listener {
                 return;
             }
             if (PartyMenuSupport.isActionSlot(event.getSlot())) {
-                player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.75f, 1.1f);
+                sounds.play(player, Sfx.UI_CLICK);
                 player.closeInventory();
                 if (topHolder instanceof ParkourLeaderboardMenu) {
                     hotbar.warpToParkour(player);
@@ -129,15 +132,15 @@ public final class LobbyHotbarListener implements Listener {
                     partyManager.instanceOf(player.getUniqueId()).ifPresent(inst -> hotbar.openStandings(player, inst));
             case LobbyHotbarService.ACTION_PARKOUR -> hotbar.warpToParkour(player);
             case LobbyHotbarService.ACTION_START -> {
-                player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.2f);
+                sounds.play(player, Sfx.UI_CONFIRM);
                 partyManager.start(player).ifPresent(player::sendMessage);
             }
             case LobbyHotbarService.ACTION_REQUEUE -> {
-                player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.25f);
+                sounds.play(player, Sfx.UI_CONFIRM);
                 partyManager.requeuePlayer(player);
             }
             case LobbyHotbarService.ACTION_LEAVE -> {
-                player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 0.9f);
+                sounds.play(player, Sfx.UI_BACK);
                 partyManager.leave(player, false).ifPresent(player::sendMessage);
             }
             default -> {

@@ -10,6 +10,7 @@ import dev.epicc.board.spotlight.SpotlightSettings;
 import dev.epicc.minigame.ColorChaosSettings;
 import dev.epicc.minigame.ElytraSettings;
 import dev.epicc.minigame.HotPotatoSettings;
+import dev.epicc.minigame.MatchRules;
 import dev.epicc.minigame.MinigameArenaSpec;
 import dev.epicc.minigame.SpleefPlatform;
 import dev.epicc.minigame.SpleefSettings;
@@ -86,6 +87,7 @@ public final class PluginConfig {
     private List<Integer> dummyCoinRewards;
     private int minigameIntroSeconds;
     private int minigameEndSeconds;
+    private Map<String, MatchRules.Overrides> minigameRules;
 
     private HotPotatoSettings hotPotato;
 
@@ -250,6 +252,7 @@ public final class PluginConfig {
         dummyCoinRewards = rewards.isEmpty() ? List.of(20, 16, 14, 12, 10, 9, 8, 7) : new ArrayList<>(rewards);
         minigameIntroSeconds = Math.clamp(c.getInt("minigame.intro-seconds", 5), 0, 30);
         minigameEndSeconds = Math.clamp(c.getInt("minigame.end-seconds", 3), 0, 15);
+        minigameRules = readMinigameRules(c.getConfigurationSection("minigame"));
 
         MinigameArenaSpec hotPotatoArena = new MinigameArenaSpec(
                 c.getString("minigame.hot_potato.arena.template", "hot_potato_arena"),
@@ -779,6 +782,29 @@ public final class PluginConfig {
                 List.copyOf(always));
     }
 
+    /** {@code minigame.<id>.rules} of every game that sets any; keys left out keep the game's own value. */
+    private static Map<String, MatchRules.Overrides> readMinigameRules(ConfigurationSection minigames) {
+        if (minigames == null) {
+            return Map.of();
+        }
+        Map<String, MatchRules.Overrides> rules = new LinkedHashMap<>();
+        for (String id : minigames.getKeys(false)) {
+            ConfigurationSection section = minigames.getConfigurationSection(id + ".rules");
+            if (section == null) {
+                continue;
+            }
+            rules.put(id, new MatchRules.Overrides(
+                    section.isSet("collision") ? section.getBoolean("collision") : null,
+                    section.isSet("knockback-horizontal") ? Math.max(0.0, section.getDouble("knockback-horizontal")) : null,
+                    section.isSet("knockback-vertical") ? Math.max(0.0, section.getDouble("knockback-vertical")) : null,
+                    section.isSet("fall-damage") ? section.getBoolean("fall-damage") : null,
+                    section.isSet("regen") ? section.getBoolean("regen") : null,
+                    section.isSet("name-tags") ? section.getBoolean("name-tags") : null
+            ));
+        }
+        return Map.copyOf(rules);
+    }
+
     private static String nullToEmpty(String s) {
         return s == null ? "" : s.trim();
     }
@@ -827,6 +853,7 @@ public final class PluginConfig {
     public List<Integer> dummyCoinRewards() { return dummyCoinRewards; }
     public int minigameIntroSeconds() { return minigameIntroSeconds; }
     public int minigameEndSeconds() { return minigameEndSeconds; }
+    public Map<String, MatchRules.Overrides> minigameRules() { return minigameRules; }
 
     public HotPotatoSettings hotPotato() { return hotPotato; }
     public SpleefSettings spleef() { return spleef; }

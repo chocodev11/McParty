@@ -5,10 +5,11 @@ import dev.epicc.board.PathHopMover;
 import dev.epicc.config.MessageService;
 import dev.epicc.party.PartyInstance;
 import dev.epicc.party.PartyPlayer;
+import dev.epicc.sound.Sfx;
+import dev.epicc.sound.SoundService;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Location;
-import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -45,6 +46,7 @@ public final class PrepPhase {
 
     private final JavaPlugin plugin;
     private final MessageService messages;
+    private final SoundService sounds;
     private final PartyInstance instance;
     private final BoardEconomy economy;
     private final PathHopMover hops;
@@ -63,6 +65,7 @@ public final class PrepPhase {
     public PrepPhase(
             JavaPlugin plugin,
             MessageService messages,
+            SoundService sounds,
             PartyInstance instance,
             BoardEconomy economy,
             PathHopMover hops,
@@ -72,6 +75,7 @@ public final class PrepPhase {
     ) {
         this.plugin = plugin;
         this.messages = messages;
+        this.sounds = sounds;
         this.instance = instance;
         this.economy = economy;
         this.hops = hops;
@@ -128,6 +132,7 @@ public final class PrepPhase {
         }
         if (PrepItems.READY.equals(action)) {
             ready.add(id);
+            sounds.play(player, Sfx.UI_READY);
             render(player);
             finishIfAllReady();
             return Optional.empty();
@@ -164,7 +169,7 @@ public final class PrepPhase {
                 return;
             }
             ready.add(id);
-            player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.3f);
+            sounds.play(player, Sfx.UI_READY);
             player.closeInventory();
             render(player);
             finishIfAllReady();
@@ -183,7 +188,7 @@ public final class PrepPhase {
             return;
         }
         menu.select(item);
-        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.7f, 1.2f);
+        sounds.play(player, Sfx.UI_SELECT);
         menu.render(messages, economy, partyPlayer);
     }
 
@@ -214,7 +219,7 @@ public final class PrepPhase {
                 : steal(self, target);
         refused.ifPresent(message -> {
             player.sendMessage(message);
-            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1f, 0.8f);
+            sounds.play(player, Sfx.UI_DENY);
         });
         render(player);
     }
@@ -227,7 +232,7 @@ public final class PrepPhase {
                 instance.broadcast(messages.get("shop.bounty-placed", "player", self.name(),
                         "target", target.name(), "coins", Integer.toString(price), "pot", pot));
                 titleAll(messages.get("shop.bounty-title", "target", target.name()),
-                        messages.get("shop.bounty-subtitle", "pot", pot), Sound.EVENT_RAID_HORN);
+                        messages.get("shop.bounty-subtitle", "pot", pot), Sfx.ECONOMY_BOUNTY_PLACED);
                 yield Optional.empty();
             }
             case CLOSED -> Optional.of(messages.get("shop.closed"));
@@ -253,7 +258,7 @@ public final class PrepPhase {
                 "target", target.name(), "coins", Integer.toString(coins)));
         titleAll(messages.get("shop.thief-title", "player", self.name()),
                 messages.get("shop.thief-subtitle", "target", target.name(), "coins", Integer.toString(coins)),
-                Sound.ENTITY_ITEM_PICKUP);
+                Sfx.ECONOMY_STEAL);
         return Optional.empty();
     }
 
@@ -295,17 +300,17 @@ public final class PrepPhase {
         TargetMenu menu = new TargetMenu(instance.id(), round, purpose, messages);
         menu.render(messages, instance, economy, id, other -> online(other) != null, amount);
         player.openInventory(menu.getInventory());
-        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.2f);
+        sounds.play(player, Sfx.UI_OPEN);
         return Optional.empty();
     }
 
-    private void titleAll(Component title, Component subtitle, Sound sound) {
+    private void titleAll(Component title, Component subtitle, Sfx sound) {
         Title shown = Title.title(title, subtitle, TITLE_TIMES);
         for (UUID id : participants) {
             Player player = online(id);
             if (player != null) {
                 player.showTitle(shown);
-                player.playSound(player.getLocation(), sound, 0.8f, 1.1f);
+                sounds.play(player, sound);
             }
         }
     }
@@ -324,9 +329,9 @@ public final class PrepPhase {
                     "price", Integer.toString(price), "coins", Integer.toString(partyPlayer.coins()));
         });
         if (purchase == BoardEconomy.Purchase.OK) {
-            player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.6f);
+            sounds.play(player, Sfx.ECONOMY_PURCHASE);
         } else {
-            player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 1f, 0.8f);
+            sounds.play(player, Sfx.UI_DENY);
         }
         menu.render(messages, economy, partyPlayer);
         render(player);
@@ -426,7 +431,7 @@ public final class PrepPhase {
         }
         instance.broadcast(messages.get("shop.used",
                 MessageService.ph("player", player.getName()), MessageService.ph("item", itemName(item))));
-        player.playSound(player.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1.2f);
+        sounds.play(player, Sfx.ECONOMY_ITEM_USE);
         if (target != null) {
             warp(player, partyPlayer, target);
         }
@@ -484,6 +489,7 @@ public final class PrepPhase {
         );
         menu.render(messages, economy, partyPlayer);
         player.openInventory(menu.getInventory());
+        sounds.play(player, Sfx.UI_OPEN);
     }
 
     private void closeMenu(Player player) {

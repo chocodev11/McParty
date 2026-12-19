@@ -13,8 +13,8 @@ import java.util.stream.Collectors;
 /**
  * How a racer sees the other racers: plainly, translucent or not at all. Plain and translucent are chosen per
  * viewer, so with PacketEvents the invisible bit of the other racers' entity flags is rewritten on its way to that
- * viewer; translucent then comes from the HUD team, which sees friendly invisibles. Without PacketEvents a viewer
- * can only hide the others.
+ * viewer ({@link EntityFlagsListener}); translucent then comes from the HUD team, which sees friendly invisibles.
+ * Without PacketEvents a viewer can only hide the others.
  */
 public final class RacerSight {
 
@@ -29,11 +29,8 @@ public final class RacerSight {
     private final Map<UUID, View> views = new ConcurrentHashMap<>();
     private final boolean packets;
 
-    public RacerSight(boolean packetEvents) {
+    RacerSight(boolean packetEvents) {
         this.packets = packetEvents;
-        if (packetEvents) {
-            RacerSightListener.register(this);
-        }
     }
 
     public boolean canFade() {

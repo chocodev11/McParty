@@ -1,10 +1,10 @@
 package dev.epicc.minigame;
 
 import dev.epicc.config.MessageService;
+import dev.epicc.sound.Sfx;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.title.Title;
-import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 
 import java.time.Duration;
@@ -15,6 +15,8 @@ import java.time.Duration;
  */
 public final class IntroSequence {
 
+    /** The last three counts climb the scale toward the GO, indexed by seconds left minus one. */
+    private static final float[] COUNT_PITCH = {1.26f, 1.122f, 1.0f};
     private static final Title.Times COUNT_TIMES =
             Title.Times.times(Duration.ZERO, Duration.ofMillis(1100), Duration.ofMillis(200));
     private static final Title.Times GO_TIMES =
@@ -62,8 +64,8 @@ public final class IntroSequence {
             );
             for (Player player : scope.onlinePlayers()) {
                 player.showTitle(go);
-                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, 1.0f, 2.0f);
             }
+            scope.sounds().play(scope.onlinePlayers(), Sfx.MINIGAME_GO);
             onGo.run();
         });
     }
@@ -81,9 +83,9 @@ public final class IntroSequence {
         );
         for (Player player : scope.onlinePlayers()) {
             player.showTitle(title);
-            if (left <= 3) {
-                player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 1.0f, 1.0f);
-            }
+        }
+        if (left <= COUNT_PITCH.length) {
+            scope.sounds().play(scope.onlinePlayers(), Sfx.MINIGAME_COUNTDOWN, COUNT_PITCH[left - 1]);
         }
     }
 }

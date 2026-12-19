@@ -1,5 +1,6 @@
 package dev.epicc.minigame;
 
+import net.kyori.adventure.util.TriState;
 import org.bukkit.GameMode;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
@@ -14,6 +15,9 @@ import java.util.Collection;
  * Snapshots and restores a player's inventory, gamemode, flying state, and attributes.
  */
 public final class PlayerStateSnapshot {
+
+    /** What vanilla gives a player who has just spawned. */
+    private static final float START_SATURATION = 5.0f;
 
     private final ItemStack[] contents;
     private final ItemStack[] armor;
@@ -72,12 +76,16 @@ public final class PlayerStateSnapshot {
         player.setAllowFlight(false);
         player.setFlying(false);
         player.setFireTicks(0);
+        player.setVisualFire(TriState.NOT_SET);
         player.setGlowing(false);
         try {
             player.setHealth(player.getMaxHealth());
         } catch (Exception ignored) {
         }
         player.setFoodLevel(20);
+        // Left over from the phase before, it would decide how fast each player heals in a fight
+        player.setSaturation(START_SATURATION);
+        player.setExhaustion(0.0f);
     }
 
     public void restore(Player player) {

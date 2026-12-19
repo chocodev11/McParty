@@ -3,12 +3,14 @@ package dev.epicc.minigame;
 import dev.epicc.bot.BotService;
 import dev.epicc.config.MessageService;
 import dev.epicc.slime.SlimeWorldService;
+import dev.epicc.sound.SoundService;
 import dev.epicc.stats.StatsService;
 import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
@@ -19,6 +21,7 @@ public final class MinigameManager {
 
     private final JavaPlugin plugin;
     private final MessageService messages;
+    private final SoundService sounds;
     private final MinigameRegistry registry;
     private final SlimeWorldService slime;
     private final MinigameEventBus events;
@@ -26,32 +29,37 @@ public final class MinigameManager {
     private final StatsService stats;
     private int introSeconds;
     private int endSeconds;
+    private Map<String, MatchRules.Overrides> rules = Map.of();
 
     public MinigameManager(
             JavaPlugin plugin,
             MessageService messages,
+            SoundService sounds,
             MinigameRegistry registry,
             SlimeWorldService slime,
             MinigameEventBus events,
             BotService bots,
             StatsService stats,
             int introSeconds,
-            int endSeconds
+            int endSeconds,
+            Map<String, MatchRules.Overrides> rules
     ) {
         this.plugin = plugin;
         this.messages = messages;
+        this.sounds = sounds;
         this.registry = registry;
         this.slime = slime;
         this.events = events;
         this.bots = bots;
         this.stats = stats;
-        reconfigure(introSeconds, endSeconds);
+        reconfigure(introSeconds, endSeconds, rules);
     }
 
-    /** INTRO and END lengths for sessions started from now on. */
-    public void reconfigure(int introSeconds, int endSeconds) {
+    /** INTRO and END lengths and the rule tuning per game id, for sessions started from now on. */
+    public void reconfigure(int introSeconds, int endSeconds, Map<String, MatchRules.Overrides> rules) {
         this.introSeconds = introSeconds;
         this.endSeconds = endSeconds;
+        this.rules = rules;
     }
 
     public void detach(Player player) {
@@ -95,6 +103,14 @@ public final class MinigameManager {
 
     MessageService messages() {
         return messages;
+    }
+
+    SoundService sounds() {
+        return sounds;
+    }
+
+    MatchRules.Overrides rules(String minigameId) {
+        return rules.getOrDefault(minigameId, MatchRules.Overrides.NONE);
     }
 
     MinigameEventBus events() {

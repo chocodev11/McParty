@@ -5,6 +5,8 @@ import dev.epicc.board.spotlight.ShotPath;
 import dev.epicc.board.spotlight.SpotlightCamera;
 import dev.epicc.config.MessageService;
 import dev.epicc.hud.HudMarkup;
+import dev.epicc.sound.Sfx;
+import dev.epicc.sound.SoundService;
 import net.kyori.adventure.text.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
@@ -88,6 +90,9 @@ public final class RecapScene {
     private static final double LAYER_HEADER = 0.2;
     private static final double LAYER_PILL = 0.21;
     private static final double LAYER_WIPE = 2.6;
+    /** Pitch of each touch-down along a move: up the scale going forward, down it going back. */
+    private static final float[] HOP_UP = {1.0f, 1.122f, 1.26f, 1.498f, 1.682f, 2.0f};
+    private static final float[] HOP_DOWN = {1.0f, 0.841f, 0.749f, 0.63f, 0.561f, 0.5f};
     /** Each token and pill gets its own layers, so overlapping ones never fight. */
     private static final double LAYER_STEP = 0.004;
 
@@ -114,6 +119,7 @@ public final class RecapScene {
     private static final Display.Brightness FULL_BRIGHT = new Display.Brightness(15, 15);
 
     private final MessageService messages;
+    private final SoundService sounds;
     private final Location origin;
     private final RecapLayout layout;
     /** Blocks per art pixel. */
@@ -169,8 +175,10 @@ public final class RecapScene {
         }
     }
 
-    private RecapScene(MessageService messages, Location origin, RecapLayout layout, Runnable done) {
+    private RecapScene(MessageService messages, SoundService sounds, Location origin, RecapLayout layout,
+                       Runnable done) {
         this.messages = messages;
+        this.sounds = sounds;
         this.origin = origin;
         this.layout = layout;
         this.pixel = FRAME_HEIGHT / layout.height();
@@ -182,15 +190,15 @@ public final class RecapScene {
      * list order and fan out in that order where they share a space, so pass them from last place to the leader.
      * {@code star} is the Star's space, or -1.
      */
-    public static RecapScene play(JavaPlugin plugin, MessageService messages, Collection<Player> viewers,
-                                  BoardSpaceLayout spaces, int star, List<Token> tokens, Component header,
-                                  Runnable done) {
-        RecapScene scene = new RecapScene(messages, viewers.iterator().next().getLocation(),
+    public static RecapScene play(JavaPlugin plugin, MessageService messages, SoundService sounds,
+                                  Collection<Player> viewers, BoardSpaceLayout spaces, int star, List<Token> tokens,
+                                  Component header, Runnable done) {
+        RecapScene scene = new RecapScene(messages, sounds, viewers.iterator().next().getLocation(),
                 RecapLayout.of(spaces.size()), done);
         for (Player viewer : viewers) {
             Location at = viewer.getLocation();
             double y = viewer.getWorld().getMaxHeight() + STAGE_ABOVE_BUILD;
-            scene.viewers.add(new Viewer(viewer, new SpotlightCamera(), at.getBlockX() + 0.5, y, at.getBlockZ() + 0.5));
+            scene.viewers.add(new Viewer(viewer, new SpotlightCamera(sounds), at.getBlockX() + 0.5, y, at.getBlockZ() + 0.5));
         }
         scene.build(spaces, star, tokens, header);
         scene.flush();
@@ -346,11 +354,19 @@ public final class RecapScene {
                 spawn(road(link, true, sign > 0 ? LIT : LIT_BACK));
             }
             piece.reached = next;
+            float[] scale = sign > 0 ? HOP_UP : HOP_DOWN;
+            sounds.play(audience(), Sfx.BOARD_RECAP_HOP,
+                    scale[Math.min(Math.abs(next - piece.from), scale.length) - 1]);
         }
+    }
+
+    private List<Player> audience() {
+        return viewers.stream().map(Viewer::player).toList();
     }
 
     private void showPill(Piece piece) {
         int spaces = piece.to - piece.from;
+        sounds.play(audience(), spaces > 0 ? Sfx.BOARD_RECAP_GAIN : Sfx.BOARD_RECAP_LOSS);
         String key = spaces > 0 ? "board.recap-forward" : "board.recap-back";
         String label = messages.raw(key, spaces > 0 ? "+<spaces>" : "-<spaces>")
                 .replace("<spaces>", Integer.toString(Math.abs(spaces)));

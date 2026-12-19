@@ -6,6 +6,7 @@ import dev.epicc.minigame.ArenaMap;
 import dev.epicc.minigame.IntroSequence;
 import dev.epicc.minigame.MatchHud;
 import dev.epicc.minigame.MatchListener;
+import dev.epicc.minigame.MatchRules;
 import dev.epicc.minigame.MatchScope;
 import dev.epicc.minigame.Minigame;
 import dev.epicc.minigame.MinigameArenaSpec;
@@ -17,12 +18,11 @@ import dev.epicc.minigame.RaceTracker;
 import dev.epicc.minigame.RankedResult;
 import dev.epicc.minigame.RecordKind;
 import dev.epicc.minigame.blockjump.JumpGenerator.Cell;
+import dev.epicc.sound.Sfx;
 import org.bukkit.DyeColor;
-import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.BlockDisplay;
 import org.bukkit.entity.Display;
@@ -30,7 +30,6 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
-import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.inventory.EquipmentSlot;
@@ -60,6 +59,7 @@ import java.util.function.Consumer;
 public final class BlockJumpMinigame implements Minigame, MinigameSession, MatchListener {
 
     public static final String ID = "hopper";
+    private static final MatchRules RULES = MatchRules.builder().inventoryLocked().noCollision().build();
     private static final NamespacedKey FLAG_MODEL = new NamespacedKey("mcparty", "checkpoint_flag");
     private static final NamespacedKey ARROW_MODEL = new NamespacedKey("mcparty", "jump_marker");
     private static final NamespacedKey HAT_MODEL = new NamespacedKey("mcparty", "conical_hat");
@@ -155,7 +155,7 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
     public void start(MinigameContext context, Consumer<MinigameResult> done) {
         plugin = context.plugin();
         messages = context.messages();
-        scope = MatchScope.open(context, this, done);
+        scope = MatchScope.open(context, this, RULES, done);
         race = new RaceTracker(scope.playerIds());
         if (context.arena().isEmpty()) {
             scope.finish(new MinigameResult());
@@ -174,15 +174,13 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
             return;
         }
 
-        scope.protectFromDamage();
-        scope.lockInventory();
         kit = new RaceKit(scope, context, RESET_COOLDOWN_TICKS);
         for (int i = 0; i < players.size(); i++) {
             prepare(players.get(i), new Run(chains.get(i), COLORS.get(i % COLORS.size())));
         }
         scope.fadePlayers();
         scope.hidePlayers();
-        hud = MatchHud.attach(scope, displayName(), false);
+        hud = MatchHud.attach(scope, displayName());
         updateStandings();
         IntroSequence.run(scope, displayName(), this::go, "minigame.block-jump-started",
                 MessageService.ph("jumps", settings.jumpCount()));
@@ -192,7 +190,6 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
         runs.put(player.getUniqueId(), run);
         fill(run, 0, run.solid);
         player.teleport(standing(run, 0));
-        player.setGameMode(GameMode.ADVENTURE);
         player.getInventory().setItem(FLAG_SLOT, flags(settings.maxCheckpoints()));
         kit.giveReset(player, RESET_SLOT);
         if (settings.hats() > 0) {
@@ -291,7 +288,7 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
             cross(player, run);
             return;
         }
-        player.playSound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 0.7f, 0.8f + 0.8f * index / settings.jumpCount());
+        scope.sounds().play(player, Sfx.GAME_HOPPER_STEP, 0.8f + 0.8f * index / settings.jumpCount());
         if (index >= FADE_BEHIND) {
             fill(run, index - FADE_BEHIND, run.faded);
         }
@@ -352,7 +349,7 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
         boolean last = index == run.chain.size() - 1;
         fill(run, index, last ? Material.GOLD_BLOCK : run.solid);
         run.targetReady = true;
-        world.playSound(over(run, index), Sound.BLOCK_AMETHYST_BLOCK_PLACE, 0.5f, 1.4f);
+        scope.sounds().playAt(over(run, index), Sfx.GAME_HOPPER_BLOCK);
     }
 
     private void pointAt(Run run, int index) {
@@ -410,7 +407,7 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
         player.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING, settings.hatGlideTicks(), 0,
                 false, false, true));
         player.setVelocity(player.getVelocity().setY(HAT_HOP));
-        player.playSound(player, Sound.ITEM_ARMOR_EQUIP_LEATHER, 1.0f, 1.6f);
+        scope.sounds().play(player, Sfx.GAME_HOPPER_HAT);
     }
 
     private void setCheckpoint(Player player) {
@@ -419,7 +416,7 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
         int index = race.step(id);
         if (index <= run.checkpoint || run.checkpointsUsed >= settings.maxCheckpoints()
                 || !standsOn(run, index, player.getLocation())) {
-            player.playSound(player, Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 0.6f);
+            scope.sounds().play(player, Sfx.UI_DENY);
             return;
         }
         run.checkpoint = index;
@@ -436,7 +433,7 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
         } else {
             run.flag.teleport(at);
         }
-        player.playSound(player, Sound.ITEM_ARMOR_EQUIP_LEATHER, 1.0f, 1.2f);
+        scope.sounds().play(player, Sfx.GAME_HOPPER_FLAG);
         messages.send(player, "minigame.block-jump-checkpoint",
                 "left", Integer.toString(settings.maxCheckpoints() - run.checkpointsUsed));
     }
@@ -459,7 +456,7 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
         }
         player.setVelocity(new Vector());
         player.teleport(standing(run, run.checkpoint));
-        player.playSound(player, Sound.ENTITY_PLAYER_TELEPORT, 0.5f, 1.2f);
+        scope.sounds().play(player, Sfx.MINIGAME_RESPAWN);
         form(run, run.checkpoint + 1, settings.resetDelayTicks());
         updateStandings();
     }
@@ -472,11 +469,6 @@ public final class BlockJumpMinigame implements Minigame, MinigameSession, Match
     private void updateStandings() {
         hud.rows(race.ranked(), id -> race.hasFinished(id)
                 ? RaceTracker.time(race.finishTick(id)) : race.step(id) + "/" + settings.jumpCount(), race::hasLeft);
-    }
-
-    @Override
-    public void onDropItem(PlayerDropItemEvent event) {
-        event.setCancelled(true);
     }
 
     @Override

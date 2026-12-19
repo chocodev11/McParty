@@ -3,9 +3,10 @@ package dev.epicc.party;
 import dev.epicc.bot.BotService;
 import dev.epicc.config.MessageService;
 import dev.epicc.config.PluginConfig;
+import dev.epicc.sound.Sfx;
+import dev.epicc.sound.SoundService;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
-import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -24,14 +25,17 @@ final class WaitingQueueTracker {
     private final JavaPlugin plugin;
     private final PluginConfig config;
     private final MessageService messages;
+    private final SoundService sounds;
     private final BotService bots;
     private final Map<UUID, QueueCountdown> countdowns = new ConcurrentHashMap<>();
     private final Map<UUID, BossBar> lobbyBars = new ConcurrentHashMap<>();
 
-    WaitingQueueTracker(JavaPlugin plugin, PluginConfig config, MessageService messages, BotService bots) {
+    WaitingQueueTracker(JavaPlugin plugin, PluginConfig config, MessageService messages, SoundService sounds,
+                        BotService bots) {
         this.plugin = plugin;
         this.config = config;
         this.messages = messages;
+        this.sounds = sounds;
         this.bots = bots;
     }
 
@@ -106,7 +110,7 @@ final class WaitingQueueTracker {
                 for (PartyPlayer pp : instance.players()) {
                     Player p = onlineHuman(pp.uuid());
                     if (p != null) {
-                        p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HAT, 0.7f, pitch);
+                        sounds.play(p, Sfx.LOBBY_QUEUE_TICK, pitch);
                     }
                 }
             }

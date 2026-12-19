@@ -5,6 +5,7 @@ import dev.epicc.minigame.ArenaMap;
 import dev.epicc.minigame.IntroSequence;
 import dev.epicc.minigame.MatchHud;
 import dev.epicc.minigame.MatchListener;
+import dev.epicc.minigame.MatchRules;
 import dev.epicc.minigame.MatchScope;
 import dev.epicc.minigame.Minigame;
 import dev.epicc.minigame.MinigameArenaSpec;
@@ -16,25 +17,21 @@ import dev.epicc.minigame.Shove;
 import dev.epicc.minigame.greybox.Marker;
 import dev.epicc.minigame.kingofthehill.HillLayout.Checkpoint;
 import dev.epicc.minigame.kingofthehill.HillTracker.State;
+import dev.epicc.sound.Sfx;
 import net.kyori.adventure.bossbar.BossBar;
 import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Snowball;
-import org.bukkit.event.Event;
-import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
-import org.bukkit.event.player.PlayerDropItemEvent;
-import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.BoundingBox;
@@ -58,6 +55,7 @@ import java.util.function.Consumer;
 public final class KingOfTheHillMinigame implements Minigame, MinigameSession, MatchListener {
 
     public static final String ID = "king_of_the_hill";
+    private static final MatchRules RULES = MatchRules.builder().inventoryLocked().placing().build();
     private static final int CHECK_TICKS = 4;
     /** Same pause between hits as vanilla, which a cancelled hit does not get. */
     private static final int PUNCH_IMMUNITY_TICKS = 10;
@@ -119,7 +117,7 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
     @Override
     public void start(MinigameContext context, Consumer<MinigameResult> done) {
         messages = context.messages();
-        scope = MatchScope.open(context, this, done);
+        scope = MatchScope.open(context, this, RULES, done);
         tracker = new HillTracker(scope.playerIds(), settings.holdSeconds() * 20);
         if (context.arena().isEmpty()) {
             scope.finish(new MinigameResult());
@@ -127,10 +125,8 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
         }
         world = context.arena().get().playArea().world();
 
-        scope.protectFromDamage();
-        scope.lockInventory();
         placePlayers();
-        hud = MatchHud.attach(scope, displayName(), true);
+        hud = MatchHud.attach(scope, displayName());
         updateStandings();
         IntroSequence.run(scope, displayName(), this::go, "minigame.koth-rules",
                 MessageService.ph("seconds", settings.holdSeconds()),
@@ -212,7 +208,7 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
                 if (checkpoint.reached(x, y, z) && tracker.stage(id, checkpoint.stage())) {
                     respawns.put(id, checkpoint.pose());
                     refill(player);
-                    player.playSound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.6f);
+                    scope.sounds().play(player, Sfx.MINIGAME_CHECKPOINT);
                 }
             }
             if (layout.onSummit(x, y, z) && tracker.summit(id, tick) && !summitReached) {
@@ -226,7 +222,7 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
         boolean taken = tracker.hold(occupants, CHECK_TICKS);
         if (tracker.state() == State.CAPTURING && tick % 20 == 0) {
             float done = (float) tracker.progress(tracker.captor()) / (settings.holdSeconds() * 20);
-            world.playSound(location(layout.hill()), Sound.BLOCK_NOTE_BLOCK_BIT, 1.0f, 0.8f + done);
+            scope.sounds().playAt(location(layout.hill()), Sfx.GAME_KOTH_CAPTURE, 0.8f + done);
         }
         return taken;
     }
@@ -257,11 +253,12 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
         Particle.DustOptions dust = new Particle.DustOptions(color, 1.0f);
         Marker hill = layout.hill();
         double y = hill.y() + 0.2;
+        // Forced: the ring shows who holds the hill, so a client on minimal particles must see it too
         for (double offset = -2.5; offset < 2.5; offset += 0.5) {
-            world.spawnParticle(Particle.DUST, hill.x() + offset, y, hill.z() - 2.5, 1, 0, 0, 0, 0, dust);
-            world.spawnParticle(Particle.DUST, hill.x() + 2.5, y, hill.z() + offset, 1, 0, 0, 0, 0, dust);
-            world.spawnParticle(Particle.DUST, hill.x() - offset, y, hill.z() + 2.5, 1, 0, 0, 0, 0, dust);
-            world.spawnParticle(Particle.DUST, hill.x() - 2.5, y, hill.z() - offset, 1, 0, 0, 0, 0, dust);
+            world.spawnParticle(Particle.DUST, hill.x() + offset, y, hill.z() - 2.5, 1, 0, 0, 0, 0, dust, true);
+            world.spawnParticle(Particle.DUST, hill.x() + 2.5, y, hill.z() + offset, 1, 0, 0, 0, 0, dust, true);
+            world.spawnParticle(Particle.DUST, hill.x() - offset, y, hill.z() + 2.5, 1, 0, 0, 0, 0, dust, true);
+            world.spawnParticle(Particle.DUST, hill.x() - 2.5, y, hill.z() - offset, 1, 0, 0, 0, 0, dust, true);
         }
     }
 
@@ -321,20 +318,6 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
     }
 
     @Override
-    public void onBlockBreak(BlockBreakEvent event) {
-        event.setCancelled(true);
-    }
-
-    @Override
-    public void onInteract(PlayerInteractEvent event) {
-        // Placing against a campfire or a trapdoor must not use it; denying a plain block would cancel the placing too
-        Block clicked = event.getClickedBlock();
-        if (clicked != null && clicked.getType().isInteractable()) {
-            event.setUseInteractedBlock(Event.Result.DENY);
-        }
-    }
-
-    @Override
     public void onDamageByEntity(Player attacker, EntityDamageByEntityEvent event) {
         if (!(event.getEntity() instanceof Player victim)) {
             return;
@@ -346,8 +329,8 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
         }
         punchableAt.put(id, tick + PUNCH_IMMUNITY_TICKS);
         // Damage protection cancels the hit, and with it vanilla knockback
-        Shove.push(victim, attacker.getLocation(), settings.punchPush(), settings.punchLift());
-        world.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 0.8f, 1.0f);
+        Shove.push(scope, victim, attacker.getLocation(), settings.punchPush(), settings.punchLift());
+        scope.sounds().playAt(victim.getLocation(), Sfx.COMBAT_SHOVE);
     }
 
     @Override
@@ -360,8 +343,9 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
         if (!tracker.isActive(id) || scope.held(id) || push.lengthSquared() < 1.0E-4) {
             return;
         }
-        victim.setVelocity(push.normalize().multiply(settings.clogPush()).setY(settings.clogLift()));
-        world.playSound(victim.getLocation(), Sound.ENTITY_PLAYER_ATTACK_KNOCKBACK, 1.0f, 1.4f);
+        // Pushed along the clog's flight
+        Shove.push(scope, victim, victim.getLocation().subtract(push), settings.clogPush(), settings.clogLift());
+        scope.sounds().playAt(victim.getLocation(), Sfx.COMBAT_SHOVE, 1.4f);
     }
 
     @Override
@@ -375,12 +359,7 @@ public final class KingOfTheHillMinigame implements Minigame, MinigameSession, M
         player.teleport(location(respawn));
         refill(player);
         scope.hold(player, settings.respawnDelayTicks());
-        player.playSound(player, Sound.ENTITY_ENDERMAN_TELEPORT, 0.6f, 0.8f);
-    }
-
-    @Override
-    public void onDropItem(PlayerDropItemEvent event) {
-        event.setCancelled(true);
+        scope.sounds().play(player, Sfx.MINIGAME_RESPAWN);
     }
 
     @Override

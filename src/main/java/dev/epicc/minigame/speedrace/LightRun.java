@@ -7,11 +7,11 @@ import dev.epicc.minigame.RaceTracker;
 import dev.epicc.minigame.greybox.Marker;
 import dev.epicc.minigame.speedrace.LightSchedule.Phase;
 import dev.epicc.minigame.speedrace.LightSchedule.Span;
+import dev.epicc.sound.Sfx;
 import net.kyori.adventure.bossbar.BossBar;
 import org.bukkit.Chunk;
 import org.bukkit.Location;
 import org.bukkit.Material;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 
@@ -33,7 +33,7 @@ import java.util.function.Consumer;
 final class LightRun {
 
     /** How one phase looks and sounds. */
-    private record Look(String label, BossBar.Color color, Material lamp, Sound sound, float pitch) {
+    private record Look(String label, BossBar.Color color, Material lamp, Sfx sound) {
     }
 
     private record Spot(double x, double z) {
@@ -41,11 +41,11 @@ final class LightRun {
 
     private static final Map<Phase, Look> LOOKS = Map.of(
             Phase.GREEN, new Look("minigame.red-light-green", BossBar.Color.GREEN, Material.LIME_CONCRETE,
-                    Sound.BLOCK_NOTE_BLOCK_PLING, 2.0f),
+                    Sfx.GAME_RED_LIGHT_GREEN),
             Phase.AMBER, new Look("minigame.red-light-amber", BossBar.Color.YELLOW, Material.YELLOW_CONCRETE,
-                    Sound.BLOCK_NOTE_BLOCK_BELL, 1.2f),
+                    Sfx.GAME_RED_LIGHT_AMBER),
             Phase.RED, new Look("minigame.red-light-red", BossBar.Color.RED, Material.RED_CONCRETE,
-                    Sound.BLOCK_NOTE_BLOCK_BASS, 0.6f));
+                    Sfx.GAME_RED_LIGHT_RED));
 
     private final RedLightSettings settings;
     private final List<Marker> lamps;
@@ -144,8 +144,8 @@ final class LightRun {
         Look look = LOOKS.get(next.phase());
         paint();
         hud.bar(messages.get(look.label()), 1.0f, look.color());
+        scope.sounds().play(scope.onlinePlayers(), look.sound());
         for (Player player : scope.onlinePlayers()) {
-            player.playSound(player, look.sound(), 0.8f, look.pitch());
             if (next.phase() == Phase.RED) {
                 armedAt.put(player.getUniqueId(), now + settings.graceFor(player.getPing()));
             }

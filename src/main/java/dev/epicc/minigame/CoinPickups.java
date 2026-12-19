@@ -1,8 +1,8 @@
 package dev.epicc.minigame;
 
 import dev.epicc.minigame.greybox.Marker;
+import dev.epicc.sound.Sfx;
 import org.bukkit.Location;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.ItemDisplay;
@@ -79,7 +79,7 @@ public final class CoinPickups {
             for (Coin coin : coins) {
                 if (body.overlaps(coin.hitbox()) && coin.takenBy().add(player.getUniqueId())) {
                     player.hideEntity(plugin, coin.display());
-                    player.playSound(player, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, 1.7f);
+                    scope.sounds().play(player, Sfx.MINIGAME_COIN);
                     onPickup.accept(player);
                 }
             }

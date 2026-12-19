@@ -9,13 +9,13 @@ import dev.epicc.player.PlayerSessionService;
 import dev.epicc.lobby.parkour.LobbyParkourService;
 import dev.epicc.slime.SlimeWorldService;
 import org.bukkit.Location;
+import org.bukkit.GameMode;
 import org.bukkit.GameRules;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -26,7 +26,9 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.logging.Level;
 
 public final class LobbyMatchmaker implements Listener {
 
@@ -190,6 +192,15 @@ public final class LobbyMatchmaker implements Listener {
             }
             bindLobbyArea(instance, world);
             partyManager.refreshLobbyQueue(instance);
+        }).exceptionally(error -> {
+            // This stage runs inside the load queue's completion, where an exception would vanish without a trace
+            if (error.getCause() instanceof CancellationException) return null;
+            plugin.getLogger().log(Level.SEVERE, "Party " + instance.shortId() + " could not open its lobby", error);
+            if (instance.state() == PartyState.WAITING) {
+                instance.broadcast(messages.get("party.slime-load-failed"));
+                partyManager.cleanup(instance);
+            }
+            return null;
         });
     }
 
@@ -246,16 +257,6 @@ public final class LobbyMatchmaker implements Listener {
         player.setVelocity(new Vector());
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void onFoodLevelChange(FoodLevelChangeEvent event) {
-        if (!(event.getEntity() instanceof Player player)
-                || !isLobbyWorld(player.getWorld())
-                || event.getFoodLevel() >= player.getFoodLevel()) {
-            return;
-        }
-        event.setCancelled(true);
-    }
-
     /** Contain waiting players inside the configured {@code lobby.boundary} of their own clone. */
     private void bindLobbyArea(PartyInstance instance, World world) {
         configureLobbyWorld(world);
@@ -273,6 +274,10 @@ public final class LobbyMatchmaker implements Listener {
         player.setFoodLevel(20);
         player.setSaturation(20.0f);
         player.setExhaustion(0.0f);
+        // No cracks on blocks that cannot be broken; an admin in creative keeps their mode
+        if (player.getGameMode() == GameMode.SURVIVAL) {
+            player.setGameMode(GameMode.ADVENTURE);
+        }
     }
 
     private void configureLobbyWorld(World world) {

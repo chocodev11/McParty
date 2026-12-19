@@ -9,6 +9,7 @@ import dev.epicc.minigame.IntroSequence;
 import dev.epicc.minigame.KillCredit;
 import dev.epicc.minigame.MatchHud;
 import dev.epicc.minigame.MatchListener;
+import dev.epicc.minigame.MatchRules;
 import dev.epicc.minigame.MatchScope;
 import dev.epicc.minigame.Minigame;
 import dev.epicc.minigame.MinigameArenaSpec;
@@ -20,6 +21,7 @@ import dev.epicc.minigame.ScoreTracker;
 import dev.epicc.minigame.brawl.BrawlScoring.Kill;
 import dev.epicc.minigame.greybox.Marker;
 import dev.epicc.party.PartyPlayArea;
+import dev.epicc.sound.Sfx;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
@@ -28,7 +30,6 @@ import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.damage.DamageSource;
@@ -36,10 +37,8 @@ import org.bukkit.entity.AbstractArrow;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.entity.EntityDamageEvent;
-import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.EntityShootBowEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
-import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.LeatherArmorMeta;
@@ -64,6 +63,7 @@ import java.util.function.Consumer;
 public final class BrawlMinigame implements Minigame, MinigameSession, MatchListener {
 
     public static final String ID = "brawl";
+    private static final MatchRules RULES = MatchRules.builder().damage().inventoryLocked().build();
     static final int SWORD_SLOT = 0;
     static final int BOW_SLOT = 1;
     /** Respawns aim for a spot about this far from the nearest rival. */
@@ -126,7 +126,7 @@ public final class BrawlMinigame implements Minigame, MinigameSession, MatchList
     @Override
     public void start(MinigameContext context, Consumer<MinigameResult> done) {
         messages = context.messages();
-        scope = MatchScope.open(context, this, done);
+        scope = MatchScope.open(context, this, RULES, done);
         scores = new ScoreTracker(scope.playerIds());
         if (context.arena().isEmpty()) {
             scope.finish(new MinigameResult());
@@ -138,9 +138,8 @@ public final class BrawlMinigame implements Minigame, MinigameSession, MatchList
         mode = settings.mode().resolve(ThreadLocalRandom.current());
         spawnPoints = layout.spawns().stream().map(this::location).toList();
 
-        scope.lockInventory();
         placePlayers();
-        hud = MatchHud.attach(scope, displayName(), true);
+        hud = MatchHud.attach(scope, displayName());
         hud.rows(scores);
         IntroSequence.run(scope, displayName(), this::go,
                 mode == BrawlMode.BOW ? "minigame.brawl-rules-bow" : "minigame.brawl-rules-sword",
@@ -160,7 +159,6 @@ public final class BrawlMinigame implements Minigame, MinigameSession, MatchList
         for (int i = 0; i < players.size(); i++) {
             Player player = players.get(i);
             player.teleport(spawnPoints.get(picked[i]));
-            player.setGameMode(GameMode.ADVENTURE);
             giveKit(player, mode.arrowsOnRespawn(0, settings.swordArrows()));
         }
     }
@@ -209,7 +207,8 @@ public final class BrawlMinigame implements Minigame, MinigameSession, MatchList
             if (player.getY() < layout.fallY() && scores.isActive(id)) {
                 die(player, credit.killer(id, tick).orElse(null));
             } else if (tick % 4 == 0 && isProtected(id)) {
-                world.spawnParticle(Particle.END_ROD, player.getLocation().add(0.0, 1.0, 0.0), 3, 0.35, 0.5, 0.35, 0.0);
+                world.spawnParticle(Particle.END_ROD, player.getLocation().add(0.0, 1.0, 0.0), 3, 0.35, 0.5, 0.35, 0.0,
+                        null, true);
             }
         }
         if (ticksLeft <= 0) {
@@ -262,7 +261,7 @@ public final class BrawlMinigame implements Minigame, MinigameSession, MatchList
             reward(killer, victim, scoring.kill(killerId, id, layout.inPit(at.getX(), at.getZ(), settings.pitRadius())));
         }
         world.spawnParticle(Particle.CLOUD, at.clone().add(0.0, 1.0, 0.0), 20, 0.3, 0.5, 0.3, 0.02);
-        world.playSound(at, Sound.ENTITY_PLAYER_DEATH, 0.8f, 1.2f);
+        scope.sounds().playAt(at, Sfx.COMBAT_DEATH);
         hud.rows(scores);
         respawn(victim, killer);
     }
@@ -288,7 +287,7 @@ public final class BrawlMinigame implements Minigame, MinigameSession, MatchList
         }
         killer.showTitle(Title.title(Component.empty(), messages.get("minigame.brawl-points",
                 "points", Integer.toString(kill.points()), "player", victim.getName()), POINT_TIMES));
-        killer.playSound(killer, Sound.ENTITY_ARROW_HIT_PLAYER, 0.8f, Math.min(2.0f, 1.0f + kill.streak() * 0.1f));
+        scope.sounds().play(killer, Sfx.COMBAT_KILL, Math.min(2.0f, 1.0f + kill.streak() * 0.1f));
     }
 
     /** A streak worth a bounty glows red, so everyone can find whoever is worth hunting. */
@@ -331,16 +330,6 @@ public final class BrawlMinigame implements Minigame, MinigameSession, MatchList
         if (event.getEntity() instanceof AbstractArrow arrow) {
             scope.later(STUCK_ARROW_TICKS, arrow::remove);
         }
-    }
-
-    @Override
-    public void onDropItem(PlayerDropItemEvent event) {
-        event.setCancelled(true);
-    }
-
-    @Override
-    public void onPickupItem(Player player, EntityPickupItemEvent event) {
-        event.setCancelled(true);
     }
 
     @Override

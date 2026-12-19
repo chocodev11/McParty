@@ -7,6 +7,8 @@ import dev.epicc.minigame.RaceTracker;
 import dev.epicc.minigame.RecordKind;
 import dev.epicc.party.MatchTitle;
 import dev.epicc.party.PartyPlayer;
+import dev.epicc.sound.Sfx;
+import dev.epicc.sound.SoundService;
 import dev.epicc.stats.StatsStore.MatchOutcome;
 import dev.epicc.stats.StatsStore.RecordSubmission;
 import net.kyori.adventure.text.Component;
@@ -38,6 +40,7 @@ public final class StatsService {
 
     private final JavaPlugin plugin;
     private final MessageService messages;
+    private final SoundService sounds;
     private final MinigameRegistry games;
     private final StatsStore store;
     /** Best record per game id, loaded at start and kept current by new server records. */
@@ -46,9 +49,11 @@ public final class StatsService {
     private record Profile(CareerStats career, List<MinigameRecord> records, Map<String, Integer> titles) {
     }
 
-    public StatsService(JavaPlugin plugin, MessageService messages, MinigameRegistry games, StatsStore store) {
+    public StatsService(JavaPlugin plugin, MessageService messages, SoundService sounds, MinigameRegistry games,
+                        StatsStore store) {
         this.plugin = plugin;
         this.messages = messages;
+        this.sounds = sounds;
         this.games = games;
         this.store = store;
         if (store != null) {
@@ -219,6 +224,7 @@ public final class StatsService {
         if (!submission.serverRecord()) {
             if (player.isOnline()) {
                 messages.send(player, "stats.record-personal", ph("game", game), ph("value", value(best)));
+                sounds.play(player, Sfx.RECORD_PERSONAL_BEST);
             }
             return;
         }
@@ -228,6 +234,7 @@ public final class StatsService {
         for (Player member : audience) {
             if (member.isOnline()) {
                 member.sendMessage(line);
+                sounds.play(member, Sfx.RECORD_SERVER);
             }
         }
     }

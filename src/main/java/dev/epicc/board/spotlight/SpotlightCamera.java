@@ -1,5 +1,6 @@
 package dev.epicc.board.spotlight;
 
+import dev.epicc.sound.SoundService;
 import net.minecraft.network.protocol.game.ClientboundAddEntityPacket;
 import net.minecraft.network.protocol.game.ClientboundEntityPositionSyncPacket;
 import net.minecraft.network.protocol.game.ClientboundGameEventPacket;
@@ -42,9 +43,14 @@ public final class SpotlightCamera {
     private static final float RIG_HEIGHT = 1.9f;
     static final double EYE_HEIGHT = RIG_HEIGHT * 0.85;
 
+    private final SoundService sounds;
     private final Set<UUID> viewers = new HashSet<>();
     private Interaction rig;
     private UUID worldId;
+
+    public SpotlightCamera(SoundService sounds) {
+        this.sounds = sounds;
+    }
 
     boolean isViewing(UUID playerId) {
         return viewers.contains(playerId);
@@ -79,6 +85,7 @@ public final class SpotlightCamera {
         handle.connection.send(new ClientboundGameEventPacket(ClientboundGameEventPacket.CHANGE_GAME_MODE,
                 GameType.SPECTATOR.getId()));
         viewers.add(player.getUniqueId());
+        hearFromRig(player.getUniqueId());
     }
 
     void move(ShotPath.Pose pose) {
@@ -90,16 +97,22 @@ public final class SpotlightCamera {
         viewers.removeIf(id -> {
             Player player = Bukkit.getPlayer(id);
             if (player == null || !player.isOnline()) {
+                sounds.hearFromSelf(id);
                 return true;
             }
             ((CraftPlayer) player).getHandle().connection.send(packet);
+            hearFromRig(id);
             return false;
         });
     }
 
     /** Gives the player their own camera back. */
     public void remove(Player player) {
-        if (!viewers.remove(player.getUniqueId()) || rig == null || !player.isOnline()) {
+        if (!viewers.remove(player.getUniqueId()) || rig == null) {
+            return;
+        }
+        sounds.hearFromSelf(player.getUniqueId());
+        if (!player.isOnline()) {
             return;
         }
         ServerPlayer handle = ((CraftPlayer) player).getHandle();
@@ -117,10 +130,15 @@ public final class SpotlightCamera {
             if (player != null) {
                 remove(player);
             }
+            sounds.hearFromSelf(id);
         }
         viewers.clear();
         rig = null;
         worldId = null;
+    }
+
+    private void hearFromRig(UUID id) {
+        sounds.hearFrom(id, rig.getX(), rig.getY() + EYE_HEIGHT, rig.getZ());
     }
 
     private void place(ShotPath.Pose pose) {

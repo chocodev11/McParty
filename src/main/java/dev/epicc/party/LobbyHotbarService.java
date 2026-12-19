@@ -5,11 +5,12 @@ import dev.epicc.config.MessageService;
 import dev.epicc.lobby.parkour.LobbyParkourPoint;
 import dev.epicc.lobby.parkour.LobbyParkourService;
 import dev.epicc.minigame.MinigameRegistry;
+import dev.epicc.sound.Sfx;
+import dev.epicc.sound.SoundService;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
-import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
@@ -47,6 +48,7 @@ public final class LobbyHotbarService {
 
     private final Plugin plugin;
     private final MessageService messages;
+    private final SoundService sounds;
     private final BotService bots;
     private final LobbyParkourService lobbyParkour;
     private final MinigameRegistry minigames;
@@ -54,12 +56,14 @@ public final class LobbyHotbarService {
     public LobbyHotbarService(
             Plugin plugin,
             MessageService messages,
+            SoundService sounds,
             BotService bots,
             LobbyParkourService lobbyParkour,
             MinigameRegistry minigames
     ) {
         this.plugin = plugin;
         this.messages = messages;
+        this.sounds = sounds;
         this.bots = bots;
         this.lobbyParkour = lobbyParkour;
         this.minigames = minigames;
@@ -143,17 +147,17 @@ public final class LobbyHotbarService {
     }
 
     public void openParkourTop(Player player) {
-        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.2f);
+        sounds.play(player, Sfx.UI_OPEN);
         ParkourLeaderboardMenu.open(player, messages, lobbyParkour);
     }
 
     public void openMinigamesInfo(Player player) {
-        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.2f);
+        sounds.play(player, Sfx.UI_OPEN);
         MinigamesInfoMenu.open(player, messages, minigames);
     }
 
     public void openStandings(Player player, PartyInstance instance) {
-        player.playSound(player.getLocation(), Sound.UI_BUTTON_CLICK, 0.8f, 1.2f);
+        sounds.play(player, Sfx.UI_OPEN);
         StandingsMenu.open(player, messages, instance);
     }
 
@@ -163,7 +167,7 @@ public final class LobbyHotbarService {
             return;
         }
         player.teleport(start.teleportLocation(player.getLocation()));
-        player.playSound(player.getLocation(), Sound.ENTITY_ENDERMAN_TELEPORT, 0.65f, 1.3f);
+        sounds.play(player, Sfx.LOBBY_WARP);
         messages.send(player, "lobby.parkour-warped");
     }
 

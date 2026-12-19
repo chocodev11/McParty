@@ -20,6 +20,9 @@ import org.bukkit.event.player.PlayerMoveEvent;
  * Sessions never register their own Bukkit listener; the bus routes by player so one handler
  * per event type serves every running match.
  * <p>
+ * The bus applies the scope's {@link MatchRules} first: a drop or placement the rules deny arrives here
+ * cancelled (it may still be the game's input), a denied break or pickup never arrives.
+ * <p>
  * Add a hook here (and a matching handler on the bus) when a new minigame needs another event.
  */
 public interface MatchListener {
@@ -63,8 +66,8 @@ public interface MatchListener {
     }
 
     /**
-     * Any damage to a match player, also while {@link MatchScope#protectFromDamage()} is on: the protection
-     * cancels it afterwards. Check {@code event.isCancelled()} where another rule may already have stopped it.
+     * Any damage to a match player, also in a match without {@link MatchRules#damage()}: the rules cancel it
+     * afterwards. Check {@code event.isCancelled()} where another rule may already have stopped it.
      */
     default void onDamaged(Player victim, EntityDamageEvent event) {
     }

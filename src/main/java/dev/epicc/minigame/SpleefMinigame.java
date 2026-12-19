@@ -3,6 +3,7 @@ package dev.epicc.minigame;
 import dev.epicc.bot.BotRoamer;
 import dev.epicc.config.MessageService;
 import dev.epicc.containment.SlotBoundary;
+import dev.epicc.sound.Sfx;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
@@ -10,7 +11,6 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
@@ -24,7 +24,6 @@ import org.bukkit.entity.TNTPrimed;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
-import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
@@ -132,7 +131,7 @@ public final class SpleefMinigame implements Minigame, MinigameSession, MatchLis
     @Override
     public void start(MinigameContext context, Consumer<MinigameResult> done) {
         messages = context.messages();
-        scope = MatchScope.open(context, this, done);
+        scope = MatchScope.open(context, this, MatchRules.builder().breaking().build(), done);
         elimination = new EliminationTracker(scope.playerIds(), coinRewards);
 
         MinigameArena arena = context.arena().orElse(null);
@@ -143,14 +142,13 @@ public final class SpleefMinigame implements Minigame, MinigameSession, MatchLis
         boundary = arena.playArea().boundary();
         world = boundary.world();
 
-        scope.protectFromDamage();
         ArenaSpawns.ring(scope.onlinePlayers(), arena.playArea().spawn(), settings.spawnRadius());
         ItemStack shovel = shovel();
         for (Player player : scope.onlinePlayers()) {
             player.getInventory().setItem(0, shovel.clone());
             player.getInventory().setHeldItemSlot(0);
         }
-        hud = MatchHud.attach(scope, displayName(), true);
+        hud = MatchHud.attach(scope, displayName());
         hud.rows(elimination);
         IntroSequence.run(scope, displayName(), this::go, "minigame.spleef-started");
     }
@@ -263,7 +261,7 @@ public final class SpleefMinigame implements Minigame, MinigameSession, MatchLis
         scope.track(creeper);
         creepers.add(creeper);
         world.spawnParticle(Particle.POOF, location, 20, 0.4, 0.6, 0.4, 0.02);
-        world.playSound(location, Sound.ENTITY_CREEPER_PRIMED, 0.8f, 1.4f);
+        scope.sounds().playAt(location, Sfx.GAME_SPLEEF_CREEPER);
         if (lit) {
             creeper.ignite();
         }
@@ -284,7 +282,7 @@ public final class SpleefMinigame implements Minigame, MinigameSession, MatchLis
         }
         Location center = floor.getLocation().add(0.5, 1.5, 0.5);
         powerUps.add(PowerUpBox.spawn(scope, center, POWERUP_SCALE, 0L, this::collect));
-        world.playSound(center, Sound.BLOCK_NOTE_BLOCK_CHIME, 1.0f, 1.6f);
+        scope.sounds().playAt(center, Sfx.MINIGAME_POWERUP_SPAWN);
     }
 
     /** Random exposed floor block on any layer, with two air blocks above it. */
@@ -323,7 +321,7 @@ public final class SpleefMinigame implements Minigame, MinigameSession, MatchLis
         if (!elimination.isAlive(player.getUniqueId())) {
             return;
         }
-        world.playSound(player.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.7f, 1.8f);
+        scope.sounds().playAt(player.getLocation(), Sfx.MINIGAME_POWERUP);
         switch (PowerUp.random()) {
             case TNT -> {
                 ItemStack tnt = new ItemStack(Material.TNT, TNT_AMOUNT);
@@ -424,7 +422,7 @@ public final class SpleefMinigame implements Minigame, MinigameSession, MatchLis
             primed.setVelocity(direction.multiply(TNT_THROW_SPEED).add(new Vector(0.0, 0.2, 0.0)));
         });
         scope.track(tnt);
-        world.playSound(eye, Sound.ENTITY_TNT_PRIMED, 1.0f, 1.2f);
+        scope.sounds().playAt(eye, Sfx.MINIGAME_TNT);
     }
 
     private void eatSugarRush(Player player) {
@@ -435,7 +433,7 @@ public final class SpleefMinigame implements Minigame, MinigameSession, MatchLis
         player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, SUGAR_RUSH_TICKS, 1));
         player.addPotionEffect(new PotionEffect(PotionEffectType.JUMP_BOOST, SUGAR_RUSH_TICKS, 1));
         Location location = player.getLocation();
-        world.playSound(location, Sound.ENTITY_GENERIC_EAT, 1.0f, 1.4f);
+        scope.sounds().playAt(location, Sfx.GAME_SPLEEF_SUGAR);
         world.spawnParticle(Particle.HAPPY_VILLAGER, location.add(0.0, 1.0, 0.0), 12, 0.4, 0.5, 0.4, 0.0);
     }
 
@@ -500,6 +498,7 @@ public final class SpleefMinigame implements Minigame, MinigameSession, MatchLis
                 push.normalize().multiply(SNOWBALL_PUSH);
             }
             target.setVelocity(target.getVelocity().add(push.setY(0.35)));
+            scope.sounds().playAt(target.getLocation(), Sfx.COMBAT_SHOVE);
             return;
         }
 
@@ -516,11 +515,6 @@ public final class SpleefMinigame implements Minigame, MinigameSession, MatchLis
 
     private boolean isFloor(Block block) {
         return settings.floorMaterials().contains(block.getType()) && boundary.isInside(block.getLocation());
-    }
-
-    @Override
-    public void onDropItem(PlayerDropItemEvent event) {
-        event.setCancelled(true);
     }
 
     @Override

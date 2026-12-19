@@ -3,16 +3,15 @@ package dev.epicc.minigame;
 import dev.epicc.config.MessageService;
 import dev.epicc.containment.SlotBoundary;
 import dev.epicc.minigame.greybox.Marker;
+import dev.epicc.sound.Sfx;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
-import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Display;
 import org.bukkit.entity.ItemDisplay;
 import org.bukkit.entity.Player;
-import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.inventory.ItemStack;
@@ -36,6 +35,8 @@ import java.util.function.Consumer;
  * ({@link ElytraGate}).
  */
 public final class ElytraMinigame implements Minigame, MinigameSession, MatchListener {
+
+    private static final MatchRules RULES = MatchRules.builder().inventoryLocked().noCollision().build();
 
     public static final String ID = "elytra_race";
     private static final double RING_HITBOX_PADDING = 0.4;
@@ -110,7 +111,7 @@ public final class ElytraMinigame implements Minigame, MinigameSession, MatchLis
     public void start(MinigameContext context, Consumer<MinigameResult> done) {
         messages = context.messages();
         plugin = context.plugin();
-        scope = MatchScope.open(context, this, done);
+        scope = MatchScope.open(context, this, RULES, done);
         race = new RaceTracker(scope.playerIds());
         if (context.arena().isEmpty()) {
             scope.finish(new MinigameResult());
@@ -121,13 +122,11 @@ public final class ElytraMinigame implements Minigame, MinigameSession, MatchLis
         track = new TrackProgress(gates.stream()
                 .map(gate -> Marker.at("ring", gate.home().x(), gate.home().y(), gate.home().z())).toList());
 
-        scope.protectFromDamage();
-        scope.lockInventory();
         kit = new RaceKit(scope, context, RESET_COOLDOWN_TICKS);
         placePlayers();
         scope.fadePlayers();
         spawnRingDisplays(boundary.world());
-        hud = MatchHud.attach(scope, displayName(), false);
+        hud = MatchHud.attach(scope, displayName());
         updateStandings();
         // Without an intro this is still the tick of the arena teleport, too early for a launch
         IntroSequence.run(scope, displayName(), () -> scope.later(2L, this::go), "minigame.elytra-rules",
@@ -189,7 +188,7 @@ public final class ElytraMinigame implements Minigame, MinigameSession, MatchLis
         }
         player.setGliding(true);
         player.setVelocity(velocity);
-        player.playSound(player, Sound.ENTITY_BREEZE_WIND_BURST, 0.7f, 1.2f);
+        scope.sounds().play(player, Sfx.GAME_ELYTRA_LAUNCH);
         launchedAt.put(id, tick);
         lastPosition.remove(id);
         stuckTicks.remove(id);
@@ -257,7 +256,7 @@ public final class ElytraMinigame implements Minigame, MinigameSession, MatchLis
         race.reset(player.getUniqueId());
         launch(player);
         player.sendActionBar(messages.get(messageKey));
-        player.playSound(player, Sound.ENTITY_ENDERMAN_TELEPORT, 0.6f, 0.8f);
+        scope.sounds().play(player, Sfx.MINIGAME_RESPAWN);
     }
 
     @Override
@@ -314,8 +313,7 @@ public final class ElytraMinigame implements Minigame, MinigameSession, MatchLis
         }
         player.setVelocity(velocity);
         player.spawnParticle(Particle.FIREWORK, player.getLocation(), center ? 25 : 10, 0.4, 0.4, 0.4, 0.1);
-        player.playSound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, center ? 2.0f : 1.4f);
-        player.playSound(player, Sound.ENTITY_BREEZE_WIND_BURST, 0.5f, center ? 1.5f : 1.2f);
+        scope.sounds().play(player, center ? Sfx.GAME_ELYTRA_RING_CENTER : Sfx.GAME_ELYTRA_RING);
     }
 
     private void cross(Player player) {
@@ -386,11 +384,6 @@ public final class ElytraMinigame implements Minigame, MinigameSession, MatchLis
                 retry(player, "minigame.elytra-retry");
             }
         });
-    }
-
-    @Override
-    public void onDropItem(PlayerDropItemEvent event) {
-        event.setCancelled(true);
     }
 
     @Override

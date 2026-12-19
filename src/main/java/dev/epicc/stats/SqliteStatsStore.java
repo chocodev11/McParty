@@ -444,8 +444,9 @@ public final class SqliteStatsStore implements StatsStore {
     }
 
     private static String validateGameId(String gameId) {
-        if (gameId == null || !gameId.matches("[a-z0-9_-]{1,64}")) {
-            throw new IllegalArgumentException("gameId must match [a-z0-9_-]{1,64}");
+        // Further maps of a game keep records of their own under <id>@<variant>
+        if (gameId == null || !gameId.matches("[a-z0-9_@-]{1,64}")) {
+            throw new IllegalArgumentException("gameId must match [a-z0-9_@-]{1,64}");
         }
         return gameId;
     }
