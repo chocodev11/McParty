@@ -4,12 +4,16 @@
   "downfall": 0.4,
 
   "attributes": {
-    "minecraft:visual/sky_color": "#002da6",
-    "minecraft:visual/fog_color": "#6fb6ea",
+    "minecraft:visual/sky_color": "#0f55d6",
+    "minecraft:visual/fog_color": "#bfe6ff",
+    "minecraft:visual/fog_start_distance": 16.0,
+    "minecraft:visual/fog_end_distance": 420.0,
+    "minecraft:visual/sky_fog_end_distance": 110.0,
     "minecraft:visual/water_fog_color": "#2f88bb",
 
-    "minecraft:visual/sky_light_color": "#ffdccf",
-    "minecraft:visual/sky_light_factor": 1.0
+    "minecraft:visual/sky_light_color": "#fff4ea",
+    "minecraft:visual/sky_light_factor": 1.0,
+    "minecraft:visual/ambient_light_color": "#2a2f45"
   },
 
   "effects": {
