@@ -32,3 +32,6 @@ target/
 # Python
 __pycache__/
 *.pyc
+
+# Server credentials
+.env
