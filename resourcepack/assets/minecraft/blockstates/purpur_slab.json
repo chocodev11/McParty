@@ -1,0 +1,13 @@
+{
+  "variants": {
+    "type=bottom": {
+      "model": "mcparty:block/board/brown_slab"
+    },
+    "type=top": {
+      "model": "mcparty:block/board/brown_slab_top"
+    },
+    "type=double": {
+      "model": "mcparty:block/board/brown"
+    }
+  }
+}

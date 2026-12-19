@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/outer_stairs",
+  "textures": {
+    "bottom": "mcparty:block/board/brown",
+    "side": "mcparty:block/board/brown",
+    "top": "mcparty:block/board/brown"
+  }
+}

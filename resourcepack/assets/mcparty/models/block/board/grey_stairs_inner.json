@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/inner_stairs",
+  "textures": {
+    "bottom": "mcparty:block/board/grey",
+    "side": "mcparty:block/board/grey",
+    "top": "mcparty:block/board/grey"
+  }
+}

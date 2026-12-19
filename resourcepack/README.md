@@ -17,6 +17,8 @@ Provides custom item models:
   `scout_pulse` (Antwar), `ui_players_shown` / `ui_players_faded` / `ui_players_hidden` (race visibility switch),
   `spectate_compass`, and the starting toys `milk_tea` (Hot Potato), `clog` (King of the Hill), `smoke_grenade`
   (Laser Tag), `firecracker` (Warden Escape), `conical_hat` (Block Jump)
+- `block/board/*` textures and models of board `orc`, shown on carrier blocks through `assets/minecraft/blockstates/`;
+  all of them are written by `tools/board_blocks.py`
 - `mcparty:range_bow` Shooting Range bow: `items/range_bow.json` switches to `range_bow_pulling_0..2` while drawn,
   with the vanilla bow's thresholds; the frames keep the bow still and move only the string and arrow
 - `mcparty:ui_motorbike` the Xe Ôm shop item (internally `WARP_PIPE`)

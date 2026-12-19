@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "west": "mcparty:block/board/sand_shade_west",
+    "east": "mcparty:block/board/sand_shade_east",
+    "down": "mcparty:block/board/sand_shade_down",
+    "up": "mcparty:block/board/sand_shade_up",
+    "north": "mcparty:block/board/sand_shade_north",
+    "south": "mcparty:block/board/sand_shade_south",
+    "particle": "mcparty:block/board/sand_shade_up"
+  }
+}

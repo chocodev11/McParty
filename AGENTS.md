@@ -140,6 +140,7 @@ tools/                        # Art generators; run from the repository root, re
   hud_sprites.py              # Pill / rule / divider tiles, the 9 px HUD icons and the 14 px title swap icon
   ui_icons.py                 # 16x16 item icons from layered grids (space pins, hotbar icons, the newer minigame icons, the reveal card of every minigame), lint + contact sheet
   dice_art.py                 # Dice faces (16 px, frame in the skin's tone), isometric skin icons, models and item definitions
+  board_blocks.py             # Own block textures of board `orc` (red sand, bricks), models and the blockstates of their carrier blocks
   hud_preview.py              # Mock sidebars and action bar from the real PNGs and client metrics
   copy_check.py               # Flags art that matches a reference pack pixel for pixel
   bot_motion.py               # Downloads VPT action logs (cached in build/vpt) and writes bot-motion.txt
@@ -287,6 +288,10 @@ WAITING → STARTING → PLAYING → ENDING → CLEANUP
 - Local: zip written to `plugins/McParty/output/<zip-name>`; SHA-1 of zip; serve `GET /mcparty.zip`; set `local.public-url` to a client-reachable URL (open firewall port).
 - `/partyadmin reload` reloads `config.yml` + `messages.yml`, re-applies party/board/minigame settings, and restarts the resource pack (re-zip + HTTP). Slime loader and seamless PE hook stay as at enable (server restart to change those).
 - Item model textures outside `textures/item/` (the `minigame/` icons) need a source in `assets/minecraft/atlases/items.json`, or the client draws the missing texture.
+- Board `orc` draws its own textures on carrier blocks: vanilla blocks no other template uses (`infested_*`, waxed cut
+  copper, purpur and end stone brick slabs and stairs, diorite, some walls), whose `blockstates/*.json` the pack
+  replaces. `FAMILIES` in `tools/board_blocks.py` is the list. Do not build other maps with those blocks, and keep a
+  new carrier free of every other template.
 - Ship no core shader overrides: their uniform blocks change between client versions (a 26.1 `gui.vsh` fails to link
   on 26.2), and one failed shader makes the client drop the whole pack. Clients of several versions join through Via.
 - Prompt via `Player#setResourcePack(UUID, url, sha1, prompt, required)`; prompt/kick text from `messages.yml`. Status via `PlayerResourcePackStatusEvent`.
